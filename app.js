@@ -450,6 +450,16 @@
 
   const LKEY = "gt.tunnel.lang";
   function getLang() {
+    // Language handed over by gamestheory.org (?lang=pl|en): use it, remember it, drop it from the address bar.
+    try {
+      const u = new URL(location.href);
+      if (u.searchParams.has("lang")) {
+        const l = u.searchParams.get("lang");
+        u.searchParams.delete("lang");
+        history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+        if (l === "pl" || l === "en") { try { localStorage.setItem(LKEY, l); } catch { /**/ } return l; }
+      }
+    } catch { /**/ }
     try { const s = localStorage.getItem(LKEY); if (s === "pl" || s === "en") return s; } catch { /**/ }
     return (navigator.language || "").toLowerCase().startsWith("pl") ? "pl" : "en";
   }
@@ -460,6 +470,8 @@
     document.documentElement.lang = lang;
     const lb = document.getElementById("btn-lang");
     if (lb) lb.textContent = lang.toUpperCase();
+    // Links back to the hub carry the language, so gamestheory.org opens in the same one.
+    document.querySelectorAll('a[href^="https://gamestheory.org/"]').forEach((a) => { a.href = "https://gamestheory.org/?lang=" + lang; });
     document.querySelectorAll("[data-i18n]").forEach((el) => {
       const v = t(el.dataset.i18n);
       if (v == null) return;

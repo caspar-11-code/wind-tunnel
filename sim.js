@@ -45,6 +45,7 @@
       bbox: null,
       hasShape: false,
       warmup: 0,
+      wall: null,        // { x, y, rest }: the solid is being slid at this speed (cells per step)
     };
 
     function idx(x, y) { return x + y * nx; }
@@ -133,10 +134,12 @@
         const shift = EX[d] + EY[d] * nx;
         ftmp[d].set(f[d].subarray(from - shift, to - shift), from);
       }
-      const links = S.boundaryLinks;
+      const links = S.boundaryLinks, wall = S.wall;
       for (let k = 0; k < links.length; k++) {
         const i = links[k].i, d = links[k].d;
         ftmp[OPP[d]][i] = f[d][i];
+        // a wall in motion takes the air along (bounce-back off a moving wall)
+        if (wall && !(wall.rest && wall.rest[i + EX[d] + EY[d] * nx])) ftmp[OPP[d]][i] -= 6 * W[d] * rho[i] * (EX[d] * wall.x + EY[d] * wall.y);
       }
       for (let d = 0; d < 9; d++) { const old = f[d]; f[d] = ftmp[d]; ftmp[d] = old; }
     };
@@ -259,11 +262,92 @@
       S.kick();
     }
 
-    S.stampPreset = function (shape, aoaDeg) {
+    S.stampPreset = function (shape, aoaDeg, cx, cy) {     // cx, cy: a cell; left out = the usual place
       const mask = new Uint8Array(N);
-      fillMask(mask, shape, aoaDeg, Math.round(nx * 0.34), Math.round(ny * 0.5), 1);
+      fillMask(mask, shape, aoaDeg, cx === undefined ? Math.round(nx * 0.34) : cx, cy === undefined ? Math.round(ny * 0.5) : cy, 1);
       applyMask(mask);
     };
+
+    // Slides solid cells to a new place while the wind keeps blowing: `cells` (indices) go by (dx, dy), solid cells
+    // marked in `rest` stay. The air left behind takes over the state of its neighbours, so no gap or streak shows.
+    // Returns the indices of the moved cells.
+    const tag = new Uint8Array(N);
+    S.slide = function (cells, dx, dy, rest) {
+      const by = dx + dy * nx, to = cells.map((i) => i + by);
+      for (const i of to) tag[i] = 1;
+      let left = [];
+      for (const i of cells) if (!tag[i] && !(rest && rest[i])) left.push(i);
+      const freed = left;
+      for (const i of to) { S.setCell(i, true); tag[i] = 0; }
+      while (left.length) {                                 // from the edge inwards; `left` is still solid here
+        const next = [], air = [];
+        for (const i of left) {
+          let n = 0, r = 0, vx = 0, vy = 0;
+          for (let d = 1; d < 9; d++) {
+            const j = i + EX[d] + EY[d] * nx;
+            if (!barrier[j]) { n++; r += rho[j]; vx += ux[j]; vy += uy[j]; }
+          }
+          if (n) air.push(i, vx / n, vy / n, r / n); else next.push(i);
+        }
+        if (!air.length) { for (const i of next) S.setCell(i, false); break; }
+        for (let k = 0; k < air.length; k += 4) {
+          const i = air[k];
+          barrier[i] = 0; ux[i] = air[k + 1]; uy[i] = air[k + 2]; rho[i] = air[k + 3];
+          setEquil(i, ux[i], uy[i], rho[i]);
+        }
+        left = next;
+      }
+      S.rebuildBarrierMeta();
+      blend(freed);
+      calm();
+      return to;
+    };
+    // A solid that jumps a few cells at a time leaves thin layers of slow and fast air behind it, which would show as
+    // stripes. The freed cells and the air around them are smoothed a little.
+    function blend(freed) {
+      const near = [], G = 3;
+      for (const i of freed) {
+        const x = i % nx, y = (i - x) / nx;
+        for (let Y = Math.max(1, y - G); Y <= Math.min(ny - 2, y + G); Y++) for (let X = Math.max(1, x - G); X <= Math.min(nx - 2, x + G); X++) {
+          const j = X + Y * nx;
+          if (!tag[j] && !barrier[j]) { tag[j] = 1; near.push(j); }
+        }
+      }
+      for (const j of near) tag[j] = 0;
+      const out = new Float32Array(near.length * 3);
+      for (let pass = 0; pass < 3; pass++) {
+        for (let k = 0; k < near.length; k++) {
+          const i = near[k];
+          let n = 0, r = 0, vx = 0, vy = 0;
+          for (let d = 0; d < 9; d++) {
+            const j = i + EX[d] + EY[d] * nx;
+            if (barrier[j]) continue;
+            const c = W[d];
+            n += c; r += c * rho[j]; vx += c * ux[j]; vy += c * uy[j];
+          }
+          out[3 * k] = r / n; out[3 * k + 1] = vx / n; out[3 * k + 2] = vy / n;
+        }
+        for (let k = 0; k < near.length; k++) { const i = near[k]; rho[i] = out[3 * k]; ux[i] = out[3 * k + 1]; uy[i] = out[3 * k + 2]; }
+      }
+      for (const i of near) setEquil(i, ux[i], uy[i], rho[i]);
+    }
+    // A solid moved by a hasty hand hits the air harder than this low-speed model can take. While it moves, the density
+    // and the speed of the air are kept within the limits of the model: the air gets stirred, the flow never breaks.
+    function calm() {
+      const R = 0.12, V = 0.17, V2 = V * V;
+      const f0 = f[0], f1 = f[1], f2 = f[2], f3 = f[3], f4 = f[4], f5 = f[5], f6 = f[6], f7 = f[7], f8 = f[8];
+      for (let y = 1; y < ny - 1; y++) {
+        for (let i = 1 + y * nx, end = i + nx - 2; i < end; i++) {
+          if (barrier[i]) continue;
+          const r = f0[i] + f1[i] + f2[i] + f3[i] + f4[i] + f5[i] + f6[i] + f7[i] + f8[i];
+          const vx = (f1[i] + f5[i] + f8[i] - f3[i] - f6[i] - f7[i]) / r, vy = (f2[i] + f5[i] + f6[i] - f4[i] - f7[i] - f8[i]) / r;
+          const v2 = vx * vx + vy * vy;
+          if (r > 1 - R && r < 1 + R && v2 < V2) continue;
+          const c = v2 < V2 ? 1 : V / Math.sqrt(v2);
+          setEquil(i, vx * c || 0, vy * c || 0, Math.min(1 + R, Math.max(1 - R, r || 1)));
+        }
+      }
+    }
 
     // Two shapes stacked vertically (a = upper, b = lower), for the
     // drag-comparison quiz. Each: { shape, aoa, cx, cy, scale } in fractions.

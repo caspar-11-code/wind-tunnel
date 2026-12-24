@@ -91,7 +91,7 @@
       pressure: ["#d5c8ff", "#8b6cf5", "#43358c", "#7c3218", "#f2703a", "#ffcfb0"],
       smoke: ["rgba(214, 228, 248, 0.13)", "rgba(246, 250, 255, 0.60)", "rgba(214, 228, 248, 0.20)"],
       body: ["#f1f5fa", "#93a4bc"], edge: "#0c1220",
-      drag: "#ffb545", lift: "#3fd8ea", halo: "rgba(8, 12, 22, 0.75)", ring: "#ffffff",
+      drag: "#ffb545", lift: "#3fd8ea", halo: "rgba(8, 12, 22, 0.75)", ring: "#ffffff", move: "#6aa1ff", chip: "#101725",
     },
     light: {
       neutral: "#fbfcfe",
@@ -100,7 +100,7 @@
       pressure: ["#5328ad", "#8c66ee", "#d3c6fa", "#fdceb5", "#ec7038", "#b03e10"],
       smoke: ["rgba(44, 66, 104, 0.12)", "rgba(24, 40, 70, 0.55)", "rgba(44, 66, 104, 0.18)"],
       body: ["#4b5c76", "#1c2738"], edge: "#ffffff",
-      drag: "#c96a00", lift: "#0787a0", halo: "rgba(255, 255, 255, 0.85)", ring: "#1c2738",
+      drag: "#c96a00", lift: "#0787a0", halo: "rgba(255, 255, 255, 0.85)", ring: "#1c2738", move: "#1d5fe0", chip: "#ffffff",
     },
   };
   const STOPS = [-1, -0.62, -0.28, 0, 0.28, 0.62, 1];
@@ -236,7 +236,7 @@
   for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (dx || dy) NEAR.push([dx, dy]);
   NEAR.sort((a, b) => a[0] * a[0] + a[1] * a[1] - b[0] * b[0] - b[1] * b[1]);
 
-  function refreshBody() {
+  function refreshSrc() {
     const { nx, ny, barrier, src, bbox } = sim;
     // src = the cell whose colour is shown. The outer frame (fixed wind and outlet, not real flow) repeats its neighbour,
     // and solid cells near the surface borrow the nearest air, so no halo shows around the outline.
@@ -253,53 +253,59 @@
         }
       }
     }
-    sim.path = !bbox ? null : sim.parts ? presetPath(sim.parts) : tracedPath();
+  }
+  function refreshBody() {
+    refreshSrc();
+    sim.path = !sim.bbox ? null : sim.parts ? presetPath(sim.parts) : tracedPath(sim.barrier, sim.bbox);
     sim.dirty = false;
+    mv.pieces = null;
   }
 
   // Ready-made shapes: the exact outline (same geometry as fillMask in sim.js, walls half a cell out).
+  function presetPoints(p, cx, cy) {
+    const { nx, ny } = sim, E = 0.5, { nacaThickness, nacaCamber } = window.WindTunnelSim;
+    const al = p.aoa * Math.PI / 180, ca = Math.cos(al), sa = Math.sin(al);
+    let ox = cx;
+    const pts = [], add = (x, y) => pts.push([ox + x * ca + y * sa, cy - x * sa + y * ca]);
+    const oval = (a, b) => { for (let k = 0; k < 96; k++) add(a * Math.cos(k * Math.PI / 48), b * Math.sin(k * Math.PI / 48)); };
+    if (p.shape === "circle") {
+      const r = Math.max(5, Math.round(ny * 0.11 * p.scale)) + E;
+      oval(r, r);
+    } else if (p.shape === "ellipse") {
+      oval(Math.max(12, Math.round(ny * 0.26 * p.scale)) + E, Math.max(5, Math.round(ny * 0.10 * p.scale)) + E);
+    } else if (p.shape === "square") {
+      const h = Math.max(9, Math.round(ny * 0.22 * p.scale)) / 2 + E, w = Math.max(2, Math.round(ny * 0.03 * p.scale)) + E, r = 0.9;
+      [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]].forEach(([sx, sy, q]) => {
+        for (let k = 0; k <= 4; k++) { const a = (q + k / 4) * Math.PI / 2; add(sx * (w - r) + r * Math.cos(a), sy * (h - r) + r * Math.sin(a)); }
+      });
+    } else {
+      const L = Math.max(22, Math.round(nx * 0.22 * p.scale)), N = 48;
+      ox = cx - L * 0.5;
+      const at = (k) => (1 - Math.cos(Math.PI * k / N)) / 2;
+      const raw = [];                 // nose, top, tail, bottom
+      for (let k = 0; k <= N; k++) { const c = at(k); raw.push([c * L, (nacaCamber(c) + nacaThickness(c)) * L]); }
+      for (let k = N; k > 0; k--) { const c = at(k); raw.push([c * L, (nacaCamber(c) - nacaThickness(c)) * L]); }
+      raw.forEach(([x, y], k) => {    // pushed out by half a cell, square to the surface, so the nose stays round
+        const u = raw[(k + raw.length - 1) % raw.length], v = raw[(k + 1) % raw.length], dx = v[0] - u[0], dy = v[1] - u[1], d = Math.hypot(dx, dy) || 1;
+        add(x - dy / d * E, y + dx / d * E);
+      });
+    }
+    return pts;
+  }
   function presetPath(parts) {
-    const { nx, ny } = sim, E = 0.5, path = new Path2D();
-    const { nacaThickness, nacaCamber } = window.WindTunnelSim;
+    const { nx, ny } = sim, path = new Path2D();
     for (const p of parts) {
-      const cx = Math.round(nx * p.cx), cy = Math.round(ny * p.cy);
-      const al = p.aoa * Math.PI / 180, ca = Math.cos(al), sa = Math.sin(al);
-      let ox = cx;
-      const pts = [], add = (x, y) => pts.push([ox + x * ca + y * sa, cy - x * sa + y * ca]);
-      const oval = (a, b) => { for (let k = 0; k < 96; k++) add(a * Math.cos(k * Math.PI / 48), b * Math.sin(k * Math.PI / 48)); };
-      if (p.shape === "circle") {
-        const r = Math.max(5, Math.round(ny * 0.11 * p.scale)) + E;
-        oval(r, r);
-      } else if (p.shape === "ellipse") {
-        oval(Math.max(12, Math.round(ny * 0.26 * p.scale)) + E, Math.max(5, Math.round(ny * 0.10 * p.scale)) + E);
-      } else if (p.shape === "square") {
-        const h = Math.max(9, Math.round(ny * 0.22 * p.scale)) / 2 + E, w = Math.max(2, Math.round(ny * 0.03 * p.scale)) + E, r = 0.9;
-        [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]].forEach(([sx, sy, q]) => {
-          for (let k = 0; k <= 4; k++) { const a = (q + k / 4) * Math.PI / 2; add(sx * (w - r) + r * Math.cos(a), sy * (h - r) + r * Math.sin(a)); }
-        });
-      } else {
-        const L = Math.max(22, Math.round(nx * 0.22 * p.scale)), N = 48;
-        ox = cx - L * 0.5;
-        const at = (k) => (1 - Math.cos(Math.PI * k / N)) / 2;
-        const raw = [];                 // nose, top, tail, bottom
-        for (let k = 0; k <= N; k++) { const c = at(k); raw.push([c * L, (nacaCamber(c) + nacaThickness(c)) * L]); }
-        for (let k = N; k > 0; k--) { const c = at(k); raw.push([c * L, (nacaCamber(c) - nacaThickness(c)) * L]); }
-        raw.forEach(([x, y], k) => {    // pushed out by half a cell, square to the surface, so the nose stays round
-          const u = raw[(k + raw.length - 1) % raw.length], v = raw[(k + 1) % raw.length], dx = v[0] - u[0], dy = v[1] - u[1], d = Math.hypot(dx, dy) || 1;
-          add(x - dy / d * E, y + dx / d * E);
-        });
-      }
-      pts.forEach(([x, y], k) => (k ? path.lineTo(x, y) : path.moveTo(x, y)));
+      presetPoints(p, Math.round(nx * p.cx), Math.round(ny * p.cy)).forEach(([x, y], k) => (k ? path.lineTo(x, y) : path.moveTo(x, y)));
       path.closePath();
     }
     return path;
   }
 
   // Hand-drawn shapes: marching squares over the softened mask, then rounded corners.
-  function tracedPath() {
-    const { nx, ny, barrier: b } = sim, ISO = 0.47, f = new Float32Array(nx * ny);
-    const y0 = Math.max(1, sim.bbox.miny - 2), y1 = Math.min(ny - 2, sim.bbox.maxy + 2);
-    const x0 = Math.max(1, sim.bbox.minx - 2), x1 = Math.min(nx - 2, sim.bbox.maxx + 2);
+  function tracedPath(b, box) {
+    const { nx, ny } = sim, ISO = 0.47, f = new Float32Array(nx * ny);
+    const y0 = Math.max(1, box.miny - 2), y1 = Math.min(ny - 2, box.maxy + 2);
+    const x0 = Math.max(1, box.minx - 2), x1 = Math.min(nx - 2, box.maxx + 2);
     for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
       const i = x + y * nx;
       f[i] = (4 * b[i] + 2 * (b[i - 1] + b[i + 1] + b[i - nx] + b[i + nx]) + b[i - nx - 1] + b[i - nx + 1] + b[i + nx - 1] + b[i + nx + 1]) / 16;
@@ -339,19 +345,28 @@
     return path;
   }
 
+  function onLattice(x, y, draw) {                                 // cell centres, y up, shifted by (x, y) cells
+    const sx = dispW / sim.nx, sy = dispH / sim.ny;
+    ctx.save();
+    ctx.setTransform(sx, 0, 0, -sy, sx / 2 + x * sx, dispH - sy / 2 - y * sy);
+    draw(sx);
+    ctx.restore();
+  }
   function drawBody() {
     if (!sim.path) return;
-    const sx = dispW / sim.nx, sy = dispH / sim.ny, pal = PAL[theme], bb = sim.bbox;
-    ctx.save();
-    ctx.setTransform(sx, 0, 0, -sy, sx / 2, dispH - sy / 2);   // cell centres, y up
-    const g = ctx.createLinearGradient(0, bb.maxy + 1, 0, bb.miny - 1);
-    g.addColorStop(0, pal.body[0]); g.addColorStop(1, pal.body[1]);
-    ctx.fillStyle = g;
-    ctx.fill(sim.path, "evenodd");
-    ctx.lineWidth = 1.25 * dpr / sx;
-    ctx.strokeStyle = pal.edge;
-    ctx.stroke(sim.path);
-    ctx.restore();
+    const pal = PAL[theme];
+    const paint = (path, bb, x, y) => onLattice(x, y, (sx) => {
+      const g = ctx.createLinearGradient(0, bb.maxy + 1, 0, bb.miny - 1);
+      g.addColorStop(0, pal.body[0]); g.addColorStop(1, pal.body[1]);
+      ctx.fillStyle = g;
+      ctx.fill(path, "evenodd");
+      ctx.lineWidth = 1.25 * dpr / sx;
+      ctx.strokeStyle = pal.edge;
+      ctx.stroke(path);
+    });
+    if (!mv.live) { paint(sim.path, sim.bbox, 0, 0); return; }
+    if (mv.restPath) paint(mv.restPath, mv.whole, 0, 0);
+    paint(mv.path, mv.whole, mv.at.x + mv.off.x, mv.at.y + mv.off.y);
   }
 
   /* ---------------- smoke ---------------- */
@@ -433,12 +448,14 @@
     const bb = sim.bbox, unit = dispH * 0.3;
     const x = ((bb.minx + bb.maxx) / 2 + 0.5) * dispW / sim.nx, y = dispH - ((bb.miny + bb.maxy) / 2 + 0.5) * dispH / sim.ny;
     const d = clamp(f.cd / 9, 0, 1.2) * unit, l = clamp(f.cl / 10, -1.2, 1.2) * unit;
+    ctx.globalAlpha = tool === "move" ? 0.45 : 1;          // the arrows for moving come first then
     if (d > 16 * dpr) arrow(x, y, d, 0, PAL[theme].drag);
     if (Math.abs(l) > 16 * dpr) arrow(x, y, 0, -l, PAL[theme].lift);
+    ctx.globalAlpha = 1;
   }
   let hover = null;
   function drawBrush() {
-    if (!hover || mode === "quiz") return;
+    if (!hover || mode === "quiz" || tool === "move") return;
     const k = dispW / sim.nx;
     ctx.beginPath();
     ctx.arc(hover.gx * k, dispH - hover.gy * dispH / sim.ny, Math.max(3 * dpr, (brush + 0.5) * k), 0, 2 * Math.PI);
@@ -475,14 +492,17 @@
     sim.setParams(u0Of(sim.ctl.speed), nuOf(sim.ctl.visc));
   }
   function stamp(shape, aoa) {
+    settle();
+    const at = placeFor(shape, aoa);
     sim.ctl.preset = shape;
-    sim.parts = [{ shape, aoa, cx: 0.34, cy: 0.5, scale: 1 }];
-    sim.stampPreset(shape, aoa);
+    sim.parts = [{ shape, aoa, cx: at.x / sim.nx, cy: at.y / sim.ny, scale: 1 }];
+    sim.stampPreset(shape, aoa, at.x, at.y);
     refreshBody();
     syncShapeUI();
   }
   function wipe() {
-    sim.ctl.preset = null; sim.parts = null;
+    settle();
+    sim.ctl.preset = sim.ctl.at = null; sim.ctl.moved = false; sim.parts = null;
     sim.clearShape();
     refreshBody();
     syncShapeUI();
@@ -493,6 +513,7 @@
     sliders.aoa.in.disabled = !tilts;
     el("aoa-row").classList.toggle("is-off", !tilts);
     el("flow-hint").textContent = t(tilts ? "flow_hint" : "aoa_off");
+    syncMoveUI();
   }
   function setPaused(v) {
     paused = v;
@@ -517,7 +538,14 @@
     renderLegend();
   }
   function press(b, on) { b.classList.toggle("is-active", on); b.setAttribute("aria-pressed", String(on)); }
-  function setTool(name) { tool = name; press(el("tool-draw"), name === "draw"); press(el("tool-erase"), name === "erase"); }
+  function setTool(name) {
+    if (name === "move" && (mode !== "sandbox" || !sim.hasShape)) return;
+    if (name !== "move") settle();
+    tool = name;
+    press(el("tool-draw"), name === "draw"); press(el("tool-erase"), name === "erase");
+    syncMoveUI();
+    if (name === "move") announce(t("a_move"));
+  }
   const showHint = (on) => el("hint-draw").classList.toggle("is-hidden", !on);
   function announce(msg) { const a = el("aria-live"); a.textContent = ""; setTimeout(() => { a.textContent = msg; }, 30); }
 
@@ -583,8 +611,9 @@
   function onDown(ev) {
     if (mode === "quiz" || ev.button > 0) return;
     ev.preventDefault();
+    if (tool === "move") { grab(ev); return; }
     drawing = true;
-    sim.ctl.preset = null; sim.parts = null; syncShapeUI();
+    sim.ctl.preset = sim.ctl.at = null; sim.parts = null; syncShapeUI();
     try { view.setPointerCapture(ev.pointerId); } catch { /**/ }
     lastPt = hover = toGrid(ev);
     dab(lastPt.gx, lastPt.gy);
@@ -592,6 +621,7 @@
   }
   function onMove(ev) {
     const p = toGrid(ev);
+    if (tool === "move" && mode !== "quiz") { drag(ev, p); return; }
     hover = drawing || ev.pointerType === "mouse" ? p : null;
     if (!drawing) return;
     const dx = p.gx - lastPt.gx, dy = p.gy - lastPt.gy, n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / (brush * 0.5)));
@@ -600,12 +630,255 @@
   }
   function onUp(ev) {
     if (ev.pointerType !== "mouse") hover = null;
+    if (mv.hand && mv.hand.id === ev.pointerId) { letGo(); return; }
     if (!drawing) return;
     drawing = false; lastPt = null;
     // the same tiny puff the ready-made shapes get: a perfectly symmetric drawing would never start to shed vortices
     if (sim.dirty) { sim.rebuildBarrierMeta(); refreshBody(); }
     sim.kick();
     wakeBuf = [];                     // in a wake level measure only the current drawing, not an older one
+    syncMoveUI();
+  }
+
+  /* ---------------- moving the shape (sandbox) ---------------- */
+  // The solid really slides through the running air (sim.slide), a jump of whole cells per frame, and the outline is
+  // drawn between the cells, so it follows the hand smoothly. What moves is the piece under the pointer; a press on
+  // empty air takes the whole drawing. The arrow keys and the four arrows around the shape do the same.
+  const EDGE = { l: 5, r: 9, y: 4 };  // cells kept free at the inlet, at the outlet and along the walls
+  const WALL = 0.05;                  // the fastest wall the air may feel, in cells per step
+  const mv = {
+    pieces: null, label: null, sel: -1,                    // pieces of the drawing; the chosen one, -1 = everything
+    live: false, hand: null, hot: null, known: false,      // moving now; the pressing pointer; the arrow under the mouse
+    at: { x: 0, y: 0 }, to: { x: 0, y: 0 }, off: { x: 0, y: 0 }, v: { x: 0, y: 0 }, pace: 1,
+    box: null, whole: null, lim: null, cells: null, rest: null, path: null, restPath: null,
+  };
+  const boxOf = (cells) => {
+    const { nx } = sim, b = { minx: 1e9, maxx: -1e9, miny: 1e9, maxy: -1e9 };
+    for (const i of cells) {
+      const x = i % nx, y = (i - x) / nx;
+      if (x < b.minx) b.minx = x; if (x > b.maxx) b.maxx = x;
+      if (y < b.miny) b.miny = y; if (y > b.maxy) b.maxy = y;
+    }
+    return b;
+  };
+  function pieces() {                 // solid cells that touch, or miss each other by a single cell, are one piece
+    if (mv.pieces) return mv.pieces;
+    const { nx, ny, barrier } = sim, label = new Int16Array(nx * ny).fill(-1), list = [];
+    for (let i = 0; i < barrier.length; i++) {
+      if (!barrier[i] || label[i] >= 0) continue;
+      const cells = [i]; label[i] = list.length;
+      for (const c of cells) {        // the list grows while we walk along it
+        const x = c % nx, y = (c - x) / nx;
+        for (const [dx, dy] of NEAR) {
+          const X = x + dx, Y = y + dy, j = X + Y * nx;
+          if (X >= 0 && Y >= 0 && X < nx && Y < ny && barrier[j] && label[j] < 0) { label[j] = list.length; cells.push(j); }
+        }
+      }
+      list.push({ cells: Int32Array.from(cells), box: boxOf(cells), path: null });
+    }
+    mv.label = label;
+    if (mv.sel >= list.length || list.length < 2) mv.sel = -1;
+    return (mv.pieces = list);
+  }
+  const chosen = () => { const list = pieces(); return mv.sel >= 0 ? list[mv.sel] : null; };
+  function piecePath(p) {
+    if (p.path) return p.path;
+    const mask = new Uint8Array(sim.nx * sim.ny);
+    for (const i of p.cells) mask[i] = 1;
+    return (p.path = tracedPath(mask, p.box));
+  }
+  const room = (b) => ({              // how far a box may still go, in cells; never a push back for what already sticks out
+    l: Math.min(0, EDGE.l - b.minx), r: Math.max(0, sim.nx - 1 - EDGE.r - b.maxx),
+    b: Math.min(0, EDGE.y - b.miny), t: Math.max(0, sim.ny - 1 - EDGE.y - b.maxy),
+  });
+  function lift() {                   // get the chosen piece ready to move
+    if (mv.live || !sim.hasShape) return;
+    const list = pieces(), one = chosen();
+    mv.whole = { ...sim.bbox };
+    mv.box = one ? one.box : mv.whole;
+    mv.lim = room(mv.box);
+    mv.rest = mv.restPath = null;
+    mv.path = sim.path;
+    if (one) {
+      mv.cells = one.cells;
+      mv.path = piecePath(one);
+      mv.rest = new Uint8Array(sim.nx * sim.ny);
+      list.forEach((p) => { if (p !== one) for (const i of p.cells) mv.rest[i] = 1; });
+      mv.restPath = tracedPath(mv.rest, mv.whole);
+    } else {
+      const all = [];
+      for (const p of list) for (const i of p.cells) all.push(i);
+      mv.cells = Int32Array.from(all);
+    }
+    for (const q of [mv.at, mv.to, mv.off, mv.v]) q.x = q.y = 0;
+    mv.pace = stepsPerFrame;
+    mv.live = true;
+  }
+  function aim(x, y) { mv.to.x = clamp(x, mv.lim.l, mv.lim.r); mv.to.y = clamp(y, mv.lim.b, mv.lim.t); }
+  function nudge(dx, dy) {
+    if (mv.hand && !mv.hand.push) return;
+    lift();
+    if (mv.live) aim(Math.round(mv.to.x) + dx, Math.round(mv.to.y) + dy);
+  }
+  function slideFrame() {
+    const { at, to, off, v, hand } = mv, push = hand && hand.push;
+    if (push && ++push.frames > 16) aim(to.x + push.dx * 0.6, to.y + push.dy * 0.6);      // an arrow held down
+    const dx = clamp(Math.round(to.x - at.x), -mv.pace, mv.pace), dy = clamp(Math.round(to.y - at.y), -mv.pace, mv.pace);
+    if (dx || dy) {
+      mv.cells = sim.slide(mv.cells, dx, dy, mv.rest);
+      at.x += dx; at.y += dy;
+      refreshSrc();
+      sim.warmup = 0;                                      // the readings settle again at the new place
+      if (!mv.known) { mv.known = true; syncMoveUI(); }
+    }
+    v.x += (dx / stepsPerFrame - v.x) * 0.4; v.y += (dy / stepsPerFrame - v.y) * 0.4;
+    const speed = Math.hypot(v.x, v.y), k = Math.min(1, WALL / (speed || 1));
+    sim.wall = paused || speed < 0.002 ? null : { x: v.x * k, y: v.y * k, rest: mv.rest };
+    if (hand) { off.x = clamp(to.x - at.x, -0.5, 0.5); off.y = clamp(to.y - at.y, -0.5, 0.5); return; }
+    off.x *= 0.6; off.y *= 0.6;                            // released: the outline comes to rest on the lattice
+    if (!dx && !dy && speed < 0.002 && Math.hypot(off.x, off.y) < 0.02) settle();
+  }
+  function settle() {                 // the move is over: the new place becomes the shape's own
+    if (!mv.live) return;
+    const { at, cells } = mv, { nx, ny, ctl, parts } = sim, piece = mv.sel >= 0;
+    mv.live = false; mv.hand = mv.hot = null; sim.wall = null;
+    if (at.x || at.y) {
+      if (ctl.preset) {
+        const p = parts[0], x = Math.round(nx * p.cx) + at.x, y = Math.round(ny * p.cy) + at.y;
+        p.cx = x / nx; p.cy = y / ny;
+        ctl.at = x === Math.round(nx * 0.34) && y === Math.round(ny * 0.5) ? null : { x, y };
+      } else ctl.moved = Math.abs((sim.bbox.minx + sim.bbox.maxx) / 2 - nx * 0.34) > 1.5 || Math.abs((sim.bbox.miny + sim.bbox.maxy) / 2 - ny * 0.5) > 1.5;
+      refreshBody();
+      if (piece) { pieces(); mv.sel = mv.pieces.length > 1 ? mv.label[cells[0]] : -1; }
+    }
+    syncMoveUI();
+  }
+  // Where a ready-made shape goes: the usual place or wherever it was moved to, always inside the tunnel.
+  function placeFor(shape, aoa) {
+    const { nx, ny } = sim, at = sim.ctl.at;
+    if (!at) return { x: Math.round(nx * 0.34), y: Math.round(ny * 0.5) };
+    const pts = presetPoints({ shape, aoa, scale: 1 }, 0, 0), xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    return {
+      x: Math.round(clamp(at.x, EDGE.l - Math.min(...xs), nx - 1 - EDGE.r - Math.max(...xs))),
+      y: Math.round(clamp(at.y, EDGE.y - Math.min(...ys), ny - 1 - EDGE.y - Math.max(...ys))),
+    };
+  }
+  function goHome() {
+    settle(); mv.sel = -1; lift();
+    if (!mv.live) return;
+    const { nx, ny } = sim, b = mv.box, p = sim.ctl.preset && sim.parts[0];
+    const x = p ? Math.round(nx * p.cx) : (b.minx + b.maxx) / 2, y = p ? Math.round(ny * p.cy) : (b.miny + b.maxy) / 2;
+    aim(Math.round(Math.round(nx * 0.34) - x), Math.round(Math.round(ny * 0.5) - y));
+    mv.pace = 3;
+  }
+
+  function boxNow() {                 // the box of what moves, at the place where it is drawn right now
+    const one = !mv.live && chosen(), b = mv.live ? mv.box : one ? one.box : sim.bbox, at = mv.live ? mv.at : { x: 0, y: 0 };
+    const x = mv.live ? at.x + mv.off.x : 0, y = mv.live ? at.y + mv.off.y : 0;
+    return { minx: b.minx + x, maxx: b.maxx + x, miny: b.miny + y, maxy: b.maxy + y, at };
+  }
+
+  // The four arrows around the chosen piece, in canvas pixels.
+  const HANDLE = 11;
+  function handles() {
+    const b = boxNow(), { at } = b, lim = mv.live ? mv.lim : room(b), kx = dispW / sim.nx, ky = dispH / sim.ny;
+    const l = b.minx * kx, r = (b.maxx + 1) * kx, top = dispH - (b.maxy + 1) * ky, low = dispH - b.miny * ky;
+    const gap = (HANDLE + 9) * dpr, pad = (HANDLE + 4) * dpr, X = (x) => clamp(x, pad, dispW - pad), Y = (y) => clamp(y, pad, dispH - pad);
+    const mx = X((l + r) / 2), my = Y((top + low) / 2);
+    return [
+      { x: mx, y: Y(top - gap), dx: 0, dy: 1, off: at.y >= lim.t }, { x: X(r + gap), y: my, dx: 1, dy: 0, off: at.x >= lim.r },
+      { x: mx, y: Y(low + gap), dx: 0, dy: -1, off: at.y <= lim.b }, { x: X(l - gap), y: my, dx: -1, dy: 0, off: at.x <= lim.l },
+    ];
+  }
+  function handleAt(ev) {
+    const r = view.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * dispW, y = (ev.clientY - r.top) / r.height * dispH;
+    const p = toGrid(ev), onShape = sim.barrier[Math.floor(p.gx) + Math.floor(p.gy) * sim.nx];
+    const reach = (ev.pointerType === "mouse" || onShape ? HANDLE + 3 : 22) * dpr;      // a finger needs more room, but the shape goes first
+    let best = null, near = reach;
+    for (const h of handles()) { const d = Math.hypot(h.x - x, h.y - y); if (!h.off && d < near) { near = d; best = h; } }
+    return best;
+  }
+  function choose(ev, p) {            // which piece is under the pointer
+    const list = pieces();
+    if (list.length < 2) { mv.sel = -1; return; }
+    const { nx, ny } = sim, cx = Math.floor(p.gx), cy = Math.floor(p.gy), mouse = ev.pointerType === "mouse", R = mouse ? 1 : 4;
+    let hit = -1, near = 1e9;
+    for (let y = Math.max(0, cy - R); y <= Math.min(ny - 1, cy + R); y++) for (let x = Math.max(0, cx - R); x <= Math.min(nx - 1, cx + R); x++) {
+      const k = mv.label[x + y * nx], d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+      if (k >= 0 && d < near) { near = d; hit = k; }
+    }
+    if (hit < 0 && mouse && mv.sel >= 0) {                 // on the way to an arrow the choice stays
+      const b = list[mv.sel].box, m = (2 * HANDLE + 16) * dpr * nx / dispW;
+      if (p.gx > b.minx - m && p.gx < b.maxx + 1 + m && p.gy > b.miny - m && p.gy < b.maxy + 1 + m) return;
+    }
+    mv.sel = hit;
+  }
+  function look(ev, p) {
+    if (!sim.hasShape) return;
+    mv.hot = handleAt(ev);
+    if (!mv.hot && !mv.live) choose(ev, p);
+    view.dataset.cur = mv.hot ? "arrow" : "grab";
+  }
+  function grab(ev) {
+    if (mv.hand || !sim.hasShape) return;
+    const p = toGrid(ev);
+    if (mv.live && !handleAt(ev)) settle();                // a new grip while the last move is still coming to rest
+    look(ev, p);
+    try { view.setPointerCapture(ev.pointerId); } catch { /**/ }
+    const h = mv.hot;
+    lift();
+    if (h) { mv.hand = { id: ev.pointerId, push: { dx: h.dx, dy: h.dy, frames: 0 } }; nudge(h.dx, h.dy); return; }
+    mv.hand = { id: ev.pointerId, x: p.gx - mv.to.x, y: p.gy - mv.to.y };
+    mv.pace = stepsPerFrame;
+    syncMoveUI();
+  }
+  function drag(ev, p) {
+    if (!mv.hand) { if (ev.pointerType === "mouse") look(ev, p); return; }
+    if (mv.hand.id === ev.pointerId && !mv.hand.push) aim(p.gx - mv.hand.x, p.gy - mv.hand.y);
+  }
+  function letGo() {
+    mv.hand = mv.hot = null;
+    aim(Math.round(mv.to.x), Math.round(mv.to.y));
+    syncMoveUI();
+  }
+  function drawMove() {
+    if (tool !== "move" || !sim.path) return;
+    const pal = PAL[theme], one = mv.live ? null : chosen(), path = mv.live ? mv.path : one ? piecePath(one) : sim.path;
+    onLattice(mv.live ? mv.at.x + mv.off.x : 0, mv.live ? mv.at.y + mv.off.y : 0, (sx) => {
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = pal.halo; ctx.lineWidth = 5 * dpr / sx; ctx.stroke(path);
+      ctx.strokeStyle = pal.move; ctx.lineWidth = 2 * dpr / sx; ctx.stroke(path);
+    });
+    if (mv.hand && !mv.hand.push) return;                  // the hand leads: nothing in the way of the flow
+    const push = mv.hand && mv.hand.push;
+    for (const h of handles()) {
+      if (h.off) continue;                                 // no way further on this side
+      const on = push ? push.dx === h.dx && push.dy === h.dy : !!mv.hot && mv.hot.dx === h.dx && mv.hot.dy === h.dy, a = 4 * dpr;
+      ctx.beginPath(); ctx.arc(h.x, h.y, HANDLE * dpr, 0, 2 * Math.PI);
+      ctx.fillStyle = on ? pal.move : pal.chip; ctx.fill();
+      ctx.lineWidth = 1.25 * dpr; ctx.strokeStyle = pal.move; ctx.stroke();
+      ctx.beginPath();                                     // a chevron that points along (dx, dy); y goes up in the tunnel
+      ctx.moveTo(h.x - h.dx * a * 0.5 - h.dy * a, h.y + h.dy * a * 0.5 - h.dx * a);
+      ctx.lineTo(h.x + h.dx * a * 0.6, h.y - h.dy * a * 0.6);
+      ctx.lineTo(h.x - h.dx * a * 0.5 + h.dy * a, h.y + h.dy * a * 0.5 + h.dx * a);
+      ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.lineWidth = 2 * dpr; ctx.strokeStyle = on ? pal.chip : pal.move; ctx.stroke();
+    }
+  }
+  function syncMoveUI() {
+    const b = el("btn-move"), away = !!sim.ctl.at || !!sim.ctl.moved;
+    if (tool === "move" && !sim.hasShape) { setTool("draw"); return; }
+    const on = tool === "move";
+    b.disabled = !sim.hasShape;
+    b.classList.toggle("is-on", on); b.setAttribute("aria-pressed", String(on));
+    b.title = t(sim.hasShape ? "move_t" : "move_none");
+    el("move-tip").hidden = mv.known;
+    el("move-home").hidden = !away;
+    const chip = el("move-chip"), led = !!mv.hand && !mv.hand.push;
+    chip.hidden = !on || led || (mv.known && !away);
+    view.dataset.cur = on ? (led ? "grabbing" : "grab") : "";
+    if (!on) { mv.hot = null; return; }
+    const box = boxNow();                                  // never on top of the shape: the shape is up, the chip is down
+    chip.classList.toggle("is-low", (box.miny + box.maxy) / 2 > sim.ny * 0.56);
   }
 
   /* ---------------- quiz: guess the flow ---------------- */
@@ -919,6 +1192,8 @@
   /* ---------------- modes ---------------- */
   function enter(m) {
     if (m === mode && m !== "quiz") return;
+    if (tool === "move") setTool("draw");
+    settle(); mv.pieces = null; mv.sel = -1;
     mode = m; academy.active = m === "academy"; hold = false; hover = null; drawing = false;
     if (paused) setPaused(false);
     el("stage").dataset.mode = m;
@@ -947,9 +1222,13 @@
 
     on("tool-draw", () => setTool("draw"));
     on("tool-erase", () => setTool("erase"));
+    on("btn-move", () => setTool(tool === "move" ? "draw" : "move"));
+    on("move-home", () => { goHome(); el("btn-move").focus({ preventScroll: true }); });
     all(".preset").forEach((b) => b.addEventListener("click", () => {
       // in the academy a new shape starts from clean air, so no old vortices linger in the measurement
       if (mode === "academy") { sim.resetFlow(); wakeBuf = []; }
+      settle();
+      if (sim.ctl.preset === b.dataset.shape) sim.ctl.at = null;     // the same shape again: back to the usual place
       stamp(b.dataset.shape, sim.ctl.aoa);
       showHint(false);
     }));
@@ -973,18 +1252,23 @@
 
     view.addEventListener("pointerdown", onDown);
     view.addEventListener("pointermove", onMove);
-    view.addEventListener("pointerleave", () => { if (!drawing) hover = null; });
+    view.addEventListener("pointerleave", () => { if (!drawing) hover = null; if (!mv.hand) mv.hot = null; });
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
 
     document.addEventListener("keydown", (e) => {
-      if (mode === "quiz" || e.ctrlKey || e.metaKey || e.altKey || e.repeat || document.querySelector("dialog[open]")) return;
+      if (mode === "quiz" || e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
       const k = e.key.toLowerCase(), tag = e.target.tagName;
+      const way = tool === "move" && tag !== "INPUT" && { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, 1], arrowdown: [0, -1] }[k];
+      if (way) { e.preventDefault(); nudge(way[0] * (e.shiftKey ? 5 : 1), way[1] * (e.shiftKey ? 5 : 1)); return; }
+      if (e.repeat) return;
       if (k === " ") {
         if (tag === "BUTTON" || tag === "A" || tag === "INPUT") return;   // Space already means something there
         e.preventDefault(); setPaused(!paused);
       } else if (k === "d") setTool("draw");
       else if (k === "e") setTool("erase");
+      else if (k === "m") setTool(tool === "move" ? "draw" : "move");
+      else if (k === "escape" && tool === "move") setTool("draw");
       else if (k === "r") restart();
     });
 
@@ -1031,7 +1315,7 @@
     const ny = small ? 82 : 116, nx = 2 * ny;      // the tunnel is always 2:1
     stepsPerFrame = small ? 7 : 10;
     const make = () => Object.assign(window.WindTunnelSim.createSim(nx, ny), {
-      ctl: { speed: 88, visc: 3, aoa: 20, preset: null }, parts: null, path: null, dirty: false,
+      ctl: { speed: 88, visc: 3, aoa: 20, preset: null, at: null, moved: false }, parts: null, path: null, dirty: false,
       src: Int32Array.from({ length: nx * ny }, (_, i) => i),
     });
     sandboxSim = make(); quizSim = make(); academySim = make();
@@ -1044,6 +1328,7 @@
   /* ---------------- main loop ---------------- */
   function step() {
     if (sim.dirty) { sim.rebuildBarrierMeta(); refreshBody(); }
+    if (mv.live) slideFrame();
     if (!paused && !hold) {
       for (let s = 0; s < stepsPerFrame; s++) sim.step();
       sim.warmup += stepsPerFrame;
@@ -1057,6 +1342,7 @@
     }
     drawBody();
     drawForces();
+    drawMove();
     drawBrush();
   }
   let last = 0;
@@ -1095,7 +1381,7 @@
       get sim() { return sim; }, get mode() { return mode; }, get theme() { return theme; },
       tick(n) { for (let i = 0; i < (n || 1); i++) step(); lastRo = 0; updateReadouts(performance.now()); },
       readouts: () => ({ re: el("ro-re").textContent, regime: el("ro-regime").textContent, drag: el("ro-drag-word").textContent, lift: el("ro-lift-word").textContent, ld: el("ro-ld").textContent }),
-      quiz, academy, enter, setTheme, academyTick: academyUpdate, forces, wobble,
+      quiz, academy, enter, setTheme, setTool, move: mv, pieces, handles, academyTick: academyUpdate, forces, wobble,
       qAnswer: answerQuiz, qReveal: showVerdict, qNext: onQuizNext, startLevel,
     };
 

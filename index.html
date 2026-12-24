@@ -48,10 +48,10 @@
   </script>
 
   <script src="theme.js?v=1"></script>
-  <link rel="stylesheet" href="styles.css?v=9" />
-  <script src="i18n.js?v=1" defer></script>
-  <script src="sim.js?v=11" defer></script>
-  <script src="app.js?v=20" defer></script>
+  <link rel="stylesheet" href="styles.css?v=10" />
+  <script src="i18n.js?v=2" defer></script>
+  <script src="sim.js?v=12" defer></script>
+  <script src="app.js?v=21" defer></script>
 </head>
 <body>
   <!-- One icon set for the whole page: 24 px grid, 1.75 px round strokes (see .ic in styles.css) -->
@@ -72,6 +72,8 @@
     <symbol id="i-off" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/><path d="m6.1 6.1 11.8 11.8"/></symbol>
     <symbol id="i-smoke" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.7"/><path d="M2.8 9.6c3.8 0 5-3.8 9.2-3.8s5.4 3.8 9.2 3.8"/><path d="M2.8 14.4c3.8 0 5 3.8 9.2 3.8s5.4-3.8 9.2-3.8"/></symbol>
     <symbol id="i-forces" viewBox="0 0 24 24"><path d="M6.4 17.6V4.6"/><path d="M3.6 7.4l2.8-2.8 2.8 2.8"/><path d="M6.4 17.6h13"/><path d="m16.6 14.8 2.8 2.8-2.8 2.8"/></symbol>
+    <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3.8v16.4M3.8 12h16.4"/><path d="m9.3 6.5 2.7-2.7 2.7 2.7M9.3 17.5l2.7 2.7 2.7-2.7M6.5 9.3 3.8 12l2.7 2.7M17.5 9.3l2.7 2.7-2.7 2.7"/></symbol>
+    <symbol id="i-center" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M8.2 5.6v12.8l10-6.4-10-6.4Z"/></symbol>
     <symbol id="i-reset" viewBox="0 0 24 24"><path d="M5.2 12.4a6.9 6.9 0 1 0 1.9-5.1L4.8 9.4"/><path d="M4.8 5v4.4h4.4"/></symbol>
@@ -104,7 +106,7 @@
         </svg>
         <div class="brand__text">
           <span class="brand__name">WIND<em>TUNNEL</em></span>
-          <span class="brand__tag" data-i18n="brand_tag">draw it, fly it</span>
+          <span class="brand__tag"><span data-i18n="brand_tag">draw it, fly it</span><span class="brand__by">KWH</span></span>
         </div>
       </div>
 
@@ -177,6 +179,7 @@
             <button id="btn-forces" class="chip is-on" type="button" aria-pressed="true" title="Show the drag and lift arrows" data-i18n-title="forces_t"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-forces"></use></svg><span data-i18n="forces">Forces</span></button>
           </div>
           <div class="bar__grp bar__grp--run">
+            <button id="btn-move" class="chip" type="button" aria-pressed="false" title="Move the shape (M)" aria-label="Move the shape" data-i18n-aria="aria_move"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-move"></use></svg><span data-i18n="move">Move</span></button>
             <button id="btn-pause" class="tool-btn" type="button"><svg class="ic" aria-hidden="true" focusable="false"><use id="pause-use" href="#i-pause"></use></svg><span id="pause-t">Pause</span></button>
             <button id="btn-reset" class="tool-btn" type="button" title="Restart the flow" data-i18n-title="reset_t"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-reset"></use></svg><span data-i18n="reset">Restart</span></button>
           </div>
@@ -186,6 +189,10 @@
           <canvas id="view" class="view" role="img" aria-label="Wind tunnel simulation" data-i18n-aria="aria_sim"></canvas>
           <div id="state-chip" class="state-chip" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-pause"></use></svg><span data-i18n="chip_paused">Paused</span></div>
           <div id="hint-draw" class="hint-draw is-hidden"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-draw"></use></svg><span data-i18n="hint_draw">Draw a shape here or pick a ready-made one</span></div>
+          <div id="move-chip" class="move-chip" hidden>
+            <span id="move-tip" data-i18n="move_tip">Drag it or use the arrows</span>
+            <button id="move-home" type="button" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-center"></use></svg><span data-i18n="move_home">Back to the middle</span></button>
+          </div>
         </div>
 
         <div class="legend">
@@ -311,7 +318,7 @@
         <svg class="gh" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>
         GitHub
       </a>
-      <span class="ver" id="app-version">v2.0</span>
+      <span class="ver" id="app-version">KWH · v2.1</span>
     </div>
   </footer>
 

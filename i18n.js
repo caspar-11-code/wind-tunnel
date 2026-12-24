@@ -53,6 +53,13 @@
       reset: "Restart",
       reset_t: "Restart the flow",
       chip_paused: "Paused",
+      move: "Move",
+      aria_move: "Move the shape",
+      move_t: "Move the shape (M)",
+      move_none: "Draw a shape or pick a ready-made one first",
+      move_tip: "Drag it or use the arrows",
+      move_home: "Back to the middle",
+      a_move: "Move mode. Drag the shape or use the arrow keys.",
 
       lg_speed: "Air speed", lg_speed_lo: "0", lg_speed_mid: "wind", lg_speed_hi: "2×",
       lg_curl: "Rotation", lg_curl_lo: "clockwise", lg_curl_mid: "none", lg_curl_hi: "anticlockwise",
@@ -284,6 +291,13 @@
       reset: "Od nowa",
       reset_t: "Uruchom przepływ od nowa",
       chip_paused: "Pauza",
+      move: "Przesuń",
+      aria_move: "Przesuwanie kształtu",
+      move_t: "Przesuwaj kształt (M)",
+      move_none: "Najpierw narysuj kształt albo wybierz gotowy",
+      move_tip: "Przeciągnij albo użyj strzałek",
+      move_home: "Wróć na środek",
+      a_move: "Tryb przesuwania. Przeciągnij kształt albo użyj klawiszy strzałek.",
 
       lg_speed: "Prędkość powietrza", lg_speed_lo: "0", lg_speed_mid: "wiatr", lg_speed_hi: "2×",
       lg_curl: "Obrót powietrza", lg_curl_lo: "w prawo", lg_curl_mid: "brak", lg_curl_hi: "w lewo",
@@ -484,11 +498,12 @@
       <h3>What to do</h3>
       <ul class="icon-list">
         <li>${ic("draw")}<span><strong>Draw</strong> with the mouse or a finger: hold and drag inside the tunnel. Or pick a ready-made shape: cylinder, airfoil, plate or ellipse.</span></li>
+        <li>${ic("move")}<span><strong>Move</strong>, the four arrows above the tunnel: take the shape anywhere while the wind keeps blowing. With several drawings, grab one of them, or the empty air to take them all.</span></li>
         <li>${ic("sandbox")}<span><strong>Wind speed</strong> and <strong>viscosity</strong> together set the <em>Reynolds number</em>, the single number that decides how the flow behaves.</span></li>
         <li>${ic("forces")}<span><strong>Angle of attack</strong> tilts a ready-made shape. Try it on the airfoil: lift grows with the angle, then levels off when it gets steep.</span></li>
         <li>${ic("speed")}<span><strong>Colour</strong> shows air speed, vortices (rotation) or pressure. The scale under the tunnel explains it.</span></li>
       </ul>
-      <p class="keys"><span><kbd>Space</kbd> pause</span><span><kbd>D</kbd> draw</span><span><kbd>E</kbd> erase</span><span><kbd>R</kbd> restart the flow</span></p>
+      <p class="keys"><span><kbd>Space</kbd> pause</span><span><kbd>D</kbd> draw</span><span><kbd>E</kbd> erase</span><span><kbd>M</kbd> move, then <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></span><span><kbd>R</kbd> restart the flow</span></p>
       <h3>The numbers</h3>
       <ul>
         <li><strong>Reynolds number</strong>: the ratio of inertia to viscous "stickiness". Low gives a smooth, syrupy flow, high gives a wake full of vortices. The same Reynolds number gives the same pattern, whatever the real size or speed. This value is exact for the model.</li>
@@ -510,11 +525,12 @@
       <h3>Co robić</h3>
       <ul class="icon-list">
         <li>${ic("draw")}<span><strong>Rysuj</strong> myszą albo palcem: przytrzymaj i przeciągnij w tunelu. Możesz też wybrać gotowy kształt: walec, profil, płytę albo elipsę.</span></li>
+        <li>${ic("move")}<span><strong>Przesuń</strong>, czyli cztery strzałki nad tunelem: przestaw kształt w dowolne miejsce, a wiatr dalej wieje. Przy kilku rysunkach złap jeden z nich albo puste miejsce, żeby zabrać wszystkie.</span></li>
         <li>${ic("sandbox")}<span><strong>Prędkość wiatru</strong> i <strong>lepkość</strong> razem ustalają <em>liczbę Reynoldsa</em>, czyli jedną liczbę, która decyduje o charakterze przepływu.</span></li>
         <li>${ic("forces")}<span><strong>Kąt natarcia</strong> przechyla gotowy kształt. Wypróbuj na profilu: siła nośna rośnie z kątem, a przy dużych kątach przestaje rosnąć.</span></li>
         <li>${ic("speed")}<span><strong>Kolor</strong> pokazuje prędkość powietrza, wiry (obrót) albo ciśnienie. Objaśnia go skala pod tunelem.</span></li>
       </ul>
-      <p class="keys"><span><kbd>Spacja</kbd> pauza</span><span><kbd>D</kbd> rysuj</span><span><kbd>E</kbd> gumka</span><span><kbd>R</kbd> przepływ od nowa</span></p>
+      <p class="keys"><span><kbd>Spacja</kbd> pauza</span><span><kbd>D</kbd> rysuj</span><span><kbd>E</kbd> gumka</span><span><kbd>M</kbd> przesuwaj, potem <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></span><span><kbd>R</kbd> przepływ od nowa</span></p>
       <h3>Liczby</h3>
       <ul>
         <li><strong>Liczba Reynoldsa</strong>: stosunek bezwładności do lepkości. Mała daje gładki przepływ, duża ślad pełen wirów. Ta sama liczba Reynoldsa daje ten sam obraz, niezależnie od rzeczywistej wielkości i prędkości. Ta wartość jest dokładna dla modelu.</li>

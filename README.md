@@ -16,13 +16,15 @@ theme. Part of [gamestheory.org](https://gamestheory.org).
 ## What is inside
 
 - **Sandbox**: draw, erase, change the wind, the viscosity and the angle of
-  attack. Colour the air by speed, rotation or pressure.
+  attack. Colour the air by speed, rotation or pressure. Move the shape while the
+  wind blows: drag it, tap the four arrows around it or use the arrow keys.
 - **Guess the flow**: six questions a round. You predict, then the tunnel shows
   who was right.
 - **Academy**: 15 short tasks in five chapters, from the Reynolds number to a
   wing of your own design.
 
-Keyboard: `Space` pause, `D` draw, `E` erase, `R` restart the flow.
+Keyboard: `Space` pause, `D` draw, `E` erase, `M` move (then the arrow keys, with
+`Shift` in bigger steps), `R` restart the flow.
 
 ## The physics
 
@@ -34,6 +36,8 @@ come out of the calculation. Nothing is a scripted animation.
 - Solid cells use half-way **bounce-back** (no-slip walls).
 - The inlet, top and bottom are driven at the wind speed; the outlet is open
   (zero gradient).
+- A shape that is being moved takes the air along (bounce-back off a moving wall).
+  The speed of that wall is capped, because the model is made for slow flows.
 - The force on the shape is the **surface pressure** ((rho - 1)/3) summed over
   the boundary and smoothed over time. It is shown as a *relative* reading, not
   as a certified coefficient: a small 2D grid in a finite tunnel cannot give

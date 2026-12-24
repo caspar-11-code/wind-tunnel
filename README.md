@@ -1,44 +1,66 @@
-# Wind Tunnel — tunnel.gamestheory.org
+# Wind Tunnel
 
-A tiny in-browser **wind tunnel**. Draw any 2D shape (or drop in a
-cylinder, airfoil, plate or teardrop) and watch real airflow bend around
-it in real time — streamlines, wake, flow separation and vortex shedding.
-Live readouts for the Reynolds number, relative drag/lift indicators
-and the flow regime.
+**[tunnel.gamestheory.org](https://tunnel.gamestheory.org)**
 
-Pure static HTML/CSS/JS. No dependencies, no build step, no accounts, no
-tracking, strict Content-Security-Policy. Part of
-[gamestheory.org](https://gamestheory.org).
+[![Wind Tunnel: a wing in real airflow, with drag and lift arrows](og-image.jpg)](https://tunnel.gamestheory.org)
+
+A tiny wind tunnel that runs in your browser. Draw any 2D shape, or drop in a
+cylinder, a wing, a plate or an ellipse, and watch real airflow bend around it:
+smoke lines, wake, flow separation and vortex shedding. Live readings show the
+Reynolds number, drag, lift and the kind of flow.
+
+Plain HTML, CSS and JavaScript. No dependencies, no build step, no accounts, no
+tracking, strict Content-Security-Policy. English and Polish, dark and light
+theme. Part of [gamestheory.org](https://gamestheory.org).
+
+## What is inside
+
+- **Sandbox**: draw, erase, change the wind, the viscosity and the angle of
+  attack. Colour the air by speed, rotation or pressure.
+- **Guess the flow**: six questions a round. You predict, then the tunnel shows
+  who was right.
+- **Academy**: 15 short tasks in five chapters, from the Reynolds number to a
+  wing of your own design.
+
+Keyboard: `Space` pause, `D` draw, `E` erase, `R` restart the flow.
 
 ## The physics
 
-The flow is computed with a **Lattice-Boltzmann** solver (D2Q9, single
-relaxation time / BGK). In the low-Mach limit this recovers the
-**incompressible Navier–Stokes equations**, so the streamlines, wake and
-vortex street are genuine emergent behaviour rather than a scripted
-animation:
+The flow is computed with a **Lattice Boltzmann** solver (D2Q9, single
+relaxation time, BGK). At low speed this recovers the **incompressible
+Navier-Stokes equations**, so the streamlines, the wake and the vortex street
+come out of the calculation. Nothing is a scripted animation.
 
 - Solid cells use half-way **bounce-back** (no-slip walls).
-- The inlet, top and bottom are driven at the free-stream velocity; the
-  outlet is a zero-gradient (open) boundary.
-- Forces on the shape are estimated by integrating the **surface
-  pressure** ((rho − 1)/3) over the solid boundary, smoothed with an
-  exponential moving average, and shown as *relative* indicators — not
-  certified coefficients (a small 2D grid in a finite tunnel can't give
-  textbook C_d/C_l values).
+- The inlet, top and bottom are driven at the wind speed; the outlet is open
+  (zero gradient).
+- The force on the shape is the **surface pressure** ((rho - 1)/3) summed over
+  the boundary and smoothed over time. It is shown as a *relative* reading, not
+  as a certified coefficient: a small 2D grid in a finite tunnel cannot give
+  textbook C_d and C_l values.
 
-Everything is in lattice units; the number that actually governs the flow
-— the **Reynolds number** — is shown on screen.
+Everything is in lattice units. The number that really governs the flow, the
+**Reynolds number**, is on the screen.
 
 ### Honest simplifications
 
-It is **2D**, **low-speed** (incompressible — no shocks), uses **no
-turbulence model** (the smallest eddies are not resolved), and the forces
-are **estimates**. Read it for intuition, not certification.
+It is **2D** and **low speed** (incompressible, so no shock waves), has **no
+turbulence model** (the smallest eddies are not resolved), and the forces are
+**estimates**. Use it to build intuition, not to certify anything.
+
+## Files
+
+| File | What it does |
+| --- | --- |
+| `sim.js` | the solver and the ready-made shapes, no drawing |
+| `app.js` | the picture (colour, smoke, arrows), controls, quiz and academy |
+| `i18n.js` | every text in English and Polish |
+| `theme.js` | sets the dark or light theme before the page is drawn |
+| `styles.css` | layout and both themes |
 
 ## Run locally
 
-Any static server works, e.g.:
+Any static server works, for example:
 
 ```
 npx serve .
@@ -46,4 +68,4 @@ npx serve .
 
 ## License
 
-[PolyForm Noncommercial License 1.0.0](LICENSE) — Copyright Kacper (2026).
+[PolyForm Noncommercial License 1.0.0](LICENSE). Copyright Kacper (2026).

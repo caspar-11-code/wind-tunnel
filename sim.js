@@ -1,5 +1,5 @@
 /* ============================================================
-   Wind Tunnel — physics core (no DOM).
+   Wind Tunnel: physics core (no DOM).
    Lattice-Boltzmann D2Q9, single-relaxation-time (BGK).
    Recovers incompressible Navier-Stokes in the low-Mach limit.
 
@@ -17,7 +17,7 @@
   const OPP = [0, 3, 4, 1, 2, 7, 8, 5, 6];
 
   function nacaThickness(xc) {
-    const tk = 0.14; // 14% chord — a touch thick so it rasterises cleanly
+    const tk = 0.14; // 14% chord, a touch thick so it rasterises cleanly
     return 5 * tk * (0.2969 * Math.sqrt(xc) - 0.1260 * xc - 0.3516 * xc * xc + 0.2843 * xc * xc * xc - 0.1015 * xc * xc * xc * xc);
   }
   function nacaCamber(xc) {
@@ -34,6 +34,7 @@
     const ux = new Float32Array(N);
     const uy = new Float32Array(N);
     const barrier = new Uint8Array(N);
+    let stale = false;   // the solid changed since rebuildBarrierMeta()
 
     const S = {
       nx, ny, N, f, ftmp, rho, ux, uy, barrier,
@@ -90,14 +91,13 @@
     };
 
     S.collide = function () {
+      if (stale) S.rebuildBarrierMeta();
       const omega = S.omega;
       const f0 = f[0], f1 = f[1], f2 = f[2], f3 = f[3], f4 = f[4],
         f5 = f[5], f6 = f[6], f7 = f[7], f8 = f[8];
-      const w0 = W[0], w1 = W[1], w2 = W[2], w3 = W[3], w4 = W[4],
-        w5 = W[5], w6 = W[6], w7 = W[7], w8 = W[8];
+      const w0 = W[0], w1 = W[1], w5 = W[5];       // rest, straight, diagonal
       for (let y = 1; y < ny - 1; y++) {
-        for (let x = 1; x < nx - 1; x++) {
-          const i = x + y * nx;
+        for (let i = 1 + y * nx, end = i + nx - 2; i < end; i++) {
           if (barrier[i]) continue;
           const a0 = f0[i], a1 = f1[i], a2 = f2[i], a3 = f3[i], a4 = f4[i],
             a5 = f5[i], a6 = f6[i], a7 = f7[i], a8 = f8[i];
@@ -106,38 +106,39 @@
           const vy = (a2 + a5 + a6 - a4 - a7 - a8) / r;
           rho[i] = r; ux[i] = vx; uy[i] = vy;
           const usq = 1.5 * (vx * vx + vy * vy);
-          let eu;
+          // Opposite directions share their terms. The order of the operations is kept on purpose:
+          // it gives bit-for-bit the results the quiz answers and level goals were checked with.
+          const ra = w1 * r, rb = w5 * r, p = vx + vy, q = vx - vy;
+          const x1 = 3 * vx, x2 = 4.5 * vx * vx, y1 = 3 * vy, y2 = 4.5 * vy * vy;
+          const p1 = 3 * p, p2 = 4.5 * p * p, q1 = 3 * q, q2 = 4.5 * q * q;
           f0[i] = a0 + omega * (w0 * r * (1 - usq) - a0);
-          eu = vx;       f1[i] = a1 + omega * (w1 * r * (1 + 3 * eu + 4.5 * eu * eu - usq) - a1);
-          eu = vy;       f2[i] = a2 + omega * (w2 * r * (1 + 3 * eu + 4.5 * eu * eu - usq) - a2);
-          eu = -vx;      f3[i] = a3 + omega * (w3 * r * (1 + 3 * eu + 4.5 * eu * eu - usq) - a3);
-          eu = -vy;      f4[i] = a4 + omega * (w4 * r * (1 + 3 * eu + 4.5 * eu * eu - usq) - a4);
-          eu = vx + vy;  f5[i] = a5 + omega * (w5 * r * (1 + 3 * eu + 4.5 * eu * eu - usq) - a5);
-          eu = -vx + vy; f6[i] = a6 + omega * (w6 * r * (1 + 3 * eu + 4.5 * eu * eu - usq) - a6);
-          eu = -vx - vy; f7[i] = a7 + omega * (w7 * r * (1 + 3 * eu + 4.5 * eu * eu - usq) - a7);
-          eu = vx - vy;  f8[i] = a8 + omega * (w8 * r * (1 + 3 * eu + 4.5 * eu * eu - usq) - a8);
+          f1[i] = a1 + omega * (ra * (1 + x1 + x2 - usq) - a1);
+          f2[i] = a2 + omega * (ra * (1 + y1 + y2 - usq) - a2);
+          f3[i] = a3 + omega * (ra * (1 - x1 + x2 - usq) - a3);
+          f4[i] = a4 + omega * (ra * (1 - y1 + y2 - usq) - a4);
+          f5[i] = a5 + omega * (rb * (1 + p1 + p2 - usq) - a5);
+          f6[i] = a6 + omega * (rb * (1 - q1 + q2 - usq) - a6);
+          f7[i] = a7 + omega * (rb * (1 - p1 + p2 - usq) - a7);
+          f8[i] = a8 + omega * (rb * (1 + q1 + q2 - usq) - a8);
         }
       }
     };
 
+    // Every direction moves by one fixed offset, so whole blocks are copied at once. Air that
+    // would run into the solid bounces back instead (boundaryLinks), then the two buffers swap.
+    // The outer frame needs no care here: setBoundaries() rewrites it before every step.
     S.stream = function () {
-      for (let y = 1; y < ny - 1; y++) {
-        for (let x = 1; x < nx - 1; x++) {
-          const i = x + y * nx;
-          if (barrier[i]) continue;
-          for (let d = 0; d < 9; d++) {
-            const si = (x - EX[d]) + (y - EY[d]) * nx;
-            ftmp[d][i] = barrier[si] ? f[OPP[d]][i] : f[d][si];
-          }
-        }
+      const from = nx + 1, to = (ny - 1) * nx - 1;
+      for (let d = 0; d < 9; d++) {
+        const shift = EX[d] + EY[d] * nx;
+        ftmp[d].set(f[d].subarray(from - shift, to - shift), from);
       }
-      for (let y = 1; y < ny - 1; y++) {
-        for (let x = 1; x < nx - 1; x++) {
-          const i = x + y * nx;
-          if (barrier[i]) continue;
-          for (let d = 0; d < 9; d++) f[d][i] = ftmp[d][i];
-        }
+      const links = S.boundaryLinks;
+      for (let k = 0; k < links.length; k++) {
+        const i = links[k].i, d = links[k].d;
+        ftmp[OPP[d]][i] = f[d][i];
       }
+      for (let d = 0; d < 9; d++) { const old = f[d]; f[d] = ftmp[d]; ftmp[d] = old; }
     };
 
     S.step = function () { S.setBoundaries(); S.collide(); S.stream(); };
@@ -164,6 +165,7 @@
     };
 
     S.rebuildBarrierMeta = function () {
+      stale = false;
       const links = [];
       let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9, any = false;
       for (let y = 1; y < ny - 1; y++) {
@@ -194,6 +196,7 @@
     S.charLength = function () { return S.bbox ? (S.bbox.maxy - S.bbox.miny + 1) : 0; };
 
     S.setCell = function (i, solid) {
+      stale = true;
       if (solid) {
         if (!barrier[i]) { barrier[i] = 1; for (let d = 0; d < 9; d++) f[d][i] = 0; rho[i] = 1; ux[i] = 0; uy[i] = 0; }
       } else {
@@ -262,7 +265,7 @@
       applyMask(mask);
     };
 
-    // Two shapes stacked vertically (a = upper, b = lower) — for the
+    // Two shapes stacked vertically (a = upper, b = lower), for the
     // drag-comparison quiz. Each: { shape, aoa, cx, cy, scale } in fractions.
     S.stampTwo = function (a, b) {
       const mask = new Uint8Array(N);
@@ -271,7 +274,7 @@
       applyMask(mask);
     };
 
-    // Drag (pressure) on solid cells in a y-band [y0,y1) — lets the quiz
+    // Drag (pressure) on solid cells in a y-band [y0,y1): lets the quiz
     // score two stacked shapes independently.
     S.pressureDragBand = function (y0, y1) {
       let fx = 0;
@@ -294,7 +297,7 @@
       if (!S.bbox) return;
       const cx = Math.min(nx - 3, S.bbox.maxx + 3);
       const cy = Math.round((S.bbox.miny + S.bbox.maxy) / 2);
-      const R = 4;                                  // soft, circular, tapered — no sharp square edges
+      const R = 4;                                  // soft, circular, tapered, no sharp square edges
       for (let y = cy - R; y <= cy + R; y++) {
         if (y < 1 || y >= ny - 1) continue;
         for (let x = cx - R; x <= cx + R; x++) {
@@ -327,7 +330,8 @@
     return S;
   }
 
-  const api = { createSim };
+  // the airfoil formulas are shared with the view, so the drawn outline matches the mask
+  const api = { createSim, nacaThickness, nacaCamber };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WindTunnelSim = api;
 })(typeof window !== "undefined" ? window : this);

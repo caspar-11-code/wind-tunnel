@@ -1,3 +1,7 @@
+/*!
+Required Notice: Copyright 2026 Kacper (KWH), https://tunnel.gamestheory.org/
+License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tunnel/blob/main/LICENSE
+*/
 /* ============================================================
    Wind Tunnel: physics core (no DOM).
    Lattice-Boltzmann D2Q9, single-relaxation-time (BGK).

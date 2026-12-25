@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark light" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="robots" content="noindex" />
+  <title>Wind Tunnel: page not found</title>
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <meta name="theme-color" content="#0a0e16" />
+  <script src="/theme.js?v=1"></script>
+  <script src="/404.js?v=1" data-title-pl="Wind Tunnel: nie ma takiej strony"></script>
+  <link rel="stylesheet" href="/styles.css?v=10" />
+  <link rel="stylesheet" href="/404.css?v=1" />
+</head>
+<body>
+  <!-- served by Cloudflare Pages for every address that does not exist, so all addresses here start with "/" -->
+  <header class="top"><div class="top__in">
+    <a class="brand" href="/" aria-label="Wind Tunnel">
+      <svg class="brand__mark" viewBox="0 0 36 28" aria-hidden="true" focusable="false">
+        <path class="bm-flow" d="M1.5 8.6c6.3 0 7.6-5 14.6-5S27.4 7.3 34.5 7.9"/>
+        <path class="bm-wing" d="M5.1 14.8c1-3.8 7.2-5.7 13.8-4.6 6.3 1 11.3 4.2 15.2 8.3-5.6.3-12.2.4-18.1-.3-6.2-.8-11.5-1.4-10.9-3.4Z"/>
+        <path class="bm-flow" d="M1.5 21.6c6.5 0 9.5 2.7 16 2.7 6.8 0 10.6-1.5 17-1.7"/>
+      </svg>
+      <span class="brand__text"><span class="brand__name">WIND<em>TUNNEL</em></span><span class="brand__tag"><span class="brand__by">KWH</span></span></span>
+    </a>
+  </div></header>
+
+  <main class="lost">
+    <!-- no shape in the tunnel, so the smoke goes straight through -->
+    <svg viewBox="0 0 300 130" aria-hidden="true" focusable="false">
+      <path class="lost__flow" d="M4 14h292M4 34h292M4 65h292M4 96h292M4 116h292" />
+      <path class="lost__wing" d="M96 62c5-14 32-21 56-17 24 4 41 14 54 28-20 1-45 1-68-2-24-3-44-3-42-9Z" />
+    </svg>
+    <h1><span lang="en">The tunnel is empty here.</span><span lang="pl">Tu tunel jest pusty.</span></h1>
+    <p><span lang="en">There is no such page, so the air goes straight through. The link may be old or have a typo.</span><span lang="pl">Nie ma takiej strony, więc powietrze leci prosto. Link może być stary albo z literówką.</span></p>
+    <div class="lost__btns">
+      <a class="btn btn--primary" href="/"><span lang="en">Open the tunnel</span><span lang="pl">Otwórz tunel</span></a>
+      <a class="btn" href="https://gamestheory.org/"><span lang="en">All games and apps</span><span lang="pl">Wszystkie gry i aplikacje</span></a>
+    </div>
+  </main>
+</body>
+</html>

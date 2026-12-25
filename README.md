@@ -61,6 +61,7 @@ turbulence model** (the smallest eddies are not resolved), and the forces are
 | `i18n.js` | every text in English and Polish |
 | `theme.js` | sets the dark or light theme before the page is drawn |
 | `styles.css` | layout and both themes |
+| `404.html` | the page for addresses that do not exist, with its own `404.css` and `404.js` |
 
 ## Run locally
 

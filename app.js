@@ -14,6 +14,11 @@
 
 (function () {
   const { STR, HELP } = window.WT_TEXT;
+  // Polish typography: one-letter words (a, i, o, u, w, z) never stay alone at the end of a line
+  const glue = (x) => x.replace(/(^|[\s(„])([aiouwz]) (?=\S|$)/gi, "$1$2\u00a0");
+  const nb = (s) => s.replace(/<[^>]*>|[^<]+/g, (m) => (m[0] === "<" ? m : glue(glue(m))));
+  for (const k in STR.pl) STR.pl[k] = nb(STR.pl[k]);
+  HELP.pl = nb(HELP.pl);
   const el = (id) => document.getElementById(id);
   const all = (sel) => Array.from(document.querySelectorAll(sel));
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

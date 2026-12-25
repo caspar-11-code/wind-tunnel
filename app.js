@@ -522,7 +522,9 @@
   }
   function setPaused(v) {
     paused = v;
-    el("pause-t").textContent = t(v ? "resume" : "pause");
+    const word = t(v ? "resume" : "pause"), b = el("btn-pause"); // on small screens only the icon is visible
+    el("pause-t").textContent = b.title = word;
+    b.setAttribute("aria-label", word);
     setIcon("pause-use", v ? "play" : "pause");
     el("state-chip").hidden = !v;
   }

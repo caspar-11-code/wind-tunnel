@@ -64,17 +64,17 @@ function run({ k, grid, flip }) {
       const [win, lose] = sc.type === "tandem" ? [v[1], v[0]] : flip ? [v[1], v[0]] : v;
       return { ok: lift ? win > 0 && win > 1.3 * lose : lose > 0 && win < 0.8 * lose, say: (lift ? "lift " : "drag ") + win.toFixed(3) + " vs " + lose.toFixed(3) };
     }
-    const R = 14, F = sc.type === "press" ? acc.p : acc.v;
+    const R = 14, pressure = sc.type === "press" || sc.type === "low", sign = sc.type === "low" ? -1 : 1, F = pressure ? acc.p : acc.v;
     const top = (x0, x1, y0, y1) => {
       let m = -Infinity;
-      for (let y = Math.max(2, y0); y <= Math.min(ny - 3, y1); y++) for (let x = Math.max(2, x0); x <= Math.min(nx - 3, x1); x++) if (!S.barrier[x + y * nx]) m = Math.max(m, F[x + y * nx] / acc.n);
+      for (let y = Math.max(2, y0); y <= Math.min(ny - 3, y1); y++) for (let x = Math.max(2, x0); x <= Math.min(nx - 3, x1); x++) if (!S.barrier[x + y * nx]) m = Math.max(m, sign * F[x + y * nx] / acc.n);
       return m;
     };
     const above = top(box.minx, box.maxx, box.maxy + 1, box.maxy + R), below = top(box.minx, box.maxx, box.miny - R, box.miny - 1);
     const zones = sc.type === "fast2" ? { above, below }
       : { front: top(box.minx - R, box.minx - 1, box.miny, box.maxy), side: Math.max(above, below), back: top(box.maxx + 1, box.maxx + R, box.miny, box.maxy) };
-    const [best, next] = Object.entries(zones).sort((a, b) => b[1] - a[1]), unit = sc.type === "press" ? 1.5 * u0 * u0 : u0;
-    return { ok: best[0] === sc.answer && (best[1] - next[1]) / unit > 0.08, say: Object.entries(zones).map(([z, v]) => z + " " + (v / unit).toFixed(2)).join(", ") };
+    const [best, next] = Object.entries(zones).sort((a, b) => b[1] - a[1]), unit = pressure ? 1.5 * u0 * u0 : u0;
+    return { ok: best[0] === sc.answer && (best[1] - next[1]) / unit > 0.08, say: Object.entries(zones).map(([z, v]) => z + " " + (sign * v / unit).toFixed(2)).join(", ") };
   }
   for (let f = 1; f <= late; f++) {
     if (f === verdict - 30 || f === late - 30) start();

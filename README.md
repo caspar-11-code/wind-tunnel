@@ -18,8 +18,9 @@ theme. Part of [gamestheory.org](https://gamestheory.org).
 - **Sandbox**: draw, erase, change the wind, the viscosity and the angle of
   attack. Colour the air by speed, rotation or pressure. Move the shape while the
   wind blows: drag it, tap the four arrows around it or use the arrow keys.
-- **Guess the flow**: 40 cases, six a round, from a humming wire and a kite to
-  cyclists riding in line. You predict, then the tunnel shows who was right.
+- **Guess the flow**: 42 cases, six a round, from a humming wire and a kite to
+  cyclists riding in line. You predict, then the tunnel shows who was right. No
+  question comes back until you have seen them all.
 - **Academy**: 15 short tasks in five chapters, from the Reynolds number to a
   wing of your own design.
 

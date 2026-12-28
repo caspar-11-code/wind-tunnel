@@ -968,6 +968,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     { type: "fast2", shape: "airfoil", speed: 70, visc: 30, aoa: -12, answer: "below", story: "racecar" },
     { type: "press", shape: "circle", speed: 70, visc: 30, aoa: 0, answer: "front" },
     { type: "press", shape: "square", speed: 70, visc: 30, aoa: 0, answer: "front", story: "sail" },
+    { type: "low", shape: "circle", speed: 70, visc: 30, aoa: 0, answer: "side", story: "silo", ex: "low" },
+    { type: "low", shape: "square", speed: 70, visc: 30, aoa: 0, answer: "side", ex: "low" },
   ];
   // per type: the family (a round mixes them), the colour of the air, how long the wind blows before
   // the verdict (ms), and the answers with their icons. No answers listed: top or bottom shape.
@@ -982,30 +984,42 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     fast: { family: "spot", field: "speed", ms: 3000, opts: SPOTS },
     fast2: { family: "spot", field: "speed", ms: 3000, opts: [["above", "i-at-above"], ["below", "i-at-below"]] },
     press: { family: "spot", field: "pressure", ms: 3000, opts: SPOTS },
+    low: { family: "spot", field: "pressure", ms: 3000, opts: SPOTS },
   };
   const QKEY = "gt.tunnel.quiz";
   const quiz = { phase: "idle", order: [], round: 0, total: 6, score: 0, streak: 0, maxStreak: 0, log: [], scenario: null, picked: null, answer: null, revealAt: 0, revealMs: 0 };
-  let quizBest = { best: 0, streak: 0, played: 0 };
+  let quizBest = { best: 0, streak: 0, played: 0, seen: [] };
   try { const s = JSON.parse(store.get(QKEY) || "{}"); if (s && typeof s === "object") quizBest = Object.assign(quizBest, s); } catch { /**/ }
 
   function shuffle(a) {
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
     return a;
   }
-  // Six cases for a round: ones not seen lately first, every family at least once and at most twice.
-  const seen = new Set();
+  // No question comes back until every one has been answered; the browser remembers which ones were.
+  // A round takes six new ones, spread over the families as evenly as what is left allows.
+  const ROUND = quiz.total;
+  const caseId = (sc) => [sc.type, sc.shape || sc.win.shape, sc.speed, sc.visc, sc.aoa || 0, sc.win ? (sc.win.aoa || 0) + "-" + sc.lose.shape : ""].join("/");
+  const seen = new Set(Array.isArray(quizBest.seen) ? quizBest.seen : []);
+  const unseen = () => QUIZ_BANK.filter((sc) => !seen.has(caseId(sc)));
+  function saveQuiz() { quizBest.seen = [...seen]; store.set(QKEY, JSON.stringify(quizBest)); }
   function dealRound() {
-    if (QUIZ_BANK.length - seen.size < 2 * quiz.total) { seen.clear(); quiz.order.forEach((sc) => seen.add(sc)); }   // a new deck, without the last round
-    const deck = shuffle(QUIZ_BANK.slice()).sort((a, b) => seen.has(a) - seen.has(b));
-    const count = {}, family = (sc) => QTYPES[sc.type].family;
-    const take = (max) => (sc) => (count[family(sc)] || 0) < max && (count[family(sc)] = (count[family(sc)] || 0) + 1);
-    const first = deck.filter(take(1)), rest = deck.filter((sc) => !first.includes(sc)).filter(take(2));
-    const round = shuffle(first.concat(rest.slice(0, quiz.total - first.length)));
-    round.forEach((sc) => seen.add(sc));
-    return round;
+    let deck = unseen();
+    if (!deck.length) {                                  // all answered: a new deck, which does not open with the last round
+      seen.clear();
+      deck = QUIZ_BANK.filter((sc) => !quiz.order.includes(sc));
+    }
+    const piles = {}, round = [], taken = (f) => round.filter((sc) => QTYPES[sc.type].family === f).length;
+    shuffle(deck).forEach((sc) => (piles[QTYPES[sc.type].family] ||= []).push(sc));
+    while (round.length < ROUND) {
+      const [next] = shuffle(Object.keys(piles).filter((f) => piles[f].length)).sort((a, b) => taken(a) - taken(b) || piles[b].length - piles[a].length);
+      if (!next) break;
+      round.push(piles[next].pop());
+    }
+    return shuffle(round);
   }
   function startQuiz() {
-    Object.assign(quiz, { order: dealRound(), round: 0, score: 0, streak: 0, maxStreak: 0, log: [] });
+    const order = dealRound();
+    Object.assign(quiz, { order, total: order.length, round: 0, score: 0, streak: 0, maxStreak: 0, log: [] });
     nextQuestion();
   }
   function nextQuestion() {
@@ -1066,9 +1080,16 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       dots.appendChild(d);
     }
     el("q-play").hidden = end; el("q-result").hidden = !end;
+    const left = unseen().length, bank = QUIZ_BANK.length;
+    el("q-pool").textContent = fill("q_pool", { n: bank - left, t: bank });
     if (end) {
       el("q-result-score").textContent = quiz.score + " / " + quiz.total;
-      el("q-result-sub").textContent = fill("q_result_sub", { b: quizBest.best, t: quiz.total, m: quizBest.streak || 0 });
+      el("q-result-sub").textContent = fill("q_result_sub", { b: quizBest.best, t: ROUND, m: quizBest.streak || 0 });
+      el("q-known").textContent = fill("q_pool", { n: bank - left, t: bank });
+      el("q-known-bar").style.width = (100 * (bank - left) / bank).toFixed(1) + "%";
+      el("q-more").textContent = left ? fill("q_more", { n: left }) : t("q_more_none");
+      el("q-again-t").textContent = t(left ? "q_again" : "q_restart");
+      setIcon("q-again-use", left ? "next" : "reset");
       return;
     }
     el("q-question").textContent = t("q_" + sc.type);
@@ -1103,6 +1124,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   function showVerdict() {
     const ok = quiz.picked === quiz.answer;
     quiz.phase = "verdict"; quiz.log.push(ok);
+    seen.add(caseId(quiz.scenario));                     // only an answered question counts as known
+    saveQuiz();
     if (ok) { quiz.score++; quiz.streak++; quiz.maxStreak = Math.max(quiz.maxStreak, quiz.streak); } else quiz.streak = 0;
     renderQuiz();
     el("q-next").focus({ preventScroll: true });
@@ -1113,7 +1136,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     quizBest.played = (quizBest.played || 0) + 1;
     quizBest.best = Math.max(quizBest.best || 0, quiz.score);
     quizBest.streak = Math.max(quizBest.streak || 0, quiz.maxStreak);
-    store.set(QKEY, JSON.stringify(quizBest));
+    saveQuiz();
     renderQuiz();
   }
   function shareQuiz() {

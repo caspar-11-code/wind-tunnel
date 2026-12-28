@@ -54,10 +54,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   </script>
 
   <script src="theme.js?v=2"></script>
-  <link rel="stylesheet" href="styles.css?v=12" />
-  <script src="i18n.js?v=4" defer></script>
+  <link rel="stylesheet" href="styles.css?v=13" />
+  <script src="i18n.js?v=5" defer></script>
   <script src="sim.js?v=14" defer></script>
-  <script src="app.js?v=25" defer></script>
+  <script src="app.js?v=26" defer></script>
 </head>
 <body>
   <!-- One icon set for the whole page: 24 px grid, 1.75 px round strokes (see .ic in styles.css) -->
@@ -307,13 +307,19 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
             <button class="btn btn--primary" id="q-next" type="button"><span id="q-next-t">Next</span><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-next"></use></svg></button>
           </div>
         </div>
+        <p class="quiz__pool" id="q-pool"></p>
       </div>
       <div class="quiz__result" id="q-result" hidden>
         <p class="quiz__result-lbl" data-i18n="q_result">Your result</p>
         <p class="quiz__result-score" id="q-result-score">–</p>
         <p class="quiz__result-sub" id="q-result-sub"></p>
+        <div class="quiz__known">
+          <p id="q-known"></p>
+          <span class="meter" aria-hidden="true"><i id="q-known-bar"></i></span>
+          <p id="q-more"></p>
+        </div>
         <div class="btn-row">
-          <button class="btn btn--primary" id="q-again" type="button"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-reset"></use></svg><span data-i18n="q_again">Play again</span></button>
+          <button class="btn btn--primary" id="q-again" type="button"><svg class="ic" aria-hidden="true" focusable="false"><use id="q-again-use" href="#i-next"></use></svg><span id="q-again-t">More questions</span></button>
           <button class="btn" id="q-share" type="button"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-share"></use></svg><span data-i18n="q_share">Share</span></button>
         </div>
       </div>

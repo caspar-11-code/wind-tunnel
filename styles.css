@@ -408,7 +408,12 @@ input[type="range"]:active::-webkit-slider-thumb { border-width: 5.5px; }
 .callout.is-no .ic, .callout.is-no .callout__t { color: var(--bad); }
 .callout__t { font-weight: 700; }
 .callout__b { margin-top: 2px; font-size: 0.89rem; color: var(--dim); }
+.quiz__pool { margin-top: 14px; font-size: 0.82rem; color: var(--faint); }
 .quiz__result { text-align: center; }
+.quiz__known { margin-bottom: 16px; padding: 12px 14px; border-radius: 11px; background: var(--inset); font-size: 0.89rem; color: var(--dim); }
+.quiz__known p:first-child { color: var(--text); font-weight: 600; }
+.quiz__known .meter { margin: 8px 0; }
+.quiz__known .meter i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 .quiz__result-lbl { font-size: 0.88rem; color: var(--dim); }
 .quiz__result-score { font-size: 2.6rem; line-height: 1.25; font-weight: 720; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .quiz__result-sub { margin-bottom: 16px; font-size: 0.89rem; color: var(--dim); }

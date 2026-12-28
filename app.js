@@ -451,7 +451,33 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     ctx.strokeStyle = PAL[theme].halo; ctx.lineWidth = 6.5 * dpr; shaft(); tip(); ctx.lineWidth = 4 * dpr; ctx.stroke();
     ctx.strokeStyle = ctx.fillStyle = color; ctx.lineWidth = 3 * dpr; shaft(); tip(); ctx.fill();
   }
+  // Two shapes in the quiz: the pressure force on each of them, so that the arrows show who was right.
+  const pair = { links: [], side: null, f: null };
+  function splitPair() {
+    const [a, b] = sim.parts, { nx } = sim;
+    pair.f = b ? [[0, 0], [0, 0]] : null;
+    pair.links = b ? sim.boundaryLinks : [];
+    pair.side = pair.links.map(({ i }) => (a.cy === b.cy ? i % nx > nx * (a.cx + b.cx) / 2 : i / nx < sim.ny * (a.cy + b.cy) / 2) ? 1 : 0);
+  }
+  function samplePair() {
+    const now = [[0, 0], [0, 0]], { EX, EY } = window.WindTunnelSim;
+    pair.links.forEach(({ i, d }, k) => {
+      const p = (sim.rho[i] - 1) / 3, f = now[pair.side[k]];
+      f[0] += p * EX[d]; f[1] += p * EY[d];
+    });
+    pair.f.forEach((f, k) => { f[0] += 0.06 * (now[k][0] - f[0]); f[1] += 0.06 * (now[k][1] - f[1]); });
+  }
+  function drawPair() {
+    const axis = QTYPES[quiz.scenario.type].arrows;       // 0: drag, 1: lift
+    if (!forcesOn || quiz.phase !== "verdict" || axis === undefined) return;
+    const most = Math.max(Math.abs(pair.f[0][axis]), Math.abs(pair.f[1][axis])) || 1;
+    sim.parts.forEach((p, k) => {
+      const len = pair.f[k][axis] / most * dispH * (axis ? 0.22 : 0.26);
+      if (Math.abs(len) > 8 * dpr) arrow(p.cx * dispW, (1 - p.cy) * dispH, axis ? 0 : len, axis ? -len : 0, axis ? PAL[theme].lift : PAL[theme].drag);
+    });
+  }
   function drawForces() {
+    if (mode === "quiz" && pair.f) { drawPair(); return; }
     const f = forcesOn && (mode !== "quiz" || (quiz.phase === "verdict" && quiz.scenario.type === "lift")) && forces();
     if (!f) return;
     const bb = sim.bbox, unit = dispH * 0.3;
@@ -893,31 +919,70 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   }
 
   /* ---------------- quiz: guess the flow ---------------- */
-  // Answers are ground truth from the SAME deterministic solver (precomputed in
-  // Node); after the answer it runs live, so the player watches it confirm.
+  // Answers are ground truth from the SAME deterministic solver: `node tools/verify-quiz.js`
+  // runs every case on both grids. After the answer it runs live, so the player watches it confirm.
+  // story: a line that sets the scene. ex: its own explanation, when the usual one does not fit.
+  // Cases with win/lose show two shapes at once; win is the right answer. off: how far from the
+  // middle of the tunnel the shape stands, as a part of its height (0.2 when left out).
   const QUIZ_BANK = [
-    { type: "wake", shape: "circle", speed: 40, visc: 95, aoa: 0, answer: "smooth" },
+    { type: "wake", shape: "circle", speed: 40, visc: 95, aoa: 0, answer: "smooth", story: "syrup" },
     { type: "wake", shape: "circle", speed: 55, visc: 55, aoa: 0, answer: "smooth" },
     { type: "wake", shape: "square", speed: 60, visc: 80, aoa: 0, answer: "smooth" },
     { type: "wake", shape: "circle", speed: 70, visc: 30, aoa: 0, answer: "smooth" },
-    { type: "wake", shape: "circle", speed: 85, visc: 12, aoa: 0, answer: "street" },
-    { type: "wake", shape: "circle", speed: 100, visc: 2, aoa: 0, answer: "street" },
-    { type: "wake", shape: "ellipse", speed: 75, visc: 8, aoa: 0, answer: "street" },
-    { type: "wake", shape: "circle", speed: 95, visc: 6, aoa: 0, answer: "street" },
+    { type: "wake", shape: "ellipse", speed: 75, visc: 8, aoa: 0, answer: "smooth", story: "airship", ex: "slim" },
+    { type: "wake", shape: "airfoil", speed: 100, visc: 2, aoa: 0, answer: "smooth", story: "gale", ex: "slim" },
+    { type: "wake", shape: "circle", speed: 100, visc: 2, aoa: 0, answer: "street", story: "chimney", ex: "chimney" },
+    { type: "wake", shape: "circle", speed: 95, visc: 6, aoa: 0, answer: "street", story: "wire", ex: "wire" },
+    { type: "wake", shape: "square", speed: 100, visc: 4, aoa: 0, answer: "street", story: "sign" },
+    { type: "wake", shape: "square", speed: 100, visc: 4, aoa: 90, answer: "smooth", story: "edge", ex: "slim" },
+    { type: "wake", shape: "airfoil", speed: 95, visc: 4, aoa: 22, answer: "street", story: "steep", ex: "steep" },
+    { type: "size", win: { shape: "circle", scale: 1.3, off: 0.15, name: "big" }, lose: { shape: "circle", scale: 0.4, off: 0.35, name: "small" }, speed: 100, visc: 8 },
+
     { type: "lift", shape: "airfoil", speed: 70, visc: 30, aoa: 14, answer: "up" },
     { type: "lift", shape: "airfoil", speed: 70, visc: 30, aoa: 8, answer: "up" },
     { type: "lift", shape: "ellipse", speed: 70, visc: 30, aoa: 20, answer: "up" },
-    { type: "lift", shape: "airfoil", speed: 70, visc: 30, aoa: -14, answer: "down" },
+    { type: "lift", shape: "square", speed: 70, visc: 30, aoa: -65, answer: "up", story: "kite", ex: "kite" },
+    { type: "lift", shape: "airfoil", speed: 70, visc: 30, aoa: -14, answer: "down", story: "racecar", ex: "racecar" },
     { type: "lift", shape: "airfoil", speed: 70, visc: 25, aoa: -8, answer: "down" },
-    { type: "lift", shape: "circle", speed: 70, visc: 30, aoa: 0, answer: "zero" },
+    { type: "lift", shape: "ellipse", speed: 70, visc: 30, aoa: -20, answer: "down" },
+    { type: "lift", shape: "square", speed: 70, visc: 30, aoa: 25, answer: "down", story: "board" },
+    { type: "lift", shape: "circle", speed: 70, visc: 30, aoa: 0, answer: "zero", story: "ball", ex: "ball" },
     { type: "lift", shape: "square", speed: 70, visc: 30, aoa: 0, answer: "zero" },
-    // drag comparison: two shapes stacked; `low` has the lower drag (verified in Node)
-    { type: "drag2", low: "ellipse", high: "square", speed: 70, visc: 25 },
-    { type: "drag2", low: "airfoil", high: "circle", speed: 70, visc: 25 },
-    { type: "drag2", low: "airfoil", high: "square", speed: 70, visc: 25 },
-    { type: "drag2", low: "circle", high: "square", speed: 70, visc: 25 },
-    { type: "drag2", low: "airfoil", high: "ellipse", speed: 70, visc: 25 },
+    { type: "lift2", win: { shape: "airfoil", aoa: 12, name: "tilt" }, lose: { shape: "airfoil", aoa: 3, name: "tilt" }, speed: 70, visc: 30 },
+    { type: "lift2", win: { shape: "ellipse", aoa: 16, name: "tilt" }, lose: { shape: "ellipse", aoa: 4, name: "tilt" }, speed: 70, visc: 30 },
+
+    { type: "drag2", win: { shape: "ellipse" }, lose: { shape: "square" }, speed: 70, visc: 25 },
+    { type: "drag2", win: { shape: "airfoil" }, lose: { shape: "circle" }, speed: 70, visc: 25, story: "strut" },
+    { type: "drag2", win: { shape: "airfoil" }, lose: { shape: "square" }, speed: 70, visc: 25 },
+    { type: "drag2", win: { shape: "circle" }, lose: { shape: "square" }, speed: 70, visc: 25 },
+    { type: "drag2", win: { shape: "airfoil" }, lose: { shape: "ellipse" }, speed: 70, visc: 25 },
+    { type: "drag2", win: { shape: "square", aoa: 90, name: "edge" }, lose: { shape: "square", name: "face" }, speed: 70, visc: 25, story: "hand", ex: "turn" },
+    { type: "drag2", win: { shape: "ellipse", scale: 0.7, name: "along" }, lose: { shape: "ellipse", aoa: 90, scale: 0.7, name: "across" }, speed: 70, visc: 25, story: "kayak", ex: "turn" },
+    { type: "tandem", shape: "circle", speed: 70, visc: 25, answer: "second", story: "cyclists" },
+    { type: "tandem", shape: "ellipse", speed: 70, visc: 25, answer: "second", story: "racers" },
+    { type: "tandem", shape: "circle", speed: 85, visc: 12, answer: "second", story: "pillars" },
+
+    { type: "fast", shape: "circle", speed: 70, visc: 30, aoa: 0, answer: "side" },
+    { type: "fast", shape: "square", speed: 70, visc: 30, aoa: 0, answer: "side", story: "tower" },
+    { type: "fast2", shape: "airfoil", speed: 70, visc: 30, aoa: 12, answer: "above" },
+    { type: "fast2", shape: "airfoil", speed: 70, visc: 30, aoa: -12, answer: "below", story: "racecar" },
+    { type: "press", shape: "circle", speed: 70, visc: 30, aoa: 0, answer: "front" },
+    { type: "press", shape: "square", speed: 70, visc: 30, aoa: 0, answer: "front", story: "sail" },
   ];
+  // per type: the family (a round mixes them), the colour of the air, how long the wind blows before
+  // the verdict (ms), and the answers with their icons. No answers listed: top or bottom shape.
+  const SPOTS = [["front", "i-at-front"], ["side", "i-at-side"], ["back", "i-at-back"]];
+  const QTYPES = {
+    wake: { family: "wake", field: "curl", ms: 4200, opts: [["smooth", "i-calm"], ["street", "i-curl"]] },
+    size: { family: "wake", field: "curl", ms: 6600 },
+    lift: { family: "lift", field: "speed", ms: 2600, opts: [["up", "i-up"], ["down", "i-down"], ["zero", "i-even"]] },
+    lift2: { family: "lift", field: "speed", ms: 3200, arrows: 1 },
+    drag2: { family: "drag", field: "speed", ms: 3200, arrows: 0 },
+    tandem: { family: "drag", field: "speed", ms: 3600, arrows: 0, opts: [["first", "i-at-front"], ["second", "i-at-back"]] },
+    fast: { family: "spot", field: "speed", ms: 3000, opts: SPOTS },
+    fast2: { family: "spot", field: "speed", ms: 3000, opts: [["above", "i-at-above"], ["below", "i-at-below"]] },
+    press: { family: "spot", field: "pressure", ms: 3000, opts: SPOTS },
+  };
   const QKEY = "gt.tunnel.quiz";
   const quiz = { phase: "idle", order: [], round: 0, total: 6, score: 0, streak: 0, maxStreak: 0, log: [], scenario: null, picked: null, answer: null, revealAt: 0, revealMs: 0 };
   let quizBest = { best: 0, streak: 0, played: 0 };
@@ -927,8 +992,20 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
     return a;
   }
+  // Six cases for a round: ones not seen lately first, every family at least once and at most twice.
+  const seen = new Set();
+  function dealRound() {
+    if (QUIZ_BANK.length - seen.size < 2 * quiz.total) { seen.clear(); quiz.order.forEach((sc) => seen.add(sc)); }   // a new deck, without the last round
+    const deck = shuffle(QUIZ_BANK.slice()).sort((a, b) => seen.has(a) - seen.has(b));
+    const count = {}, family = (sc) => QTYPES[sc.type].family;
+    const take = (max) => (sc) => (count[family(sc)] || 0) < max && (count[family(sc)] = (count[family(sc)] || 0) + 1);
+    const first = deck.filter(take(1)), rest = deck.filter((sc) => !first.includes(sc)).filter(take(2));
+    const round = shuffle(first.concat(rest.slice(0, quiz.total - first.length)));
+    round.forEach((sc) => seen.add(sc));
+    return round;
+  }
   function startQuiz() {
-    Object.assign(quiz, { order: shuffle(QUIZ_BANK.slice()).slice(0, quiz.total), round: 0, score: 0, streak: 0, maxStreak: 0, log: [] });
+    Object.assign(quiz, { order: dealRound(), round: 0, score: 0, streak: 0, maxStreak: 0, log: [] });
     nextQuestion();
   }
   function nextQuestion() {
@@ -936,36 +1013,43 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     Object.assign(quiz, { scenario: sc, picked: null, phase: "question" });
     sim.setParams(u0Of(sc.speed), nuOf(sc.visc));
     sim.resetFlow();
-    if (sc.type === "drag2") {
+    if (sc.win) {                                       // two shapes, one above the other, in a random order
       const flip = Math.random() < 0.5;
-      sc.top = flip ? sc.high : sc.low; sc.bot = flip ? sc.low : sc.high;
-      quiz.answer = sc.top === sc.low ? "top" : "bot";
-      sim.parts = [{ shape: sc.top, aoa: 0, cx: 0.34, cy: 0.70, scale: 0.82 }, { shape: sc.bot, aoa: 0, cx: 0.34, cy: 0.30, scale: 0.82 }];
-      sim.stampTwo({ shape: sc.top, cy: 0.70 }, { shape: sc.bot, cy: 0.30 });
+      quiz.answer = flip ? "bot" : "top";
+      sim.parts = (flip ? [sc.lose, sc.win] : [sc.win, sc.lose]).map((p, k) => ({ aoa: 0, scale: 0.82, ...p, cx: 0.34, cy: 0.5 + (k ? -1 : 1) * (p.off || 0.2) }));
+    } else if (sc.type === "tandem") {                  // two shapes, one behind the other
+      quiz.answer = sc.answer;
+      sim.parts = [0.24, 0.50].map((cx) => ({ shape: sc.shape, aoa: 0, scale: 0.82, cx, cy: 0.5 }));
     } else {
       quiz.answer = sc.answer;
       sim.parts = [{ shape: sc.shape, aoa: sc.aoa, cx: 0.34, cy: 0.5, scale: 1 }];
-      sim.stampPreset(sc.shape, sc.aoa);
     }
+    if (sim.parts[1]) sim.stampTwo(sim.parts[0], sim.parts[1]); else sim.stampPreset(sc.shape, sc.aoa);
     refreshBody();
+    splitPair();
     sim.resetFlow();                                    // the question shows clean, undisturbed air
     trail.clearRect(0, 0, trailCv.width, trailCv.height);
-    setField(sc.type === "wake" ? "curl" : "speed");    // rotation shows the vortex street, speed the wake width
+    setField(QTYPES[sc.type].field);                    // the colour that shows the answer best
     hold = true;
     buildOptions();
     renderQuiz();
   }
   function buildOptions() {
-    const sc = quiz.scenario, box = el("q-opts");
-    const opts = sc.type === "wake" ? [["smooth", "opt_smooth", "i-calm"], ["street", "opt_street", "i-curl"]]
-      : sc.type === "lift" ? [["up", "opt_up", "i-up"], ["down", "opt_down", "i-down"], ["zero", "opt_zero", "i-even"]]
-        : [["top", "opt_top", "s-" + sc.top, sc.top], ["bot", "opt_bot", "s-" + sc.bot, sc.bot]];
+    const sc = quiz.scenario, box = el("q-opts"), list = QTYPES[sc.type].opts;
+    const name = (p) => t("n_" + (p.name === "tilt" ? p.shape : p.name || p.shape)) + (p.name === "tilt" ? ", " + p.aoa + "°" : "");
+    const opts = list ? list.map(([val, ic]) => [val, icon(ic), t("opt_" + val)])
+      : ["top", "bot"].map((val, k) => {
+        const p = sim.parts[k], ic = icon("s-" + p.shape, "shape");
+        if (p.aoa) ic.style.transform = "rotate(" + -p.aoa + "deg)";
+        else if (sc.type === "size") ic.style.transform = "scale(" + Math.min(p.scale, 1) + ")";
+        return [val, ic, fill("opt_" + val, { n: name(p) })];
+      });
     box.textContent = "";
-    opts.forEach(([val, key, ic, shape]) => {
+    opts.forEach(([val, ic, text]) => {
       const b = document.createElement("button"), label = document.createElement("span");
       b.type = "button"; b.className = "q-opt"; b.dataset.val = val;
-      label.textContent = shape ? fill(key, { n: t("n_" + shape) }) : t(key);
-      b.append(icon(ic, shape ? "shape" : "ic"), label);
+      label.textContent = text;
+      b.append(ic, label);
       b.addEventListener("click", () => answerQuiz(val));
       box.appendChild(b);
     });
@@ -987,8 +1071,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       el("q-result-sub").textContent = fill("q_result_sub", { b: quizBest.best, t: quiz.total, m: quizBest.streak || 0 });
       return;
     }
-    el("q-question").textContent = t("q_" + (sc.type === "drag2" ? "drag" : sc.type));
-    el("q-info").textContent = sc.type === "wake" ? fill("q_info_re", { re: Math.round(reNow()) }) : t(sc.type === "lift" ? "q_info_lift" : "q_info_drag");
+    el("q-question").textContent = t("q_" + sc.type);
+    const info = sc.story ? [t("st_" + sc.story)] : sc.type === "wake" ? [] : [t("q_info_" + QTYPES[sc.type].family)];
+    if (sc.type === "wake") info.push(fill("q_info_re", { re: Math.round(reNow()) }));
+    el("q-info").textContent = info.join(" ");
     all("#q-opts .q-opt").forEach((b) => {
       const v = b.dataset.val;
       b.disabled = ph !== "question";
@@ -1003,13 +1089,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       el("q-callout").className = "callout " + (ok ? "is-ok" : "is-no");
       setIcon("q-callout-use", ok ? "check" : "x");
       el("q-verdict").textContent = t(ok ? "q_correct" : "q_wrong");
-      el("q-explain").textContent = t(sc.type === "drag2" ? "ex_drag" : "ex_" + quiz.answer);
+      el("q-explain").textContent = t("ex_" + (sc.ex || (sc.win || sc.type === "tandem" ? sc.type : quiz.answer)));
       el("q-next-t").textContent = t(quiz.round < quiz.total ? "q_next" : "q_last");
     }
   }
   function answerQuiz(val) {
     if (quiz.phase !== "question") return;
-    Object.assign(quiz, { picked: val, phase: "revealing", revealAt: performance.now(), revealMs: quiz.scenario.type === "wake" ? 4200 : 2600 });
+    Object.assign(quiz, { picked: val, phase: "revealing", revealAt: performance.now(), revealMs: QTYPES[quiz.scenario.type].ms + (quiz.answer === "street" ? 2400 : 0) });   // a vortex street needs time to form
     sim.kick();     // break the symmetry now, so the frozen question shows no trace of it
     hold = false;   // let the air go and watch it confirm the answer
     renderQuiz();
@@ -1344,6 +1430,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       for (let s = 0; s < stepsPerFrame; s++) sim.step();
       sim.warmup += stepsPerFrame;
       if (sim.hasShape) sim.computeForces();
+      if (mode === "quiz" && pair.f) samplePair();
       if (sim.unstable()) { sim.resetFlow(); announce(t("a_unstable")); }
     }
     renderField();

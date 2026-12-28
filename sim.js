@@ -419,7 +419,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   }
 
   // the airfoil formulas are shared with the view, so the drawn outline matches the mask
-  const api = { createSim, nacaThickness, nacaCamber };
+  const api = { createSim, nacaThickness, nacaCamber, EX, EY };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WindTunnelSim = api;
 })(typeof window !== "undefined" ? window : this);

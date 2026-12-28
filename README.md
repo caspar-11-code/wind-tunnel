@@ -18,8 +18,8 @@ theme. Part of [gamestheory.org](https://gamestheory.org).
 - **Sandbox**: draw, erase, change the wind, the viscosity and the angle of
   attack. Colour the air by speed, rotation or pressure. Move the shape while the
   wind blows: drag it, tap the four arrows around it or use the arrow keys.
-- **Guess the flow**: six questions a round. You predict, then the tunnel shows
-  who was right.
+- **Guess the flow**: 40 cases, six a round, from a humming wire and a kite to
+  cyclists riding in line. You predict, then the tunnel shows who was right.
 - **Academy**: 15 short tasks in five chapters, from the Reynolds number to a
   wing of your own design.
 
@@ -61,6 +61,7 @@ turbulence model** (the smallest eddies are not resolved), and the forces are
 | `i18n.js` | every text in English and Polish |
 | `theme.js` | sets the dark or light theme before the page is drawn |
 | `styles.css` | layout and both themes |
+| `tools/verify-quiz.js` | runs every quiz case through the solver and checks its answer |
 | `404.html` | the page for addresses that do not exist, with its own `404.css` and `404.js` |
 
 ## Run locally
@@ -69,6 +70,13 @@ Any static server works, for example:
 
 ```
 npx serve .
+```
+
+After a change in the solver or in the quiz cases, check that every answer still
+holds (about a minute, needs Node):
+
+```
+node tools/verify-quiz.js
 ```
 
 ## License

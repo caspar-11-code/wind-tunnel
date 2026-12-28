@@ -4,8 +4,13 @@ Ostatnia zmiana: 2026-12-28. Repozytorium: `C:\Users\hkacp\dev\wind-tunnel` (kop
 
 ## Gdzie jesteśmy
 
-- REVIEW: tryb „Zgadnij” rozbudowany z 20 do 42 pytań, bez powtórek i z licznikiem poznanych pytań, wersja 2.2, gałąź `quiz-more-cases`, jeszcze niewypchnięta.
-- Następny krok: zgoda Kacpra, potem scalenie do `main` i push (push na `main` od razu publikuje stronę), sprawdzenie na produkcji.
+- DONE: wersja 2.2 opublikowana (commit 5fabaa8). Tryb „Zgadnij” ma 42 pytania zamiast 20, bez powtórek i z licznikiem poznanych pytań.
+- Następny krok: brak otwartych zadań.
+
+## Publikacja
+
+- Push na `main` od razu publikuje stronę. Pliki rozchodzą się około minuty, każdy osobno, więc nowy `index.html` może przez chwilę dostać stary `i18n.js`, a przeglądarka pamięta go 4 godziny.
+- Dlatego po większej zmianie: poczekaj, aż pliki na stronie będą zgodne z repozytorium, i drugim commitem podbij same numery `?v=` w `index.html` i `404.html`.
 
 ## Jak działa „Zgadnij”
 

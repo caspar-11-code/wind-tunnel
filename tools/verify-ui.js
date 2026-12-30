@@ -135,7 +135,7 @@ async function life({ run, size, open, enter3d, errors }) {
   const state = () => run("const d = __wt.three.debug; return { n: d.stats.n, steps: d.sim.steps, force: d.force && [...d.force], complaint: d.stats.complaint, shape: d.ctl.shape }");
   await size(1280, 860, false); await open("en");
   if (!(await enter3d())) { check("3D starts (this check needs a browser with WebGPU)", false); return; }
-  for (const shape of ["ball", "cube", "wing", "car", "racer", "cow"]) {
+  for (const shape of ["ball", "cube", "wing", "car", "racer", "geese", "cow"]) {
     await click(`[data-shape3=${shape}]`); await sleep(2600); const s = await state();
     check(`${shape}: the wind blows and pushes it back`, s.shape === shape && s.steps > 50 && s.force && s.force[0] > 0.1 && s.force[0] < 5 && !s.complaint, s);
   }

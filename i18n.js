@@ -46,7 +46,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
       aria_sim3: "3D wind tunnel. Drag to look around, arrow keys turn the view, plus and minus zoom.",
       hint3: "Drag to look around, pinch or scroll to zoom",
-      sh3_ball: "Ball", sh3_cube: "Cube", sh3_wing: "Wing", sh3_car: "Car", sh3_racer: "Racing car", sh3_cow: "Cow",
+      sh3_ball: "Ball", sh3_cube: "Cube", sh3_wing: "Wing", sh3_car: "Car", sh3_racer: "Racing car", sh3_geese: "Geese", sh3_cow: "Cow*", cow_star: "* with a surprise",
       yaw3: "Turn to the wind",
       hint3_free: "Hangs in the middle of the tunnel. Tilt it up and down or turn it sideways.",
       hint3_road: "Stands on a road that runs along with the wind, as under a moving car. That is why it only turns.",
@@ -373,7 +373,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
       aria_sim3: "Tunel aerodynamiczny 3D. Przeciągnij, żeby się rozejrzeć. Strzałki obracają widok, plus i minus przybliżają i oddalają.",
       hint3: "Przeciągnij, żeby obrócić. Dwa palce albo kółko myszy przybliżają",
-      sh3_ball: "Kula", sh3_cube: "Sześcian", sh3_wing: "Skrzydło", sh3_car: "Auto", sh3_racer: "Bolid", sh3_cow: "Krowa",
+      sh3_ball: "Kula", sh3_cube: "Sześcian", sh3_wing: "Skrzydło", sh3_car: "Auto", sh3_racer: "Bolid", sh3_geese: "Klucz gęsi", sh3_cow: "Krowa*", cow_star: "* z niespodzianką",
       yaw3: "Obrót do wiatru",
       hint3_free: "Wisi na środku tunelu. Możesz go pochylać w górę i w dół albo obracać na boki.",
       hint3_road: "Stoi na drodze, która przesuwa się razem z wiatrem, jak pod jadącym autem. Dlatego tylko się obraca.",

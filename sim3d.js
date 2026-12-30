@@ -90,16 +90,19 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   }
   const DIST = { ball: ballDist, box: boxDist, disc: discDist, wing: wingDist };
 
-  function compile(shape) {
-    const parts = [];
+  // `skin`: the shape for the picture. Parts marked `flow` are only in the air (a thick stand-in for something thin or
+  // something that moves), parts marked `skin` only in the picture.
+  function compile(shape, skin) {
+    const parts = [], tint = {}, shade = (hex) => tint[hex] || (tint[hex] = rgb(hex));      // one object for one colour, compared in color()
     for (const p of shape.parts) {
+      if (skin ? p.flow : p.skin) continue;
       for (const side of p.twin ? [1, -1] : [1]) {
         const turn = (p.turn || [0, 0, 0]).slice(), at = p.at.slice();
         if (side < 0) { at[2] = -at[2]; turn[0] = -turn[0]; turn[1] = -turn[1]; }
         const m = rotation(turn), soft = p.soft || 0;
         const reach = [0, 1, 2].map((r) => Math.abs(m[3 * r]) * p.size[0] + Math.abs(m[3 * r + 1]) * p.size[1] + Math.abs(m[3 * r + 2]) * p.size[2]
           + (p.k === "wing" ? 0.08 * p.size[0] : 0) + soft * 0.5);
-        parts.push({ f: DIST[p.k], s: p.size, e: p.edge || 0, soft, at, m, reach, color: rgb(p.color || shape.color) });
+        parts.push({ f: DIST[p.k], s: p.size, e: p.edge || 0, soft, at, m, reach, color: shade(p.color || shape.color) });
       }
     }
     const lo = [0, 1, 2].map((a) => Math.min(...parts.map((p) => p.at[a] - p.reach[a])));
@@ -126,11 +129,17 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       }
       return out;
     }
-    const paint = (shape.paint || []).flatMap((p) => (p.twin ? [1, -1] : [1]).map((s) => ({ at: [p.at[0], p.at[1], p.at[2] * s], s: p.size, color: rgb(p.color) })));
+    const paint = (shape.paint || []).flatMap((p) => (p.twin ? [1, -1] : [1]).map((s) => ({ at: [p.at[0], p.at[1], p.at[2] * s], s: p.size, color: shade(p.color) })));
+    // Edges of the paint are a few thousandths wide, about one triangle, so they do not look like a saw.
+    const blend = (a, b, k) => (k <= 0 ? a : k >= 1 ? b : [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]);
     function color(x, y, z, some) {
-      for (const p of paint) if (ballDist(x - p.at[0], y - p.at[1], z - p.at[2], p.s) < 0) return p.color;
-      let best = 1e3, c = parts[0].color;
-      for (const p of some || parts) { const v = local(p, x, y, z); if (v < best) { best = v; c = p.color; } }
+      let best = 1e3, next = 1e3, c = parts[0].color, d = c;
+      for (const p of some || parts) {
+        const v = local(p, x, y, z);
+        if (v < best) { if (p.color !== c) { next = best; d = c; } best = v; c = p.color; } else if (v < next && p.color !== c) { next = v; d = p.color; }
+      }
+      c = blend(c, d, 0.5 - (next - best) / 0.007);
+      for (let i = paint.length - 1; i >= 0; i--) { const p = paint[i]; c = blend(c, p.color, 0.5 - ballDist(x - p.at[0], y - p.at[1], z - p.at[2], p.s) / 0.007); }
       return c;
     }
     return { shape, dist, pick, color, lo, hi };
@@ -179,7 +188,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       ],
     },
     cow: {
-      color: "#f3f1ec", floor: true,
+      color: "#f3f1ec", floor: true, fine: 0.006,
       parts: [
         { k: "ball", at: [0.03, 0.235, 0], size: [0.195, 0.092, 0.088] },
         { k: "ball", at: [0.14, 0.25, 0], size: [0.092, 0.084, 0.084], soft: 0.04 },
@@ -191,12 +200,20 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         { k: "ball", at: [-0.232, 0.392, 0.03], size: [0.0095, 0.026, 0.0095], soft: 0.008, turn: [14, 0, 0], twin: true, color: "#d8c9a4" },
         { k: "box", at: [-0.115, 0.095, 0.045], size: [0.022, 0.095, 0.021], edge: 0.02, soft: 0.03, twin: true },
         { k: "box", at: [0.16, 0.095, 0.047], size: [0.023, 0.095, 0.022], edge: 0.02, soft: 0.03, twin: true },
-        { k: "ball", at: [0.1, 0.15, 0], size: [0.045, 0.032, 0.04], soft: 0.02, color: "#eeb0a8" },
-        { k: "ball", at: [0.232, 0.215, 0], size: [0.0105, 0.075, 0.0105], soft: 0.012, turn: [0, 0, 8] },
-        { k: "ball", at: [0.243, 0.135, 0], size: [0.017, 0.028, 0.017], soft: 0.01, color: "#40352f" },
+        // the udder and the tail as the air sees them; in the picture they dangle, see `loose` and loose3d.js
+        { k: "ball", at: [0.085, 0.146, 0], size: [0.052, 0.04, 0.046], soft: 0.02, flow: true },
+        { k: "ball", at: [0.232, 0.215, 0], size: [0.0105, 0.075, 0.0105], soft: 0.012, turn: [0, 0, 8], flow: true },
+        { k: "ball", at: [0.243, 0.135, 0], size: [0.017, 0.028, 0.017], soft: 0.01, flow: true },
+      ],
+      loose: [
+        { k: "rope", at: [0.214, 0.296, 0], dir: [0.9, 0.35, 0], length: 0.185, points: 9, wide: [0.0125, 0.0075], tuft: [0.018, 0.3], stiff: 0.008, wind: 3.4, gust: 1.5, color: "#f3f1ec", tip: "#40352f" },
+        { k: "bag", at: [0.085, 0.146, 0], size: [0.052, 0.04, 0.046], color: "#eeb0a8", tip: "#e08d88" },
+        { k: "rope", at: [-0.322, 0.29, 0.016], dir: [-0.7, -0.25, 0.66], length: 0.112, points: 8, wide: [0.0165, 0.0145], flat: 0.24, thin: [-0.45, 0.6, 0.66], stiff: 0.03, wind: 4.6, gust: 1.7, color: "#e4607a", tip: "#ee7d92" },
       ],
       paint: [
-        { at: [-0.293, 0.352, 0.036], size: [0.011, 0.012, 0.014], color: "#1d1a18", twin: true },
+        { at: [-0.294, 0.352, 0.039], size: [0.0115, 0.012, 0.014], color: "#1d1a18", twin: true },
+        { at: [-0.289, 0.354, 0.036], size: [0.02, 0.02, 0.016], color: "#ffffff", twin: true },
+        { at: [-0.336, 0.318, 0.014], size: [0.008, 0.0055, 0.0055], color: "#a55f5c", twin: true },
         { at: [0.05, 0.285, 0.075], size: [0.07, 0.058, 0.05], color: "#40352f" },
         { at: [0.17, 0.22, 0.08], size: [0.045, 0.045, 0.05], color: "#40352f" },
         { at: [-0.1, 0.2, 0.07], size: [0.045, 0.036, 0.05], color: "#40352f" },
@@ -208,7 +225,44 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         { at: [-0.245, 0.37, 0.034], size: [0.036, 0.03, 0.024], color: "#40352f" },
       ],
     },
+    geese: { ...skein([[-0.27, 0], [-0.05, 0.155], [0.17, 0.31]]), color: "#8d8074", fine: 0.006 },
   };
+  // Shapes for the questions and tasks only: a drop as wide as the ball, and pairs side by side in one tunnel.
+  SHAPES.drop = { hidden: true, color: "#e8edf5", parts: [{ k: "ball", at: [-0.1, 0, 0], size: [0.13, 0.13, 0.13] }, { k: "ball", at: [0.04, 0, 0], size: [0.2, 0.1, 0.1], soft: 0.06 }, { k: "ball", at: [0.14, 0, 0], size: [0.22, 0.05, 0.05], soft: 0.09 }] };
+  function pair(left, right, gap) {
+    const two = [[SHAPES[left], -gap], [SHAPES[right], gap]];
+    const all = (what) => two.flatMap(([s, z]) => (s[what] || []).flatMap((p) => {
+      const color = p.color || s.color, sides = p.twin ? [1, -1] : [1];
+      return sides.map((k) => ({ ...p, color, twin: false, at: [p.at[0], p.at[1], p.at[2] * k + z], ...(p.turn ? { turn: [p.turn[0] * k, p.turn[1] * k, p.turn[2]] } : {}) }));
+    }));
+    const loose = all("loose");
+    return { hidden: true, color: SHAPES[left].color, floor: SHAPES[left].floor, fine: 0.007, pair: [left, right], parts: all("parts"), paint: all("paint"), ...(loose.length ? { loose } : {}), apart: [[0, -gap], [0, gap]] };
+  }
+  // Which of a shape's bodies stands where in the tunnel: the middles for buildMask().
+  const middles = (shape, p) => shape.apart && shape.apart.map(([x, z]) => [p.m[0] * x + p.m[2] * z + p.at[0], p.m[6] * x + p.m[8] * z + p.at[2]]);
+  SHAPES.ball_cube = pair("ball", "cube", 0.24);
+  SHAPES.drop_ball = pair("drop", "ball", 0.24);
+  SHAPES.car_cow = pair("car", "cow", 0.24);
+  // A skein of geese: the leader and pairs behind it, each a little to the side, as they fly in autumn.
+  // The wings are thicker for the air than in the picture, because a thin one would fall between the cells.
+  function skein(rows) {
+    const parts = [], paint = [];
+    for (const [x, off] of rows) for (const z of off ? [off, -off] : [0]) {
+      const add = (list, p) => list.push({ ...p, at: [p.at[0] + x, p.at[1], p.at[2] + z] });
+      const both = (p) => { add(parts, p); add(parts, { ...p, at: [p.at[0], p.at[1], -p.at[2]], turn: [-p.turn[0], -p.turn[1], p.turn[2]] }); };
+      add(parts, { k: "ball", at: [0.005, 0, 0], size: [0.066, 0.0215, 0.0225] });
+      add(parts, { k: "ball", at: [-0.075, 0.007, 0], size: [0.042, 0.0098, 0.0098], soft: 0.016, color: "#75685c" });
+      add(parts, { k: "ball", at: [-0.115, 0.012, 0], size: [0.0155, 0.0115, 0.0105], soft: 0.006, color: "#75685c" });
+      add(parts, { k: "ball", at: [-0.134, 0.0095, 0], size: [0.012, 0.005, 0.006], soft: 0.003, color: "#f0862c" });
+      add(parts, { k: "box", at: [0.074, 0.004, 0], size: [0.022, 0.0045, 0.017], edge: 0.004, soft: 0.012, color: "#f1eee8" });
+      both({ k: "box", at: [-0.006, 0.013, 0.063], size: [0.029, 0.0108, 0.05], edge: 0.009, turn: [-7, -10, -9], flow: true });
+      both({ k: "box", at: [-0.008, 0.011, 0.042], size: [0.032, 0.0052, 0.034], edge: 0.005, soft: 0.014, turn: [-7, -4, -9], skin: true, color: "#6d6156" });
+      both({ k: "box", at: [0.004, 0.019, 0.089], size: [0.022, 0.0042, 0.025], edge: 0.004, soft: 0.014, turn: [-7, -26, -9], skin: true, color: "#4a4139" });
+      for (const s of [1, -1]) add(paint, { at: [-0.121, 0.0165, 0.0085 * s], size: [0.0032, 0.0032, 0.004], color: "#1d1a18" });
+      add(paint, { at: [0.045, -0.016, 0], size: [0.04, 0.012, 0.03], color: "#f1eee8" });
+    }
+    return { parts, paint, apart: rows.flatMap(([x, off]) => (off ? [[x, off], [x, -off]] : [[x, 0]])) };
+  }
 
   /* ---------------- placing a shape in the tunnel ---------------- */
   // pitch: angle of attack, nose up is positive. yaw: turned about the vertical axis.
@@ -271,7 +325,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     walls = { key, mask };
     return mask;
   }
-  function buildMask(g, solid, floor) {
+  // `apart`: the middles [x, z] of several bodies in one tunnel, when the force on each of them is wanted.
+  function buildMask(g, solid, floor, apart) {
     const { n, nx, ny, nz, N } = g, off = C.map((c) => c[0] + nx * (c[1] + ny * c[2])), mask = tunnelMask(g, floor).slice();
     const [x0, x1, y0, y1, z0, z1] = solid.within || [1, nx - 2, 1, ny - 2, 1, nz - 2];
     const seen = new Uint8Array(ny * nz), touching = new Uint8Array(N), cells = [];
@@ -290,7 +345,23 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         if (!touching[j]) { touching[j] = 1; cells.push(j); }
       }
     }
-    return { mask, cells: Uint32Array.from(cells), count, area: area / (n * n), size: 2 * Math.sqrt(area / Math.PI) / n, box };
+    const ends = [];
+    if (apart) {                                                // several bodies: the cells of each in groups of 64 of their own
+      const lists = apart.map(() => []);
+      for (const j of cells) {
+        const x = j % nx / n, z = Math.floor(j / (nx * ny)) / n;
+        let best = 0, near = 1e9;
+        apart.forEach((c, k) => { const d = (x - c[0]) ** 2 + (z - c[1]) ** 2; if (d < near) { near = d; best = k; } });
+        lists[best].push(j);
+      }
+      cells.length = 0;
+      for (const list of lists) {
+        for (const j of list) cells.push(j);
+        while (cells.length % 64) cells.push(0);                // cell 0 is a corner of the tunnel, it feels no force
+        ends.push(cells.length / 64);
+      }
+    }
+    return { mask, cells: Uint32Array.from(cells), count, area: area / (n * n), size: 2 * Math.sqrt(area / Math.PI) / n, box, ends };
   }
 
   /* ---------------- the solver on the processor (reference) ---------------- */
@@ -521,15 +592,20 @@ ${C.map((c, d) => (d ? `    if ((k & ${1 << d}u) != 0u${c[1] === 1 ? " && !up" :
       S.steps += count;
     };
     S.picture = (enc) => run(enc, pMacro, gMacro[now], code.groups);
-    // Adds the measurement to `enc`; call the returned function after submit() to get [Fx, Fy, Fz] in coefficient form.
+    // Adds the measurement to `enc`; call the returned function after submit() to get [Fx, Fy, Fz] in coefficient form
+    // (and, for several bodies, the drag and the lift of each, in the same measure).
     S.measure = function (enc) {
-      const size = 16 * groups, k = 0.5 * S.u0 * S.u0 * built.area * g.n * g.n, out = spare.pop() || buf(size, U.MAP_READ | U.COPY_DST), home = spare;
+      const size = 16 * groups, k = 0.5 * S.u0 * S.u0 * built.area * g.n * g.n, out = spare.pop() || buf(size, U.MAP_READ | U.COPY_DST), home = spare, ends = built.ends;
       run(enc, pForce, gForce[now], [groups, 1, 1]);
       enc.copyBufferToBuffer(sums, 0, out, 0, size);
       return async () => {
         await out.mapAsync(root.GPUMapMode.READ);
-        const v = new Float32Array(out.getMappedRange()), F = [0, 0, 0];
-        for (let i = 0; i < v.length; i += 4) { F[0] += v[i]; F[1] += v[i + 1]; F[2] += v[i + 2]; }
+        const v = new Float32Array(out.getMappedRange()), F = [0, 0, 0, ...ends.flatMap(() => [0, 0])];
+        for (let i = 0, k = 0; i < v.length; i += 4) {
+          F[0] += v[i]; F[1] += v[i + 1]; F[2] += v[i + 2];
+          while (k < ends.length && i / 4 >= ends[k]) k++;
+          if (k < ends.length) { F[3 + 2 * k] += v[i]; F[4 + 2 * k] += v[i + 1]; }
+        }
         out.unmap();
         if (home === spare) spare.push(out); else out.destroy();       // the shape has changed meanwhile
         return F.map((x) => x / k);
@@ -594,7 +670,7 @@ ${C.map((c, d) => (d ? `    if ((k & ${1 << d}u) != 0u${c[1] === 1 ? " && !up" :
     return { data, index: Uint32Array.from(idx), count };
   }
 
-  const api = { C, OPP, W, Q, SOLID, EDGE, OUT, FLOOR, WALLS, grid, compile, SHAPES, pose, groundOf, voxelize, buildMask, createCpu, createGpu, wgsl, surface, SCALE };
+  const api = { C, OPP, W, Q, SOLID, EDGE, OUT, FLOOR, WALLS, grid, compile, SHAPES, pose, middles, groundOf, voxelize, buildMask, createCpu, createGpu, wgsl, surface, SCALE };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WindTunnel3D = api;
 })(typeof window !== "undefined" ? window : this);

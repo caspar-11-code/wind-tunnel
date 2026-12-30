@@ -14,8 +14,8 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
 const clays = {};
 const clayOf = (k) => clays[k] || (clays[k] = T.compile(SHAPES[k]));
 function setup(name, n, pitch, yaw) {
-  const g = T.grid(n), shape = SHAPES[name], solid = T.voxelize(g, clayOf(name), T.pose(shape, pitch, yaw));
-  return { g, built: T.buildMask(g, solid, !!shape.floor), solid };
+  const g = T.grid(n), shape = SHAPES[name], pose = T.pose(shape, pitch, yaw), solid = T.voxelize(g, clayOf(name), pose);
+  return { g, built: T.buildMask(g, solid, !!shape.floor, T.middles(shape, pose)), solid };
 }
 // drag and lift coefficients per frontal area, averaged over the last part of the run
 function coefficients(name, n, Re, heights, pitch) {
@@ -51,8 +51,8 @@ if (!isMainThread) {
   say(ok, "lattice: weights, opposite directions, isotropy");
 
   // ---- every ready-made shape
-  for (const name of Object.keys(SHAPES)) {
-    const clay = clayOf(name), s = T.surface(clay, 0.009), { data, index } = s, edges = new Map();
+  const measureSkin = (clay, cell) => {
+    const { data, index } = T.surface(clay, cell), edges = new Map();
     let vol = 0, out = 0;
     for (let i = 0; i < index.length; i += 3) {
       const [a, b, c] = [0, 1, 2].map((k) => index[i + k]), P = (v) => [0, 1, 2].map((k) => data[9 * v + k]), A = P(a), B = P(b), D = P(c);
@@ -61,11 +61,26 @@ if (!isMainThread) {
       const n = [0, 1, 2].map((k) => data[9 * a + 3 + k]), u = B.map((v, k) => v - A[k]), w = D.map((v, k) => v - A[k]);
       if (n[0] * (u[1] * w[2] - u[2] * w[1]) + n[1] * (u[2] * w[0] - u[0] * w[2]) + n[2] * (u[0] * w[1] - u[1] * w[0]) < -1e-9) out++;
     }
-    const closed = [...edges.values()].every((v) => v === 0), finite = data.every(Number.isFinite);
+    return { sound: [...edges.values()].every((v) => v === 0) && data.every(Number.isFinite) && vol > 0 && out / (index.length / 3) < 0.02, vol, out, triangles: index.length / 3 };
+  };
+  for (const name of Object.keys(SHAPES)) {
+    const { sound, vol, out, triangles } = measureSkin(clayOf(name), 0.009);
     const { g, built } = setup(name, 64, SHAPES[name].pitch || 0, 0), cells = built.count / g.n ** 3, b = built.box;
     const inside = b.x0 > 8 && b.x1 < g.nx * 0.55 && b.z0 > 4 && b.z1 < g.nz - 5 && b.y1 < g.ny - 8 && (SHAPES[name].floor ? b.y0 <= 2 : b.y0 > 4);
-    say(closed && finite && vol > 0 && out / (index.length / 3) < 0.02 && near(cells / vol, 1, 0.12) && inside && built.area < 0.11, "shape " + name + ": closed surface, matches the cells, fits the tunnel",
-      { triangles: index.length / 3, volume: vol, cells, frontal: built.area, size: built.size, turnedNormals: out });
+    say(sound && near(cells / vol, 1, 0.12) && inside && built.area < 0.11, "shape " + name + ": closed surface, matches the cells, fits the tunnel",
+      { triangles, volume: vol, cells, frontal: built.area, size: built.size, turnedNormals: out });
+    if (SHAPES[name].parts.some((p) => p.flow || p.skin)) {       // what is drawn differs from what the air sees
+      const s = measureSkin(T.compile(SHAPES[name], true), SHAPES[name].fine || 0.008);
+      say(s.sound, "shape " + name + ": closed surface in the picture too", { triangles: s.triangles, volume: s.vol, turnedNormals: s.out });
+    }
+  }
+  {
+    // several bodies in one tunnel: the touching cells of each are kept apart, and none is lost
+    const { g, built } = setup("ball_cube", 48, 0, 0), side = (i) => Math.floor(i / (g.nx * g.ny)) < g.nz / 2, first = [...built.cells.slice(0, built.ends[0] * 64)].filter(Boolean), second = [...built.cells.slice(built.ends[0] * 64)].filter(Boolean);
+    const plain = T.buildMask(g, T.voxelize(g, clayOf("ball_cube"), T.pose(SHAPES.ball_cube, 0, 0)), false);
+    say(built.ends.length === 2 && first.every(side) && !second.some(side) && first.length + second.length === plain.cells.length, "two shapes: each has its own cells for the force", { left: first.length, right: second.length });
+    const birds = setup("geese", 64, 0, 0).built, count = birds.ends.map((e, k) => birds.cells.slice((k ? birds.ends[k - 1] : 0) * 64, e * 64).filter(Boolean).length);
+    say(count.length === 5 && Math.max(...count) / Math.min(...count) < 1.35, "geese: five birds, each with its own cells", count);
   }
 
   // ---- still air in a closed box keeps its mass; an empty tunnel keeps an even wind

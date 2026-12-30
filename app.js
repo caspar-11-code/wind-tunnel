@@ -1384,6 +1384,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         loading3d = loading3d || (async () => {
           if (!navigator.gpu) throw Object.assign(new Error("no WebGPU"), { why: "none" });
           if (!window.WindTunnel3D) await load("sim3d.js?v=2");
+          if (!window.WindTunnelLoose) await load("loose3d.js?v=1");
           if (!window.WindTunnel3DView) await load("view3d.js?v=2");
           return window.WindTunnel3DView.create(host3d);
         })();

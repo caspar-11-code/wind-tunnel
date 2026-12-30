@@ -4,7 +4,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 */
 /* ============================================================
    Wind Tunnel 3D: the picture and the controls of the 3D tab.
-   Physics and shapes: sim3d.js. Texts: i18n.js.
+   Physics and shapes: sim3d.js. Dangling parts: loose3d.js.
+   Texts: i18n.js.
 
    Everything happens on the graphics card (WebGPU): each frame
    moves the air by a few steps, turns the result into a small 3D
@@ -17,7 +18,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 "use strict";
 
 (function (root) {
-  const T = root.WindTunnel3D;
+  const T = root.WindTunnel3D, Loose = root.WindTunnelLoose;
   const LEVELS = [48, 64, 96, 128];             // cells per height of the tunnel
   const QKEY = "gt.tunnel.3d";                  // the chosen accuracy and the measured speed of the card
   const FILAMENTS = { rows: 8, cols: 9, points: 300, life: 3 };   // life: heights of the tunnel a puff of smoke travels
@@ -265,7 +266,8 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     let dirtyShape = true, freshAir = true, dirtyView = true, busy = false, active = false;
     let perFrame = 4, inflight = 0, gpuMs = 8, lastDone = 0, slow = 0, paced = 0, frames = 0, shift = 0, phase = 0, resetSmoke = true;
     let force = null, reading = false, warmFrom = 0, scale = 1, spoken = "", lastRo = 0, fps = 60, lastFrame = 0, lutKey = "";
-    const meshes = {}, clays = {};
+    const meshes = {}, clays = {}, skins = {};
+    let dangle = null, lastSway = 0;                 // the parts of the shape that flutter, if it has any
     const u0Of = (s) => 0.03 + (s - 20) / 80 * 0.06, nuOf = (v) => 1e-5 * Math.pow(100, v / 100);
     const cap = (n) => Math.round(n * 3 / 16);   // more steps than this and the wind is too quick for the eye
 
@@ -324,10 +326,16 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     function stamp() {
       const s = T.SHAPES[ctl.shape];
       clay = clays[ctl.shape] || (clays[ctl.shape] = T.compile(s));
-      if (!meshes[ctl.shape]) { const m = T.surface(clay, 0.008); meshes[ctl.shape] = { v: buffer(m.data, B.VERTEX), i: buffer(m.index, B.INDEX), n: m.index.length }; }
+      if (!meshes[ctl.shape]) {
+        const skin = skins[ctl.shape] = T.compile(s, true), m = T.surface(skin, s.fine || 0.008), made = meshes[ctl.shape] = { v: buffer(m.data, B.VERTEX), i: buffer(m.index, B.INDEX), n: m.index.length };
+        if (s.loose) { const body = Loose.create(s.loose, skin); made.loose = { body, v: buffer(body.data, B.VERTEX), i: buffer(body.index, B.INDEX), n: body.index.length }; }
+      }
       mesh = meshes[ctl.shape];
       pose = T.pose(s, ctl.pitch, ctl.yaw);
-      body = T.buildMask(g, T.voxelize(g, clay, pose), !!s.floor);
+      if (mesh.loose && mesh.loose !== dangle) mesh.loose.body.reset();
+      dangle = mesh.loose || null;
+      if (dangle) dangle.body.place(pose, T.groundOf(g));
+      body = T.buildMask(g, T.voxelize(g, clay, pose), !!s.floor, T.middles(s, pose));
       flow();
       sim.setShape(body, freshAir);
       if (freshAir) { resetSmoke = true; phase = 0; }
@@ -496,6 +504,13 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       if (Math.abs(f[1]) > 0.1) arrow([0, Math.sign(f[1]), 0], clamp(Math.abs(f[1]) * 0.3, 0, 0.5), host.pal.lift, halo);
       return out;
     }
+    // Runs on the clock, not on the steps of the air, so it is just as quick on a slow card.
+    function sway(now) {
+      const dt = Math.min(0.05, Math.max(0, (now - lastSway) / 1000)); lastSway = now;
+      if (!dangle) return;
+      if (!host.paused) dangle.body.move(dt, (ctl.speed - 20) / 80);
+      dev.queue.writeBuffer(dangle.v, 0, dangle.body.skin());
+    }
     function draw(enc) {
       const c = camera(canvas.width, canvas.height), n = hexRgb(host.pal.neutral), s = T.SHAPES[ctl.shape];
       uniforms(c);
@@ -504,8 +519,9 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
         depthStencilAttachment: { view: targets[1].createView(), depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "discard", stencilClearValue: 0, stencilLoadOp: "clear", stencilStoreOp: "discard" },
       });
       p.setBindGroup(0, scene);
-      p.setPipeline(pBody); p.setVertexBuffer(0, mesh.v); p.setIndexBuffer(mesh.i, "uint32"); p.drawIndexed(mesh.n);
-      if (s.floor && c.eye[1] > 0) { p.setPipeline(pShade); p.setStencilReference(0); p.drawIndexed(mesh.n); }
+      const solid = () => { for (const m of dangle ? [mesh, dangle] : [mesh]) { p.setVertexBuffer(0, m.v); p.setIndexBuffer(m.i, "uint32"); p.drawIndexed(m.n); } };
+      p.setPipeline(pBody); solid();
+      if (s.floor && c.eye[1] > 0) { p.setPipeline(pShade); p.setStencilReference(0); solid(); }
       p.setPipeline(pLine); p.setVertexBuffer(0, lineB); p.draw(lineN);
       if (ctl.cut !== "none" && host.field !== "none") { p.setPipeline(pCut); p.draw(4); }
       if (host.smoke) { p.setPipeline(pPuff); p.draw(4, count); }
@@ -551,7 +567,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       const run = !host.paused && !busy;
       if (dirtyShape && !busy) stamp();
       if (!run && !dirtyView) { readings(now); return; }
-      dirtyView = false; frames++;
+      dirtyView = false; frames++; sway(now);
       const enc = dev.createCommandEncoder();
       let read = null;
       if (run) {
@@ -589,7 +605,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
         return true;
       },
       // test hook: the state in numbers, and frames by hand in a hidden tab
-      debug: { ctl, cam, setLevel, dev, get sim() { return sim; }, get body() { return body; }, get force() { return force; }, get stats() { return { n: g.n, perFrame, gpuMs, mlups: saved.mlups, scale, fps, card, complaint, settled: settled(), Re: reynolds() }; },
+      debug: { ctl, cam, setLevel, dev, get sim() { return sim; }, get body() { return body; }, get force() { return force; }, get loose() { return dangle && dangle.body; }, get stats() { return { n: g.n, perFrame, gpuMs, mlups: saved.mlups, scale, fps, card, complaint, settled: settled(), Re: reynolds() }; },
         async tick(k) { for (let i = 0; i < k; i++) { frame(performance.now()); await dev.queue.onSubmittedWorkDone(); } } },
     };
     await setLevel(ctl.level);

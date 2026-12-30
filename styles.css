@@ -316,6 +316,9 @@ h1, h2, h3, p { margin: 0; }
 }
 .preset:hover { color: var(--text); border-color: var(--line-2); }
 .preset[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+/* the cow: a model with a surprise, a wide tile under the others */
+.preset--star { grid-column: 1 / -1; grid-template-columns: auto auto 1fr; grid-auto-flow: column; justify-items: start; align-items: center; gap: 10px; padding-inline: 14px; }
+.preset--star small { justify-self: end; font-size: 11.5px; font-weight: 500; opacity: 0.8; }
 
 .slider { display: block; margin-top: 15px; }
 .panel__head + .slider { margin-top: 4px; }

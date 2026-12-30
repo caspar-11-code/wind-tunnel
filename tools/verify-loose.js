@@ -1,0 +1,68 @@
+/*!
+Required Notice: Copyright 2026 Kacper (KWH), https://tunnel.gamestheory.org/
+License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tunnel/blob/main/LICENSE
+*/
+/* Checks the dangling parts of the cow (loose3d.js) on the processor:
+     node tools/verify-loose.js
+   Nothing may stretch, fall through the body, stop moving or cost much time, whichever way the cow is turned. */
+"use strict";
+const T = require("../sim3d.js"), L = require("../loose3d.js");
+let failed = 0;
+const check = (name, ok, note) => { if (!ok) failed++; console.log((ok ? "PASS  " : "FAIL  ") + name + (note === undefined ? "" : "  (" + note + ")")); };
+const shape = T.SHAPES.cow, clay = T.compile(shape, true), ground = 1 / 64;
+const spread = (list) => Math.hypot(...[0, 1, 2].map((k) => Math.max(...list.map((p) => p[k])) - Math.min(...list.map((p) => p[k]))));
+
+let stretch = 0, deep = 0, still = 9, wild = 0, calm = 9, turnedOver = 0, busy = 0, frames = 0, sane = true;
+for (const wind of [0, 0.85, 1]) for (const yaw of [0, 45, 90, 180, -90]) {
+  const body = L.create(shape.loose, clay);
+  body.place(T.pose(shape, 0, yaw), ground);
+  const tails = body.ropes.filter((r) => !r.free), seen = tails.map(() => []), drop = [];
+  for (let f = 0; f < 900; f++) {                               // 15 seconds at 60 frames a second
+    const t0 = performance.now();
+    body.move(1 / 60, wind); const data = body.skin();
+    busy += performance.now() - t0; frames++;
+    if (f < 120) continue;
+    if (f % 30 === 0 && !data.every(Number.isFinite)) sane = false;
+    tails.forEach((r, k) => {
+      seen[k].push(body.into(r.p[r.n - 1]));
+      for (let i = 1; i < r.n; i++) stretch = Math.max(stretch, Math.hypot(...[0, 1, 2].map((a) => r.p[i][a] - r.p[i - 1][a])) / r.seg - 1);
+      for (let i = 2; i < r.n; i++) deep = Math.max(deep, -clay.dist(...body.into(r.p[i])));
+    });
+    drop.push(body.bags[0].d.slice());
+  }
+  // every second of the run has to have some movement in it
+  for (const list of [...seen, drop]) for (let k = 0; k + 60 <= list.length; k += 60) { const s = spread(list.slice(k, k + 60)); if (list === drop) calm = Math.min(calm, s); else still = Math.min(still, s); }
+  wild = Math.max(wild, ...drop.map((d) => Math.hypot(...d)));
+}
+check("the numbers stay finite", sane);
+check("ropes keep their length", stretch < 0.05, (100 * stretch).toFixed(1) + " %");
+check("tail and tongue stay out of the body", deep < 0.004, deep.toFixed(4));
+check("tail and tongue never stop moving", still > 0.006, "least in a second " + still.toFixed(4));
+check("the udder never stops moving and stays on", calm > 0.003 && wild < 0.035, calm.toFixed(4) + " to " + wild.toFixed(4));
+check("a frame is cheap", busy / frames < 0.6, (busy / frames).toFixed(3) + " ms");
+
+// the wind carries the tail with it: it points downwind whichever way the cow stands
+for (const yaw of [0, 90, 180, -90]) {
+  const body = L.create(shape.loose, clay), r = body.ropes[0]; let x = 0;
+  body.place(T.pose(shape, 0, yaw), ground);
+  for (let f = 0; f < 600; f++) { body.move(1 / 60, 1); if (f >= 180) x += (r.p[r.n - 1][0] - r.p[0][0]) / 420; }
+  // turned round, the rump is right behind the tail and stops it: it leans on the body and may not point into the wind
+  check("turned by " + yaw + "°: the tail blows with the wind", x > (yaw === 180 ? 0 : 0.05), x.toFixed(3));
+}
+{ // turning the cow swings what hangs on it
+  const body = L.create(shape.loose, clay), tip = () => body.ropes[0].p[8].slice(), pose = (a) => body.place(T.pose(shape, 0, a), ground);
+  pose(0); for (let f = 0; f < 200; f++) body.move(1 / 60, 0.8);
+  const a = tip(); for (let k = 1; k <= 15; k++) { pose(6 * k); body.move(1 / 60, 0.8); } const b = tip();
+  check("turning the cow takes the tail along", Math.hypot(a[0] - b[0], a[2] - b[2]) > 0.15);
+}
+{ // triangles look outwards, so nothing is drawn inside out
+  const body = L.create(shape.loose, clay); body.place(T.pose(shape, 0, 0), ground); for (let f = 0; f < 200; f++) body.move(1 / 60, 0.8);
+  const d = body.skin(), v = (i, k) => [d[9 * i + k], d[9 * i + k + 1], d[9 * i + k + 2]]; let bad = 0;
+  for (let i = 0; i < body.index.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => v(body.index[i + k], 0)), n = v(body.index[i], 3), u = b.map((x, k) => x - a[k]), w = c.map((x, k) => x - a[k]);
+    if ((u[1] * w[2] - u[2] * w[1]) * n[0] + (u[2] * w[0] - u[0] * w[2]) * n[1] + (u[0] * w[1] - u[1] * w[0]) * n[2] < 0) bad++;
+  }
+  check("the skin faces outwards", bad / (body.index.length / 3) < 0.03, bad + " of " + body.index.length / 3);
+}
+console.log(failed ? failed + " checks failed" : "All checks passed");
+process.exit(failed ? 1 : 0);

@@ -83,7 +83,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     if (three) three.refresh();
     if (sim) {
       for (const k in sliders) paintSlider(sliders[k], sliders[k].v);           // the decimal comma, names for screen readers
-      el("note").textContent = t(mode === "3d" ? "disclaimer3" : "disclaimer");
+      el("note").textContent = t(space === "3d" ? "disclaimer3" : "disclaimer");
       syncShapeUI();
       if (mode === "quiz" && quiz.scenario) { buildOptions(); renderQuiz(); }      // elsewhere the tunnel holds other shapes
       if (academy.active) renderTask();
@@ -1093,7 +1093,35 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     low: { family: "spot", field: "pressure", ms: 3000, opts: SPOTS },
   };
   const QKEY = "gt.tunnel.quiz";
-  const quiz = { phase: "idle", order: [], round: 0, total: 6, score: 0, streak: 0, maxStreak: 0, log: [], scenario: null, picked: null, answer: null, revealAt: 0, revealMs: 0 };
+  // The same game in the 3D tunnel. scene: what stands in the tunnel, speed and visc: the sliders. The answers are
+  // measured on the graphics card by tools/verify-3d.html#quiz. wait: heights of wind before the verdict.
+  // pair: two bodies side by side. turn: the scene turns by itself during the answer, to show both cases.
+  const QUIZ3_BANK = [
+    { type: "drag3", scene: "ball_cube", speed: 95, visc: 12, answer: "ball" },
+    { type: "drag3", scene: "car_cow", speed: 88, visc: 22, answer: "car", story: "cow3", ex: "cow3", view: { yaw: -38, pitch: 20, zoom: 0.98 } },
+    { type: "drag3", scene: "drop_ball", speed: 100, visc: 0, answer: "drop", story: "drop3", ex: "drop3" },
+    { type: "push3", scene: "cow", speed: 88, visc: 22, answer: "side3", turn: 90, story: "push3" },
+    { type: "lead3", scene: "geese", speed: 88, visc: 22, answer: "leader", story: "geese3" },
+    { type: "lift3", scene: "wing", pitch: 12, speed: 80, visc: 35, answer: "up" },
+    { type: "lift3", scene: "wing", pitch: -12, speed: 80, visc: 35, answer: "down", story: "racecar", ex: "racecar" },
+    { type: "lift3", scene: "ball", speed: 60, visc: 70, answer: "zero", story: "ball", ex: "ball3" },
+    { type: "tips3", scene: "wing", pitch: 14, speed: 88, visc: 60, answer: "tips", cut: "front", at: 46, view: { yaw: -52, pitch: 16, zoom: 1.15 } },
+    { type: "press3", scene: "car", speed: 88, visc: 22, answer: "nose" },
+    { type: "wake3", scene: "ball", speed: 30, visc: 92, answer: "calm3", story: "syrup" },
+    { type: "wake3", scene: "cow", yaw: 90, speed: 100, visc: 4, answer: "wild3", story: "gale3" },
+  ];
+  const QTYPES3 = {
+    drag3: { family: "drag3", field: "speed", cut: "top", view: { yaw: -38, pitch: 24, zoom: 1.12 }, pair: true },
+    push3: { family: "drag3", field: "speed", opts: [["nose3", "i-at-front"], ["side3", "i-at-side"]] },
+    lead3: { family: "drag3", field: "speed", cut: "none", view: { yaw: -28, pitch: 38, zoom: 1.15 }, opts: [["leader", "i-at-front"], ["middle", "i-at-side"], ["last", "i-at-back"]] },
+    lift3: { family: "flow3", field: "speed", opts: [["up", "i-up"], ["down", "i-down"], ["zero", "i-even"]] },
+    tips3: { family: "flow3", field: "curl", opts: [["tips", "i-at-side"], ["middle3", "i-even"]] },
+    press3: { family: "flow3", field: "pressure", opts: [["nose", "i-at-front"], ["roof", "i-at-above"], ["tail", "i-at-back"]] },
+    wake3: { family: "wake3", field: "curl", opts: [["calm3", "i-calm"], ["wild3", "i-curl"]] },
+  };
+  const WAIT3 = 3.2;                                     // heights of the tunnel: two for the wake to form, the rest to measure
+  const typeOf = (sc) => QTYPES[sc.type] || QTYPES3[sc.type];
+  const quiz = { deck: "2d", phase: "idle", order: [], round: 0, total: 6, score: 0, streak: 0, maxStreak: 0, log: [], scenario: null, picked: null, answer: null, revealAt: 0, revealMs: 0 };
   let quizBest = { best: 0, streak: 0, played: 0, seen: [] };
   try { const s = JSON.parse(store.get(QKEY) || "{}"); if (s && typeof s === "object") quizBest = Object.assign(quizBest, s); } catch { /**/ }
 
@@ -1104,18 +1132,19 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   // No question comes back until every one has been answered; the browser remembers which ones were.
   // A round takes six new ones, spread over the families as evenly as what is left allows.
   const ROUND = quiz.total;
-  const caseId = (sc) => [sc.type, sc.shape || sc.win.shape, sc.speed, sc.visc, sc.aoa || 0, sc.win ? (sc.win.aoa || 0) + "-" + sc.lose.shape : ""].join("/");
+  const caseId = (sc) => sc.scene ? [sc.type, sc.scene, sc.speed, sc.visc, sc.pitch || 0].join("/") : [sc.type, sc.shape || sc.win.shape, sc.speed, sc.visc, sc.aoa || 0, sc.win ? (sc.win.aoa || 0) + "-" + sc.lose.shape : ""].join("/");
   const seen = new Set(Array.isArray(quizBest.seen) ? quizBest.seen : []);
-  const unseen = () => QUIZ_BANK.filter((sc) => !seen.has(caseId(sc)));
+  const bank = () => (quiz.deck === "3d" ? QUIZ3_BANK : QUIZ_BANK);
+  const unseen = () => bank().filter((sc) => !seen.has(caseId(sc)));
   function saveQuiz() { quizBest.seen = [...seen]; store.set(QKEY, JSON.stringify(quizBest)); }
   function dealRound() {
     let deck = unseen();
     if (!deck.length) {                                  // all answered: a new deck, which does not open with the last round
-      seen.clear();
-      deck = QUIZ_BANK.filter((sc) => !quiz.order.includes(sc));
+      bank().forEach((sc) => seen.delete(caseId(sc)));
+      deck = bank().filter((sc) => !quiz.order.includes(sc));
     }
-    const piles = {}, round = [], taken = (f) => round.filter((sc) => QTYPES[sc.type].family === f).length;
-    shuffle(deck).forEach((sc) => (piles[QTYPES[sc.type].family] ||= []).push(sc));
+    const piles = {}, round = [], taken = (f) => round.filter((sc) => typeOf(sc).family === f).length;
+    shuffle(deck).forEach((sc) => (piles[typeOf(sc).family] ||= []).push(sc));
     while (round.length < ROUND) {
       const [next] = shuffle(Object.keys(piles).filter((f) => piles[f].length)).sort((a, b) => taken(a) - taken(b) || piles[b].length - piles[a].length);
       if (!next) break;
@@ -1123,14 +1152,26 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     }
     return shuffle(round);
   }
+  // Flat tunnel or the one in space: two decks of questions, each with its own memory of what is already known.
+  function setDeck(deck) {
+    if (mode !== "quiz") return;
+    quiz.deck = deck; store.set("gt.tunnel.quiz.deck", deck);
+    all("[data-deck]").forEach((b) => press(b, b.dataset.deck === deck));
+    startQuiz();
+  }
   function startQuiz() {
     const order = dealRound();
     Object.assign(quiz, { order, total: order.length, round: 0, score: 0, streak: 0, maxStreak: 0, log: [] });
-    nextQuestion();
+    setSpace(quiz.deck);
+    if (space === "2d") { nextQuestion(); return; }
+    Object.assign(quiz, { scenario: null, phase: "loading" });
+    el("quiz").inert = true;
+    open3d(() => { el("quiz").inert = false; nextQuestion(); });
   }
   function nextQuestion() {
     const sc = quiz.order[quiz.round++];
-    Object.assign(quiz, { scenario: sc, picked: null, phase: "question" });
+    Object.assign(quiz, { scenario: sc, picked: null, phase: "question", measured: null });
+    if (sc.scene) { nextQuestion3(sc); return; }
     sim.setParams(u0Of(sc.speed), nuOf(sc.visc));
     sim.resetFlow();
     if (sc.win) {                                       // two shapes, one above the other, in a random order
@@ -1154,10 +1195,34 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     buildOptions();
     renderQuiz();
   }
+  function nextQuestion3(sc) {
+    const kind = QTYPES3[sc.type];
+    quiz.answer = sc.answer;
+    if (kind.pair) quiz.pair = shuffle(window.WindTunnel3D.SHAPES[sc.scene].pair.slice());
+    hold = true;                                         // the air waits, only the cow cannot
+    setField(kind.field);
+    three.show({ shape: sc.scene, pitch: sc.pitch || 0, yaw: sc.yaw || 0, speed: sc.speed, visc: sc.visc, cut: "none", push: sc.type === "push3" }, sc.view || kind.view);
+    buildOptions();
+    renderQuiz();
+  }
+  // The answer in the 3D tunnel: enough wind for the measurement, and for a scene that turns, the same once more.
+  function watch3(now) {
+    const sc = quiz.scenario, s = three.state(), slow = now - quiz.revealAt > 20000;       // whatever happens, nobody waits longer
+    if (!slow && (s.busy || s.blown < (sc.wait || WAIT3))) return;
+    if (sc.turn && !quiz.first) { quiz.first = s.push; quiz.revealAt = now; three.turnTo(sc.turn); return; }
+    const top = (list) => { const m = Math.max(...list.map((x) => x[1])); return list.map(([k, v]) => [k, Math.round(100 * v / m)]); };
+    let list = null;
+    if (QTYPES3[sc.type].pair) list = window.WindTunnel3D.SHAPES[sc.scene].pair.map((k, i) => ["n3_" + k, s.each[i]]);
+    else if (sc.type === "lead3") list = [["opt_leader", s.each[0]], ["opt_middle", (s.each[1] + s.each[2]) / 2], ["opt_last", (s.each[3] + s.each[4]) / 2]];
+    else if (sc.turn) list = [["m3_nose", quiz.first], ["m3_side", s.push]];
+    quiz.measured = list && list.every(([, v]) => v > 0) ? top(list) : null;
+    showVerdict();
+  }
   function buildOptions() {
-    const sc = quiz.scenario, box = el("q-opts"), list = QTYPES[sc.type].opts;
+    const sc = quiz.scenario, box = el("q-opts"), list = typeOf(sc).opts, twins = typeOf(sc).pair && quiz.pair;
     const name = (p) => t("n_" + (p.name === "tilt" ? p.shape : p.name || p.shape)) + (p.name === "tilt" ? ", " + p.aoa + "°" : "");
     const opts = list ? list.map(([val, ic]) => [val, icon(ic), t("opt_" + val)])
+      : twins ? twins.map((k) => [k, icon("s-" + (k === "ball" ? "circle" : k), "shape"), t("n3_" + k)])
       : ["top", "bot"].map((val, k) => {
         const p = sim.parts[k], ic = icon("s-" + p.shape, "shape");
         if (p.aoa) ic.style.transform = "rotate(" + -p.aoa + "deg)";
@@ -1186,20 +1251,20 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       dots.appendChild(d);
     }
     el("q-play").hidden = end; el("q-result").hidden = !end;
-    const left = unseen().length, bank = QUIZ_BANK.length;
-    el("q-pool").textContent = fill("q_pool", { n: bank - left, t: bank });
+    const left = unseen().length, all_ = bank().length;
+    el("q-pool").textContent = fill("q_pool", { n: all_ - left, t: all_ });
     if (end) {
       el("q-result-score").textContent = quiz.score + " / " + quiz.total;
       el("q-result-sub").textContent = fill("q_result_sub", { b: quizBest.best, t: ROUND, m: quizBest.streak || 0 });
-      el("q-known").textContent = fill("q_pool", { n: bank - left, t: bank });
-      el("q-known-bar").style.width = (100 * (bank - left) / bank).toFixed(1) + "%";
+      el("q-known").textContent = fill("q_pool", { n: all_ - left, t: all_ });
+      el("q-known-bar").style.width = (100 * (all_ - left) / all_).toFixed(1) + "%";
       el("q-more").textContent = left ? fill("q_more", { n: left }) : t("q_more_none");
       el("q-again-t").textContent = t(left ? "q_again" : "q_restart");
       setIcon("q-again-use", left ? "next" : "reset");
       return;
     }
     el("q-question").textContent = t("q_" + sc.type);
-    const info = sc.story ? [t("st_" + sc.story)] : sc.type === "wake" ? [] : [t("q_info_" + QTYPES[sc.type].family)];
+    const info = sc.story ? [t("st_" + sc.story)] : sc.type === "wake" ? [] : [t("q_info_" + (sc.scene ? sc.type : typeOf(sc).family))];
     if (sc.type === "wake") info.push(fill("q_info_re", { re: Math.round(reNow()) }));
     el("q-info").textContent = info.join(" ");
     all("#q-opts .q-opt").forEach((b) => {
@@ -1216,13 +1281,22 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       el("q-callout").className = "callout " + (ok ? "is-ok" : "is-no");
       setIcon("q-callout-use", ok ? "check" : "x");
       el("q-verdict").textContent = t(ok ? "q_correct" : "q_wrong");
-      el("q-explain").textContent = t("ex_" + (sc.ex || (sc.win || sc.type === "tandem" ? sc.type : quiz.answer)));
+      el("q-explain").textContent = t("ex_" + (sc.ex || (sc.win || sc.type === "tandem" || typeOf(sc).pair || sc.turn || sc.type === "lead3" ? sc.type : quiz.answer)));
+      el("q-measured").hidden = !quiz.measured;
+      if (quiz.measured) el("q-measured").textContent = fill("q3_measured", { list: quiz.measured.map(([k, v]) => t(k).toLowerCase() + " " + v).join(", ") });
       el("q-next-t").textContent = t(quiz.round < quiz.total ? "q_next" : "q_last");
     }
   }
   function answerQuiz(val) {
     if (quiz.phase !== "question") return;
-    Object.assign(quiz, { picked: val, phase: "revealing", revealAt: performance.now(), revealMs: QTYPES[quiz.scenario.type].ms + (quiz.answer === "street" ? 2400 : 0) });   // a vortex street needs time to form
+    Object.assign(quiz, { picked: val, phase: "revealing", revealAt: performance.now(), first: 0, revealMs: typeOf(quiz.scenario).ms + (quiz.answer === "street" ? 2400 : 0) });   // a vortex street needs time to form
+    if (quiz.scenario.scene) {
+      const sc = quiz.scenario, kind = QTYPES3[sc.type];
+      three.slice(sc.cut || kind.cut || "side", sc.at);
+      hold = false; three.restart();
+      renderQuiz();
+      return;
+    }
     sim.kick();     // break the symmetry now, so the frozen question shows no trace of it
     hold = false;   // let the air go and watch it confirm the answer
     renderQuiz();
@@ -1251,7 +1325,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => { el("q-result-sub").textContent = t("q_shared"); announce(t("q_shared")); }).catch(() => { /**/ });
   }
 
-  /* ---------------- academy: 15 levels in five chapters ---------------- */
+  /* ---------------- academy: 18 levels in six chapters ---------------- */
   // Wake strength (chapter 5): peak-to-peak sideways velocity at a point downstream,
   // over a rolling window of frames. Counts only once the window is full.
   const WAKE_W = 220;                 // frames, about 1.5 shedding periods on both grids
@@ -1328,6 +1402,23 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         return issue ? { met: false, now: issue } : { met: w != null && w >= 0.035, now: nowWake(w) };
       } },
   ];
+  // ---- Chapter 6: the third dimension, in the 3D tunnel (measured on the graphics card by tools/verify-3d.html#quiz) ----
+  const COW_NOSE = 0.065;             // how hard the wind pushes the cow from the front, on every grid within a tenth
+  const need3 = (steps) => { const [first] = steps.filter(([ok]) => !ok); return { met: !first, now: first ? t(first[1]) : "" }; };
+  const slice3 = (s, shape, from, to, near) => [[s.shape === shape, "l3_now_" + shape], [s.field === "curl", "l3_now_curl"], [s.cut === "front", "l3_now_cut"], [s.at >= from && s.at <= to, near]];
+  ACADEMY.push(
+    { ch: 6, d3: { shape: "cow", speed: 88, visc: 22, lock: ["speed", "visc"], push: true }, setup: { field: "speed" },
+      check() {
+        const s = three.state(), k = s.push / COW_NOSE;
+        if (s.shape !== "cow") return { met: false, now: t("l3_now_cow") };
+        return k > 0 ? { met: k >= 2, now: num(k, 1) + "×" } : { met: false, now: t("l3_now_wait") };
+      } },
+    { ch: 6, d3: { shape: "wing", pitch: 0, speed: 88, visc: 60 }, setup: { field: "speed" },
+      check() { const s = three.state(); return need3([...slice3(s, "wing", 43, 75, "l17_now_at"), [!Number.isNaN(s.lift), "l3_now_wait"], [s.lift >= 0.3, "l17_now_lift"]]); } },
+    { ch: 6, d3: { shape: "geese", speed: 88, visc: 40 }, setup: { field: "speed" }, view: { yaw: -40, pitch: 24, zoom: 1.75, to: [0.62, 0.47, 0.5] },
+      check() { return need3(slice3(three.state(), "geese", 22, 32, "l18_now_at")); } },
+  );
+  if (!navigator.gpu) while (ACADEMY[ACADEMY.length - 1].d3) ACADEMY.pop();     // no 3D in this browser: the course ends with chapter 5
   const inChapter = (ch) => ACADEMY.filter((l) => l.ch === ch).length;
   const placeInChapter = (i) => ACADEMY.slice(0, i + 1).filter((l) => l.ch === ACADEMY[i].ch).length;
   const HOLD_MS = 1100;               // a goal counts once it has held this long
@@ -1340,6 +1431,14 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const lv = ACADEMY[i], s = lv.setup;
     Object.assign(academy, { level: i, passed: false, holdMs: 0, cert: null });
     setPaused(false);
+    setSpace(lv.d3 ? "3d" : "2d");
+    if (lv.d3) {
+      setField(s.field, true);
+      el("ah-hold").style.transform = "scaleX(0)";
+      renderTask();
+      open3d(() => three.show(lv.d3, lv.view));
+      return;
+    }
     sim.ctl.preset = null;
     setFlow({ speed: s.speed, visc: s.visc, aoa: s.aoa || 0 });
     sim.resetFlow();
@@ -1368,7 +1467,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     el("ah-cert").hidden = !cert;
     if (cert) {
       el("ah-cert-title").textContent = cert.last ? t("ac_final_title") : fill("ac_done_title", { n: lv.ch });
-      el("ah-cert-sub").textContent = t(cert.last ? "ac_final_sub" : "ac_ch" + lv.ch + "_sub");
+      el("ah-cert-sub").textContent = t(cert.last ? (lv.d3 ? "ac_final_sub" : "ac_final_sub_2d") : "ac_ch" + lv.ch + "_sub");
       el("ah-again").textContent = cert.last ? t("ac_again") : fill("ac_next_chapter", { n: lv.ch + 1 });
     }
     const map = el("ah-map"); map.textContent = "";
@@ -1390,7 +1489,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   }
   let lastNow = 0;
   function academyUpdate(dt) {
-    if (academy.passed || drawing) return;
+    if (academy.passed || drawing || (space === "3d" && !el("msg3").hidden)) return;
     const lv = ACADEMY[academy.level];
     if (lv.wake) wakeSample();
     const r = lv.check(), time = performance.now();
@@ -1416,6 +1515,18 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   const afterCert = () => startLevel(academy.cert && !academy.cert.last ? academy.level + 1 : 0);
 
   /* ---------------- modes ---------------- */
+  // Which tunnel stands on the stage: the flat one or the one in space. The quiz and the academy use both.
+  let space = "2d";
+  function setSpace(which) {
+    const deep = which === "3d";
+    if (!deep && three) three.leave();
+    space = which; el("stage").dataset.space = which;
+    el("view").hidden = deep; el("view3d").hidden = !deep;
+    el("controls").hidden = mode === "quiz" || deep; el("controls-3d").hidden = mode === "quiz" || !deep;
+    el("msg3").hidden = true; el("hint3").classList.add("is-hidden");
+    el("note").textContent = t(deep ? "disclaimer3" : "disclaimer");
+    if (deep) showHint(false);
+  }
   function enter(m) {
     if (m === mode && m !== "quiz" && (m !== "3d" || three || loading3d)) return;      // a stopped 3D tunnel starts again
     if (tool === "move") setTool("draw");
@@ -1426,18 +1537,14 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     el("stage").dataset.mode = m;
     for (const k of ["sandbox", "quiz", "academy", "3d"]) press(el("mode-" + k), k === m);
     el("toolbar").hidden = el("gauges").hidden = m === "quiz";
-    el("controls").hidden = m === "quiz" || m === "3d";
-    el("controls-3d").hidden = el("view3d").hidden = m !== "3d";
-    el("view").hidden = m === "3d";
-    el("msg3").hidden = true; el("hint3").classList.add("is-hidden");
-    el("note").textContent = t(m === "3d" ? "disclaimer3" : "disclaimer");
-    el("quiz").hidden = m !== "quiz";
+    setSpace(m === "3d" ? "3d" : "2d");
+    el("quiz").hidden = m !== "quiz"; el("quiz").inert = false;
     el("academy-hud").hidden = m !== "academy";
     showHint(false);
     sim = m === "quiz" ? quizSim : m === "academy" ? academySim : sandboxSim;
     initSmoke();
     lastRo = 0;
-    if (m === "quiz") { startQuiz(); return; }
+    if (m === "quiz") { setDeck(quiz.deck); return; }
     setField(userField, true);
     if (m === "3d") { open3d(); return; }
     if (m === "academy") startLevel(academyProgress >= ACADEMY.length ? 0 : academyProgress);
@@ -1450,9 +1557,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     el, all, t, fill, num, clamp, store, press, paintSlider, percent, announce,
     slider, reynoldsField, degrees, windText, viscText, viscosity, u0Of, WIND, PLAIN, ANGLE, TUNNEL_MM, get expert() { return expert; },
     get theme() { return theme; }, get pal() { return PAL[theme]; }, lut: (f) => lutFor(theme, f),
-    get field() { return field; }, get smoke() { return smokeOn; }, get forces() { return forcesOn; }, get paused() { return paused; },
+    get field() { return field; }, get smoke() { return smokeOn; }, get forces() { return forcesOn; }, get paused() { return paused; }, get hold() { return hold; }, get quiet() { return mode === "quiz"; },
     touched() { el("hint3").classList.add("is-hidden"); store.set("gt.tunnel.3d.seen", "1"); },
-    fail(why) { three = null; loading3d = null; clear3d(); tell3d(why); },
+    fail(why) { three = null; loading3d = null; opening++; clear3d(); tell3d(why); },
   };
   function load(src) {
     return new Promise((ok, no) => {
@@ -1462,14 +1569,14 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     });
   }
   function clear3d() {
-    if (mode !== "3d") return;
+    if (space !== "3d") return;
     for (const id of ["ro-re", "ro-drag-word", "ro-lift-word", "ro-ld", "ro-fps"]) el(id).textContent = t("dash");
     el("ro-regime").textContent = ""; el("gauges").dataset.regime = "none";
     el("ro-drag-bar").style.width = el("ro-lift-bar").style.width = "0%";
   }
   // what to say instead of the picture; why: none (no WebGPU), load, memory, lost
   function tell3d(why) {
-    if (mode !== "3d") return;
+    if (space !== "3d") return;
     el("msg3-title").textContent = t(why === "wait" ? "msg3_wait" : why === "none" ? "msg3_none" : "msg3_fail");
     el("msg3-text").textContent = t("msg3_" + why + "_text");
     el("msg3-back").hidden = why === "wait";
@@ -1477,8 +1584,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     el("controls-3d").inert = why !== "wait";
     if (why !== "wait") announce(el("msg3-title").textContent);
   }
-  async function open3d() {
-    showHint(false);
+  let opening = 0;
+  async function open3d(then) {
+    const turn = ++opening;                    // of several calls only the last one may go on
     el("controls-3d").inert = false;
     clear3d();                                 // not the numbers of the 2D tunnel
     if (!three) {
@@ -1495,14 +1603,15 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       } catch (e) {
         loading3d = null;
         console.error(e);
-        tell3d(e.why || "load");
+        if (turn === opening) tell3d(e.why || "load");
         return;
       }
     }
-    if (mode !== "3d") return;                 // the visitor has already left the tab
+    if (space !== "3d" || turn !== opening) return;      // the visitor has already gone somewhere else
     el("msg3").hidden = true;
     three.enter();
     el("hint3").classList.toggle("is-hidden", !!store.get("gt.tunnel.3d.seen"));
+    if (then) then();
   }
 
   /* ---------------- wiring ---------------- */
@@ -1514,7 +1623,12 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     on("mode-quiz", () => { if (mode !== "quiz") enter("quiz"); });
     on("mode-academy", () => enter("academy"));
     on("mode-3d", () => enter("3d"));
-    on("msg3-back", () => { enter("sandbox"); el("mode-sandbox").focus(); });
+    on("msg3-back", () => {                    // back to what works here: the flat questions, the flat chapters or the sandbox
+      if (mode === "quiz") { el("quiz").inert = false; setDeck("2d"); return; }
+      if (mode === "academy") { startLevel(ACADEMY.findIndex((l) => l.d3) - 1); return; }
+      enter("sandbox"); el("mode-sandbox").focus();
+    });
+    all("[data-deck]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.deck !== quiz.deck) setDeck(b.dataset.deck); }));
 
     on("tool-draw", () => setTool("draw"));
     on("tool-erase", () => setTool("erase"));
@@ -1538,7 +1652,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     toggle("btn-smoke", () => smokeOn, (v) => { smokeOn = v; trail.clearRect(0, 0, trailCv.width, trailCv.height); if (three) three.refresh(); });
     toggle("btn-forces", () => forcesOn, (v) => { forcesOn = v; if (three) three.refresh(); });
     const restart = () => {
-      if (mode === "3d") { if (three) three.restart(); setPaused(false); announce(t("a_reset")); return; }
+      if (space === "3d") { if (three) three.restart(); setPaused(false); announce(t("a_reset")); return; }
       sim.resetFlow(); sim.kick(); wakeBuf = []; setPaused(false); announce(t("a_reset"));
     };
     on("btn-pause", () => setPaused(!paused));
@@ -1554,7 +1668,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       if (mode === "quiz" || e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
       const k = e.key.toLowerCase(), tag = e.target.tagName;
       if (tag === "INPUT" && e.target.type === "text") return;                 // a value is being typed in
-      if (mode === "3d") {
+      if (space === "3d") {
         if (tag !== "INPUT" && three && three.key(k, e.shiftKey)) { e.preventDefault(); host3d.touched(); return; }
         if ("dem".includes(k)) return;         // the drawing tools belong to the 2D tunnel
       }
@@ -1651,7 +1765,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const dt = now - last;
     if (dt < 12.5) return;            // fast screens (120 Hz and more): every second frame is enough
     last = now;
-    if (mode === "3d") { if (three) three.frame(now); return; }
+    if (space === "3d") {
+      if (!three) return;
+      three.frame(now);
+      if (mode === "quiz" && quiz.phase === "revealing") watch3(now);
+      if (academy.active && !paused) academyUpdate(Math.min(dt, 50));
+      return;
+    }
     if (dt < 1000) fps += (1000 / dt - fps) * 0.08;
     step();
     if (mode === "quiz" && quiz.phase === "revealing" && now - quiz.revealAt > quiz.revealMs) showVerdict();
@@ -1667,6 +1787,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     wire();
     paintSlider(sliders.brush);
     setExpert(expert);
+    if (store.get("gt.tunnel.quiz.deck") === "3d" && navigator.gpu) quiz.deck = "3d";
     setFlow({});
     sim.resetFlow();
     stamp("airfoil", sim.ctl.aoa);
@@ -1680,7 +1801,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
     // test hook (harmless): lets a hidden tab be driven by hand
     window.__wt = {
-      get sim() { return sim; }, get three() { return three; }, get mode() { return mode; }, get theme() { return theme; },
+      get sim() { return sim; }, get three() { return three; }, get mode() { return mode; }, get space() { return space; }, bank3: QUIZ3_BANK, setDeck, get theme() { return theme; },
       tick(n) { for (let i = 0; i < (n || 1); i++) step(); lastRo = 0; updateReadouts(performance.now()); },
       readouts: () => ({ re: el("ro-re").textContent, regime: el("ro-regime").textContent, drag: el("ro-drag-word").textContent, lift: el("ro-lift-word").textContent, ld: el("ro-ld").textContent }),
       quiz, academy, enter, setTheme, setTool, move: mv, pieces, handles, academyTick: academyUpdate, forces, wobble,

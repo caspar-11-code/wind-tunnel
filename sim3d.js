@@ -225,7 +225,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         { at: [-0.245, 0.37, 0.034], size: [0.036, 0.03, 0.024], color: "#40352f" },
       ],
     },
-    geese: { ...skein([[-0.27, 0], [-0.05, 0.155], [0.17, 0.31]]), color: "#8d8074", fine: 0.006 },
+    geese: { ...skein([[-0.27, 0], [-0.05, 0.155], [0.17, 0.31]]), color: "#8d8074", fine: 0.006, arrow: 0.12 },
   };
   // Shapes for the questions and tasks only: a drop as wide as the ball, and pairs side by side in one tunnel.
   SHAPES.drop = { hidden: true, color: "#e8edf5", parts: [{ k: "ball", at: [-0.1, 0, 0], size: [0.13, 0.13, 0.13] }, { k: "ball", at: [0.04, 0, 0], size: [0.2, 0.1, 0.1], soft: 0.06 }, { k: "ball", at: [0.14, 0, 0], size: [0.22, 0.05, 0.05], soft: 0.09 }] };

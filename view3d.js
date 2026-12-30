@@ -217,7 +217,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     const lut = dev.createTexture({ size: [1024, 1], format: "rgba8unorm", usage: X.TEXTURE_BINDING | X.COPY_DST });
     const count = FILAMENTS.rows * FILAMENTS.cols * FILAMENTS.points;
     const puffs = dev.createBuffer({ size: 16 * count, usage: B.STORAGE });
-    const arrows = dev.createBuffer({ size: 24 * 64, usage: B.VERTEX | B.COPY_DST });
+    const arrows = dev.createBuffer({ size: 24 * 18 * 8, usage: B.VERTEX | B.COPY_DST });      // up to eight arrows
 
     const VS = GPUShaderStage.VERTEX, FS = GPUShaderStage.FRAGMENT, both = VS | FS;
     const layout = dev.createBindGroupLayout({ entries: [
@@ -259,7 +259,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     const lineB = buffer(new Float32Array(lines), B.VERTEX), lineN = lines.length / 5;
 
     /* ---------------- state ---------------- */
-    const ctl = { shape: "car", pitch: 0, yaw: 0, speed: 88, visc: 22, cut: "side", at: 50, level: LEVELS.includes(saved.level) ? saved.level : 0 };
+    const ctl = { lock: [], push: false, shape: "car", pitch: 0, yaw: 0, speed: 88, visc: 22, cut: "side", at: 50, level: LEVELS.includes(saved.level) ? saved.level : 0 };
     const HOME = { yaw: -24, pitch: 12, zoom: 1 };
     const cam = { ...HOME, to: null };
     let g = null, sim = null, body = null, clay = null, pose = null, mesh = null, scene = null, smokeGroup = null, targets = null;
@@ -268,6 +268,8 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     let force = null, reading = false, warmFrom = 0, scale = 1, spoken = "", lastRo = 0, fps = 60, lastFrame = 0, lutKey = "";
     const meshes = {}, clays = {}, skins = {};
     let dangle = null, lastSway = 0;                 // the parts of the shape that flutter, if it has any
+    let own = null, aim = null, mean = null;         // the visitor's settings while a question is shown; the angle a scene turns to; averaged forces
+    const forget = () => { force = mean = null; warmFrom = sim ? sim.steps : 0; };
     const u0Of = host.u0Of, nuOf = (v) => 1e-5 * Math.pow(100, v / 100), viscOf = (nu) => 50 * Math.log10(nu / 1e-5);
     const cap = (n) => Math.round(n * 3 / 16);   // more steps than this and the wind is too quick for the eye
 
@@ -339,7 +341,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       flow();
       sim.setShape(body, freshAir);
       if (freshAir) { resetSmoke = true; phase = 0; }
-      warmFrom = sim.steps; force = null; freshAir = false; dirtyShape = false; dirtyView = true;
+      forget(); freshAir = false; dirtyShape = false; dirtyView = true;
     }
     function flow() { sim.setFlow(u0Of(ctl.speed), nuOf(ctl.visc) * g.n); }
     const settled = () => (sim.steps - warmFrom) * sim.u0 / g.n > WARM;
@@ -392,7 +394,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     const slider = (k, fmt, real) => host.slider("in3-" + k, "out3-" + k, fmt, real, (v) => {
       ctl[k] = v; host.paintSlider(sl[k], v); dirtyView = true;
       if (k === "pitch" || k === "yaw") dirtyShape = true;
-      if ((k === "speed" || k === "visc") && sim && !busy) { flow(); force = null; warmFrom = sim.steps; }
+      if ((k === "speed" || k === "visc") && sim && !busy) { flow(); forget(); }
     });
     const sl = {
       pitch: slider("pitch", host.degrees, host.ANGLE), yaw: slider("yaw", host.degrees, host.ANGLE),
@@ -400,7 +402,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     };
     for (const k in sl) sl[k].in.addEventListener("input", () => sl[k].use(+sl[k].in.value), alive);
     const reField = host.reynoldsField("ty3-re", {
-      get: () => (body ? reynolds() : 0),
+      get: () => (body && !ctl.lock.includes("visc") ? reynolds() : 0),
       range: () => [100, 0].map((v) => u0Of(ctl.speed) * body.size / nuOf(v)),
       set: (re) => sl.visc.use(clamp(viscOf(u0Of(ctl.speed) * body.size / re), 0, 100)),
     });
@@ -410,7 +412,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       if (floor !== !!s.floor) cam.to = null;
       freshAir = freshAir || other; dirtyShape = true; syncUI();
     }, alive));
-    all("[data-cut3]").forEach((b) => b.addEventListener("click", () => { ctl.cut = b.dataset.cut3; ctl.at = ctl.cut === "front" ? 52 : ctl.cut === "top" && T.SHAPES[ctl.shape].floor ? 12 : 50; dirtyView = true; syncUI(); }, alive));
+    all("[data-cut3]").forEach((b) => b.addEventListener("click", () => slice(b.dataset.cut3), alive));
     all("[data-level3]").forEach((b) => b.addEventListener("click", () => setLevel(+b.dataset.level3).catch(() => die("memory")), alive));
 
     function syncUI() {
@@ -418,6 +420,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       all("[data-shape3]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.shape3 === ctl.shape)));
       all("[data-cut3]").forEach((b) => host.press(b, b.dataset.cut3 === ctl.cut));
       all("[data-level3]").forEach((b) => { host.press(b, +b.dataset.level3 === ctl.level); b.disabled = +b.dataset.level3 > 0 && !fits(+b.dataset.level3); });
+      for (const k in sl) sl[k].in.disabled = ctl.lock.includes(k);          // a task may hold the wind still
       sl.pitch.in.disabled = !free; el("row3-pitch").classList.toggle("is-off", !free);
       sl.at.in.disabled = ctl.cut === "none"; el("row3-at").classList.toggle("is-off", ctl.cut === "none");
       for (const k in sl) host.paintSlider(sl[k], ctl[k]);
@@ -430,6 +433,8 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     function readings(now) {
       if (now - lastRo < 160 || !body) return;
       lastRo = now;
+      el("ro-fps").textContent = Math.round(fps);
+      if (host.quiet) return;                                      // in the quiz the readings would give the answer away
       const Re = reynolds(), r = regime(Re), f = settled() ? force : null, dash = t("dash");
       el("ro-re").textContent = Math.round(Re);
       el("ro-regime").textContent = t("reg3_" + r);
@@ -445,7 +450,6 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       el("ro-lift-bar").style.left = (f && f[1] < 0 ? 50 - mag : 50) + "%"; el("ro-lift-bar").style.width = mag + "%";
       const ld = f && f[0] > 0.01 ? f[1] / f[0] : NaN;
       el("ro-ld").textContent = Number.isFinite(ld) ? (ld < -0.05 ? "−" : "") + host.num(Math.abs(ld), 1) : dash;
-      el("ro-fps").textContent = Math.round(fps);
       if (host.expert) reField.paint();
       if (f && !host.paused) { const s = host.fill("sr_status", { r: t("reg3_" + r), d: dw, l: lw }); if (s !== spoken) { spoken = s; el("sr-status").textContent = s; } }
     }
@@ -506,8 +510,12 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
         }
       };
       const halo = host.theme === "dark" ? [0.03, 0.05, 0.09, 0.8] : [1, 1, 1, 0.9];
-      arrow([1, 0, 0], clamp(f[0] * 0.3, 0, 0.75), host.pal.drag, halo);
-      if (Math.abs(f[1]) > 0.1) arrow([0, Math.sign(f[1]), 0], clamp(Math.abs(f[1]) * 0.3, 0, 0.5), host.pal.lift, halo);
+      const s = T.SHAPES[ctl.shape], each = s.apart && T.middles(s, pose), whole = from.slice();
+      if (each) {                                               // several bodies: an arrow for each, in the same measure
+        each.forEach((c, k) => { from.splice(0, 3, c[0], whole[1], c[1]); arrow([1, 0, 0], clamp(f[3 + 2 * k] * each.length * (s.arrow || 0.3), 0, 0.75), host.pal.drag, halo); });
+        from.splice(0, 3, ...whole);
+      } else arrow([1, 0, 0], clamp(f[0] * 0.3 * (ctl.push ? body.area / 0.075 : 1), 0, 0.9), host.pal.drag, halo);
+      if (!(each && s.hidden) && Math.abs(f[1]) > 0.1) arrow([0, Math.sign(f[1]), 0], clamp(Math.abs(f[1]) * 0.3, 0, 0.5), host.pal.lift, halo);
       return out;
     }
     // Runs on the clock, not on the steps of the air, so it is just as quick on a slow card.
@@ -545,7 +553,8 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
         const f = await read();
         if (owner !== sim) return;
         if (!f.every(Number.isFinite)) { restart(); host.announce(t("a_unstable")); return; }
-        force = force && settled() ? force.map((v, i) => v + 0.12 * (f[i] - v)) : f;
+        force = force && settled() && force.length === f.length ? force.map((v, i) => v + 0.12 * (f[i] - v)) : f;
+        if (settled()) mean = mean && mean.f.length === f.length ? { k: mean.k + 1, f: mean.f.map((v, i) => v + (f[i] - v) / (mean.k + 1)) } : { k: 1, f };
       } catch { /* the grid was changed in the meantime */ } finally { reading = false; }
     }
     // Keeps the card busy but the page smooth: as many steps as fit, a smaller picture, and at last a coarser grid.
@@ -570,7 +579,13 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       const dt = now - lastFrame; lastFrame = now;
       if (dt < 1000) fps += (1000 / dt - fps) * 0.08;
       resize();
-      const run = !host.paused && !busy;
+      if (aim !== null && !busy) {                              // a scene that turns by itself
+        const left = aim - ctl.yaw; ctl.yaw += clamp(left, -4, 4); dirtyShape = true;
+        if (Math.abs(left) <= 4) aim = null;
+        host.paintSlider(sl.yaw, ctl.yaw);
+      }
+      if (dangle && !host.paused) dirtyView = true;            // it swings even while the air waits
+      const run = !host.paused && !host.hold && !busy;
       if (dirtyShape && !busy) stamp();
       if (!run && !dirtyView) { readings(now); return; }
       dirtyView = false; frames++; sway(now);
@@ -597,13 +612,38 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       }).catch(() => { inflight--; });          // the card is gone, dev.lost says so to the visitor
       readings(now);
     }
-    function restart() { if (!sim || busy) return; sim.restart(); resetSmoke = true; phase = 0; force = null; warmFrom = 0; dirtyView = true; }
+    function restart() { if (!sim || busy) return; sim.restart(); resetSmoke = true; phase = 0; forget(); dirtyView = true; }
+
+    /* ---------------- scenes for the questions and the academy ---------------- */
+    const KEEP = ["shape", "pitch", "yaw", "speed", "visc", "cut", "at"];
+    function settle(o, view) {
+      const floor = !!T.SHAPES[ctl.shape].floor;
+      Object.assign(ctl, { push: false, lock: [] }, o); Object.assign(cam, HOME, { to: null }, view);
+      if (floor !== !!T.SHAPES[ctl.shape].floor && !(view && view.to)) cam.to = null;
+      aim = null; freshAir = dirtyShape = true; forget(); syncUI();
+    }
+    // Shows a scene; the visitor's own settings are put aside until back().
+    function show(o, view) {
+      if (!own) own = { set: Object.fromEntries(KEEP.map((k) => [k, ctl[k]])), cam: { ...cam } };
+      settle({ pitch: 0, yaw: 0, cut: "side", at: 50, ...o }, view);
+    }
+    // the slice the visitor would get from the buttons, or one at an exact place
+    function slice(cut, at) { ctl.cut = cut; ctl.at = at || (cut === "front" ? 52 : cut === "top" && T.SHAPES[ctl.shape].floor ? 12 : 50); dirtyView = true; syncUI(); }
+    function back() { if (own) { const o = own; own = null; settle(o.set, o.cam); } }
+    // What a scene has measured: the air that has passed since the last change (in heights of the tunnel), and the mean forces after it settled.
+    function state() {
+      return {
+        ...ctl, busy: busy || dirtyShape || aim !== null, blown: sim && !dirtyShape ? (sim.steps - warmFrom) * sim.u0 / g.n : 0, field: host.field,
+        drag: mean && settled() ? mean.f[0] : NaN, lift: mean && settled() ? mean.f[1] : NaN, push: mean && settled() ? mean.f[0] * body.area : NaN,
+        each: mean && settled() ? mean.f.slice(3).filter((v, i) => i % 2 === 0) : [],
+      };
+    }
 
     /* ---------------- what app.js uses ---------------- */
     const api = {
-      frame, restart, goHome,
+      frame, restart, goHome, show, back, state, slice, turnTo(yaw) { aim = yaw; },
       enter() { active = true; dirtyView = true; lastFrame = performance.now(); spoken = ""; syncUI(); },
-      leave() { active = false; hands.clear(); },
+      leave() { active = false; hands.clear(); if (own) back(); },
       refresh() { dirtyView = true; lastRo = 0; spoken = ""; syncUI(); },     // language, theme, colour or a switch has changed
       key(k, shift_) {
         const s = shift_ ? 12 : 4, way = { arrowleft: [s, 0], arrowright: [-s, 0], arrowup: [0, s], arrowdown: [0, -s] }[k];

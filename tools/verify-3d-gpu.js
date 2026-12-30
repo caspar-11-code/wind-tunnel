@@ -2,7 +2,8 @@
 Required Notice: Copyright 2026 Kacper (KWH), https://tunnel.gamestheory.org/
 License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tunnel/blob/main/LICENSE
 */
-/* Checks the 3D solver on this device's graphics card (open tools/verify-3d.html over http://localhost). */
+/* Checks the 3D solver on this device's graphics card (open tools/verify-3d.html over http://localhost).
+   #auto starts at once. #quiz checks the 3D questions and tasks instead, #quiz,48,64,96 on these grids. */
 "use strict";
 (function () {
   const T = window.WindTunnel3D, out = document.getElementById("out"), clays = {};
@@ -113,15 +114,89 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     say((failed ? failed + " FAILED" : "All checks passed") + ", " + ((performance.now() - t0) / 1000).toFixed(0) + " s, speed at n = 64: " + info.speed + " million cells a second");
     return failed;
   }
-  const btn = document.getElementById("start");
+  /* ---------------- the questions and the tasks in the 3D tunnel ---------------- */
+  // The bank is read from app.js, so the page and the check can never disagree. Each question gets as much wind as in
+  // the game (see WAIT3 there): two heights to settle, then the measurement.
+  const u0Of = (s) => 0.03 + (s - 20) / 80 * 0.06, nuOf = (v) => 1e-5 * Math.pow(100, v / 100);
+  async function bank() {
+    const src = await (await fetch("../app.js")).text(), from = src.indexOf("const QUIZ3_BANK = ["), to = src.indexOf("];", from);
+    if (from < 0) throw new Error("QUIZ3_BANK not found in app.js");
+    return { cases: new Function("return " + src.slice(src.indexOf("[", from), to + 1))(), wait: +/const WAIT3 = ([\d.]+)/.exec(src)[1] };
+  }
+  async function scene(D, sc, n, wait, look) {
+    const { g, built } = setup(sc.scene, n, sc.pitch || 0, sc.yaw || 0), S = await T.createGpu(D.dev, g, D.half), u0 = u0Of(sc.speed);
+    S.setFlow(u0, nuOf(sc.visc) * n); S.setShape(built, true);
+    const chunk = Math.max(2, Math.round(3e7 / g.N)), mean = new Array(3 + 2 * built.ends.length).fill(0), wake = [];
+    let k = 0;
+    const air = async () => {                                 // the state of the air: speed over the wind, pressure coefficient
+      const bytes = T.Q * g.N * (D.half ? 2 : 4), rb = D.dev.createBuffer({ size: bytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), enc = D.dev.createCommandEncoder();
+      enc.copyBufferToBuffer(S.pops(), 0, rb, 0, bytes); D.dev.queue.submit([enc.finish()]);
+      await rb.mapAsync(GPUMapMode.READ);
+      const raw = D.half ? new Float16Array(rb.getMappedRange()) : new Float32Array(rb.getMappedRange()), f = raw.slice(), one = D.half ? T.SCALE : 1; rb.destroy();
+      return (x, y, z) => { const i = x + g.nx * (y + g.ny * z), o = [0, 0, 0, 0]; if (built.mask[i] & T.SOLID) return null; for (let d = 0; d < T.Q; d++) { const v = f[d * g.N + i] / one; o[3] += v; for (let a = 0; a < 3; a++) o[a] += v * T.C[d][a]; } return [o[0] / u0, o[1] / u0, o[2] / u0, o[3] / 3 / (0.5 * u0 * u0)]; };
+    };
+    const b = built.box, spot = [Math.min(g.nx - 4, b.x1 + Math.round(0.25 * n)), Math.round((b.y0 + b.y1) / 2), Math.round((b.z0 + b.z1) / 2)];
+    while (S.steps * u0 / n < wait) {
+      const enc = D.dev.createCommandEncoder(); S.advance(enc, chunk);
+      const read = S.measure(enc); D.dev.queue.submit([enc.finish()]);
+      const f = await read();
+      if (S.steps * u0 / n > 2) { k++; f.forEach((v, i) => { mean[i] += v; }); }
+      if (look === "wake" && S.steps * u0 / n > 2 && wake.length < 12 && k % 3 === 0) wake.push((await air())(...spot));
+    }
+    const out = { cd: mean[0] / k, cl: mean[1] / k, push: mean[0] / k * built.area, each: mean.slice(3).filter((v, i) => i % 2 === 0).map((v) => v / k), box: b, g, wake };
+    if (look === "air") out.air = await air();
+    S.destroy();
+    return out;
+  }
+  // [holds?, numbers] for one question on one grid
+  async function judge(D, sc, n, wait) {
+    if (sc.type === "drag3") { const r = await scene(D, sc, n, wait), names = T.SHAPES[sc.scene].pair, less = names[r.each[0] < r.each[1] ? 0 : 1], gap = 1 - Math.min(...r.each) / Math.max(...r.each); return [less === sc.answer && gap > 0.04, { [names[0]]: f3(r.each[0]), [names[1]]: f3(r.each[1]) }]; }
+    if (sc.type === "push3") { const a = await scene(D, sc, n, wait), b = await scene(D, { ...sc, yaw: sc.turn }, n, wait); return [(b.push > a.push ? "side3" : "nose3") === sc.answer && b.push > 2 * a.push, { nose: f3(a.push), side: f3(b.push) }]; }
+    if (sc.type === "lead3") { const r = await scene(D, sc, n, wait), [a, ...others] = r.each; return [sc.answer === "leader" && others.every((v) => v < a * 0.97), r.each.map(f3)]; }
+    if (sc.type === "lift3") { const r = await scene(D, sc, n, wait); return [(r.cl > 0.3 ? "up" : r.cl < -0.3 ? "down" : Math.abs(r.cl) < 0.05 ? "zero" : "?") === sc.answer, { cl: f3(r.cl) }]; }
+    if (sc.type === "tips3") {                                // turning of the air around the axis of the wind, on the slice that is shown
+      const { box, g, air } = await scene(D, sc, n, wait, "air"), x = Math.round(sc.at / 100 * 2 * n), sum = { left: 0, middle: 0, right: 0 }, k = { ...sum };
+      for (let z = 4; z < g.nz - 4; z++) for (let y = Math.max(2, box.y0 - 8); y < box.y1 + Math.round(0.15 * n); y++) {
+        const [p, q, r, s] = [air(x, y + 1, z), air(x, y - 1, z), air(x, y, z + 1), air(x, y, z - 1)], w = (p[2] - q[2] - r[1] + s[1]) / 2 * n, at = z / n;
+        const where = Math.abs(at - box.z0 / n) < 0.08 ? "left" : Math.abs(at - box.z1 / n) < 0.08 ? "right" : Math.abs(at - 0.5) < 0.15 ? "middle" : null;
+        if (where) { sum[where] += where === "middle" ? Math.abs(w) : w; k[where]++; }
+      }
+      for (const i in sum) sum[i] /= k[i];
+      return [(Math.min(Math.abs(sum.left), Math.abs(sum.right)) > 2 * sum.middle ? "tips" : "middle3") === sc.answer && sum.left * sum.right < 0, { left: f3(sum.left), middle: f3(sum.middle), right: f3(sum.right) }];
+    }
+    if (sc.type === "press3") {
+      const { box, g, air } = await scene(D, sc, n, wait, "air"), z = Math.round(g.nz / 2), y = Math.round(box.y0 + (box.y1 - box.y0) * 0.35), top = { nose: -9, roof: -9, tail: -9 };
+      for (let d = 1; d <= 3; d++) for (let e = -2; e <= 2; e++) { const put = (k, p) => { if (p) top[k] = Math.max(top[k], p[3]); }; put("nose", air(box.x0 - d, y + e, z)); put("tail", air(box.x1 + d, y + e, z)); put("roof", air(Math.round((box.x0 + box.x1) / 2) + e, box.y1 + d, z)); }
+      const best = Object.keys(top).sort((a, b) => top[b] - top[a]); return [best[0] === sc.answer && top[best[0]] > top[best[1]] + 0.2, { nose: f3(top.nose), roof: f3(top.roof), tail: f3(top.tail) }];
+    }
+    if (sc.type === "wake3") { const { wake } = await scene(D, sc, n, wait + 0.6, "wake"), swing = Math.max(...[1, 2].map((a) => Math.max(...wake.map((v) => v[a])) - Math.min(...wake.map((v) => v[a])))); return [(swing < 0.02 ? "calm3" : swing > 0.15 ? "wild3" : "?") === sc.answer, { swing: f3(swing) }]; }
+    return [false, "unknown type " + sc.type];
+  }
+  async function quiz(say, grids) {
+    const D = await device(), { cases, wait } = await bank(), t0 = performance.now();
+    let failed = 0;
+    const test = (ok, name, what) => { if (!ok) failed++; say((ok ? "PASS  " : "FAIL  ") + name + "   " + JSON.stringify(what)); };
+    say("Card: " + D.name + ", " + cases.length + " questions, grids " + grids.join(", "));
+    for (const n of grids) {
+      for (const sc of cases) { const [ok, what] = await judge(D, sc, n, wait); test(ok, n + "  " + sc.type + " " + sc.scene + (sc.pitch ? " " + sc.pitch + "°" : "") + ": " + sc.answer, what); }
+      // the tasks of chapter 6: reachable, and not met at the start
+      const nose = (await scene(D, { scene: "cow", speed: 88, visc: 22 }, n, wait)).push / 0.065, side = (await scene(D, { scene: "cow", yaw: 90, speed: 88, visc: 22 }, n, wait)).push / 0.065;
+      test(nose < 1.3 && side > 2.1, n + "  task 16: the cow, nose and side", { nose: f3(nose), side: f3(side) });
+      const flat = (await scene(D, { scene: "wing", pitch: 0, speed: 88, visc: 60 }, n, wait)).cl, up = (await scene(D, { scene: "wing", pitch: 10, speed: 88, visc: 60 }, n, wait)).cl;
+      test(flat < 0.2 && up > 0.4, n + "  task 17: the wing lifts once it is tilted", { flat: f3(flat), at10: f3(up) });
+    }
+    say((failed ? failed + " FAILED" : "All checks passed") + ", " + ((performance.now() - t0) / 1000).toFixed(0) + " s");
+  }
+
+  const btn = document.getElementById("start"), hash = location.hash.slice(1).split(",");
   async function go() {
     if (btn) btn.disabled = true;
     out.textContent = "";
     const say = (line) => { out.textContent += line + "\n"; console.log(line); };
-    try { if (!navigator.gpu) throw new Error("this browser has no WebGPU"); await all(say); } catch (e) { say("FAIL  " + (e.stack || e)); }
+    try { if (!navigator.gpu) throw new Error("this browser has no WebGPU"); if (hash[0] === "quiz") await quiz(say, hash.length > 1 ? hash.slice(1).map(Number) : [48, 64]); else await all(say); } catch (e) { say("FAIL  " + (e.stack || e)); }
     console.log("END"); if (btn) btn.disabled = false;
   }
   if (btn) btn.addEventListener("click", go);
-  if (location.hash === "#auto") go();                     // for a run from the command line, the lines go to the console
+  if (hash[0] === "auto" || hash[0] === "quiz") go();      // for a run from the command line, the lines go to the console
   window.verify3d = { T, device, measure, compare, setup, go };
 })();

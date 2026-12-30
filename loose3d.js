@@ -177,7 +177,40 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     };
   }
 
-  const api = { create, STEP };
+  /* ---------------- geese take turns in front ----------------
+     The leader has the hardest work, so now and then it sinks, falls back below the others and joins the end of one arm;
+     the two birds of that arm move up. Once one arm, once the other, so every bird leads in the end.
+     apart: the places [x, z] in the order leader, first pair, second pair (+z before -z). The birds keep their numbers. */
+  const TURN = { every: 11, first: 7, lasts: 5 };              // seconds
+  const ease = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+  function flock(apart) {
+    const by = new Float32Array(3 * apart.length);             // how far each bird is from the place it was made for
+    let who, clock, arm;                                       // who[place] = bird
+    const put = (bird, x, y, z) => { by[3 * bird] = x - apart[bird][0]; by[3 * bird + 1] = y; by[3 * bird + 2] = z - apart[bird][1]; };
+    function reset() { who = apart.map((_, k) => k); clock = TURN.every - TURN.first; arm = 0; by.fill(0); }
+    function lay(t) {
+      const mid = 1 + arm, end = 3 + arm, [P, M, E] = [0, mid, end].map((k) => apart[k]), mix = (a, b, k) => a + (b - a) * k;
+      const back = ease(0.12, 0.8, t), out = ease(0.55, 1, t), down = ease(0, 0.24, t) - ease(0.76, 1, t), up1 = ease(0.3, 0.8, t), up2 = ease(0.36, 0.86, t);
+      put(who[0], mix(P[0], E[0], back), -0.1 * down, mix(P[1], E[1], out));
+      put(who[mid], mix(M[0], P[0], up1), 0, mix(M[1], P[1], up1));
+      put(who[end], mix(E[0], M[0], up2), 0, mix(E[1], M[1], up2));
+      if (t >= 1) { who = who.slice(); [who[0], who[mid], who[end]] = [who[mid], who[end], who[0]]; arm = 1 - arm; }
+    }
+    reset();
+    return {
+      by, reset, get who() { return who; },
+      // dt in seconds; true while the birds change places
+      move(dt) {
+        clock += dt;
+        if (clock < TURN.every) return false;
+        const t = Math.min(1, (clock - TURN.every) / TURN.lasts);
+        lay(t); if (t >= 1) clock = 0;
+        return true;
+      },
+    };
+  }
+
+  const api = { create, flock, STEP, TURN };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WindTunnelLoose = api;
 })(typeof window !== "undefined" ? window : this);

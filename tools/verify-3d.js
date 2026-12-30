@@ -81,6 +81,15 @@ if (!isMainThread) {
     say(built.ends.length === 2 && first.every(side) && !second.some(side) && first.length + second.length === plain.cells.length, "two shapes: each has its own cells for the force", { left: first.length, right: second.length });
     const birds = setup("geese", 64, 0, 0).built, count = birds.ends.map((e, k) => birds.cells.slice((k ? birds.ends[k - 1] : 0) * 64, e * 64).filter(Boolean).length);
     say(count.length === 5 && Math.max(...count) / Math.min(...count) < 1.35, "geese: five birds, each with its own cells", count);
+    // the quick way of marking cells, used while the birds change places, finds the same cells as the careful one
+    const flock = require("../loose3d.js").flock(SHAPES.geese.apart), moved = T.compile(SHAPES.geese);
+    let differ = 0, shots = 0;
+    for (let t = 0; t < 13; t += 0.25) {
+      if (!flock.move(0.25)) continue;
+      moved.shift(flock.by); shots++;
+      for (const [n, yaw, pitch] of [[48, 0, 0], [64, 35, 12]]) { const g = T.grid(n), ps = T.pose(SHAPES.geese, pitch, yaw), a = T.voxelize(g, moved, ps), b = T.voxelize(g, moved, ps, true); for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) differ++; }
+    }
+    say(shots > 15 && !differ, "geese changing places: the quick way marks the same cells", { shots, differ });
   }
 
   // ---- still air in a closed box keeps its mass; an empty tunnel keeps an even wind

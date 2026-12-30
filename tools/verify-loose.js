@@ -64,5 +64,27 @@ for (const yaw of [0, 90, 180, -90]) {
   }
   check("the skin faces outwards", bad / (body.index.length / 3) < 0.03, bad + " of " + body.index.length / 3);
 }
+{ // the geese change places without touching, and each of them leads
+  const G = T.SHAPES.geese, birds = L.flock(G.apart), led = new Set(), n = G.apart.length;
+  const one = { ...G, parts: G.parts.filter((p) => p.bird === 0).map((p) => ({ ...p, at: [p.at[0] - G.apart[0][0], p.at[1], p.at[2] - G.apart[0][1]] })), paint: [] };
+  const bird = T.compile(one, true), skin = T.surface(bird, 0.02), pts = []; for (let i = 0; i < skin.count; i++) pts.push([0, 1, 2].map((a) => skin.data[9 * i + a]));
+  const spot = (k) => [G.apart[k][0] + birds.by[3 * k], birds.by[3 * k + 1], G.apart[k][1] + birds.by[3 * k + 2]];
+  let gap = 9, jump = 0, moving = 0, frames = 0, wide = 0, last = G.apart.map((_, k) => spot(k));
+  for (let t = 0; t < 10 * (L.TURN.every + L.TURN.lasts); t += 0.05) {
+    frames++; led.add(birds.who[0]);
+    if (!birds.move(0.05)) continue;
+    moving++;
+    const at = last.map((_, k) => spot(k));
+    at.forEach((p, k) => { jump = Math.max(jump, Math.hypot(...p.map((v, a) => v - last[k][a]))); wide = Math.max(wide, Math.abs(p[0]), Math.abs(p[2])); }); last = at;
+    if (moving % 4) continue;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i !== j && Math.hypot(...at[i].map((v, a) => v - at[j][a])) < 0.34) for (const p of pts) gap = Math.min(gap, bird.dist(...p.map((v, a) => v + at[i][a] - at[j][a])));
+  }
+  check("geese: every one of the five leads", led.size === n, [...led].join(" "));
+  check("geese: they never touch on the way", gap > 0.01, gap.toFixed(4));
+  check("geese: no jumps, and they stay in the tunnel", jump < 0.02 && wide < 0.36, jump.toFixed(4) + ", " + wide.toFixed(3));
+  const free = G.apart.map((_, k) => spot(k)).every(([x, y, z]) => Math.abs(y) < 1e-6 && G.apart.some((p) => Math.hypot(p[0] - x, p[1] - z) < 1e-6));
+  check("geese: between the turns all five places are taken", free && new Set(birds.who).size === n && moving / frames > 0.2 && moving / frames < 0.45, (moving / frames).toFixed(2));
+  birds.reset(); check("geese: a question starts with everyone at home", birds.by.every((v) => v === 0) && birds.who.every((b, k) => b === k));
+}
 console.log(failed ? failed + " checks failed" : "All checks passed");
 process.exit(failed ? 1 : 0);

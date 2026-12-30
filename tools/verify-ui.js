@@ -133,6 +133,14 @@ async function gestures({ send, run, size, open, enter3d, errors }) {
   await run("document.getElementById('view3d').focus()"); await key("ArrowRight"); await key("+"); await sleep(200); c = await cam();
   check("keys: arrows turn, plus zooms", c.yaw !== home.yaw && c.zoom > 1, c);
   await key("0"); await sleep(500); check("keys: zero brings the view back", JSON.stringify(await cam()) === JSON.stringify(home));
+  const pick = async (s) => { await run(`document.querySelector("[data-shape3=${s}]").click()`); await sleep(150); return cam(); }, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const above = await pick("geese"); check("the geese are shown from above", above.pitch > 35 && !!above.to, above);
+  await run("document.getElementById('view3d').focus()"); await key("ArrowRight"); await sleep(150); const moved = await cam();
+  check("picking the geese again keeps the visitor's view, zero goes back above them", !same(moved, above) && same(await pick("geese"), moved) && (await run("document.getElementById('view3d').focus()"), await key("0"), await sleep(300), same(await cam(), above)));
+  check("another shape brings the usual view back", same(await pick("car"), home), await cam());
+  await run("document.getElementById('view3d').focus()"); await key("ArrowRight"); await sleep(150); const kept = await cam();
+  check("between the other shapes the visitor's view stays", !same(kept, home) && same(await pick("racer"), kept)); await pick("car");
+  await run("document.getElementById('view3d').focus()"); await key("0"); await sleep(300);
   await size(375, 812, true); await sleep(300);
   await touch("touchStart", [[150, 320]]); for (let i = 1; i <= 6; i++) await touch("touchMove", [[150 + i * 12, 320 + i * 4]]); await touch("touchEnd", []); await sleep(150); c = await cam();
   check("touch: one finger turns", c.yaw !== home.yaw && c.zoom === 1, c);

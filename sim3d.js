@@ -102,11 +102,16 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         const m = rotation(turn), soft = p.soft || 0;
         const reach = [0, 1, 2].map((r) => Math.abs(m[3 * r]) * p.size[0] + Math.abs(m[3 * r + 1]) * p.size[1] + Math.abs(m[3 * r + 2]) * p.size[2]
           + (p.k === "wing" ? 0.08 * p.size[0] : 0) + soft * 0.5);
-        parts.push({ f: DIST[p.k], s: p.size, e: p.edge || 0, soft, at, m, reach, color: shade(p.color || shape.color) });
+        parts.push({ bird: p.bird || 0, home: at.slice(), f: DIST[p.k], s: p.size, e: p.edge || 0, soft, at, m, reach, color: shade(p.color || shape.color) });
       }
     }
-    const lo = [0, 1, 2].map((a) => Math.min(...parts.map((p) => p.at[a] - p.reach[a])));
-    const hi = [0, 1, 2].map((a) => Math.max(...parts.map((p) => p.at[a] + p.reach[a])));
+    const lo = [0, 0, 0], hi = [0, 0, 0];
+    // Moves the birds of a skein: by[3 * bird + axis] from where they were made. Only for the air, the picture moves its own points.
+    function shift(by) {
+      for (const p of parts) for (let a = 0; a < 3; a++) p.at[a] = p.home[a] + (by ? by[3 * p.bird + a] : 0);
+      for (let a = 0; a < 3; a++) { lo[a] = Math.min(...parts.map((p) => p.at[a] - p.reach[a])); hi[a] = Math.max(...parts.map((p) => p.at[a] + p.reach[a])); }
+    }
+    shift();
     const local = (p, x, y, z) => {
       const X = x - p.at[0], Y = y - p.at[1], Z = z - p.at[2], m = p.m;
       return p.f(m[0] * X + m[3] * Y + m[6] * Z, m[1] * X + m[4] * Y + m[7] * Z, m[2] * X + m[5] * Y + m[8] * Z, p.s, p.e);
@@ -142,7 +147,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       for (let i = paint.length - 1; i >= 0; i--) { const p = paint[i]; c = blend(c, p.color, 0.5 - ballDist(x - p.at[0], y - p.at[1], z - p.at[2], p.s) / 0.007); }
       return c;
     }
-    return { shape, dist, pick, color, lo, hi };
+    return { shape, dist, pick, color, lo, hi, shift };
   }
   function rgb(hex) { const v = parseInt(hex.slice(1), 16); return [(v >> 16) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255]; }
 
@@ -225,7 +230,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         { at: [-0.245, 0.37, 0.034], size: [0.036, 0.03, 0.024], color: "#40352f" },
       ],
     },
-    geese: { ...skein([[-0.27, 0], [-0.05, 0.155], [0.17, 0.31]]), color: "#8d8074", fine: 0.006, arrow: 0.12 },
+    geese: { ...skein([[-0.27, 0], [-0.05, 0.155], [0.17, 0.31]]), color: "#8d8074", fine: 0.006, arrow: 0.12, view: { yaw: -34, pitch: 42, zoom: 1.35, to: [0.75, 0.47, 0.5] } },   // view: from above, or the birds hide behind each other
   };
   // Shapes for the questions and tasks only: a drop as wide as the ball, and pairs side by side in one tunnel.
   SHAPES.drop = { hidden: true, color: "#e8edf5", parts: [{ k: "ball", at: [-0.1, 0, 0], size: [0.13, 0.13, 0.13] }, { k: "ball", at: [0.04, 0, 0], size: [0.2, 0.1, 0.1], soft: 0.06 }, { k: "ball", at: [0.14, 0, 0], size: [0.22, 0.05, 0.05], soft: 0.09 }] };
@@ -239,7 +244,11 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     return { hidden: true, color: SHAPES[left].color, floor: SHAPES[left].floor, fine: 0.007, pair: [left, right], parts: all("parts"), paint: all("paint"), ...(loose.length ? { loose } : {}), apart: [[0, -gap], [0, gap]] };
   }
   // Which of a shape's bodies stands where in the tunnel: the middles for buildMask().
-  const middles = (shape, p) => shape.apart && shape.apart.map(([x, z]) => [p.m[0] * x + p.m[2] * z + p.at[0], p.m[6] * x + p.m[8] * z + p.at[2]]);
+  // by: how far each of them has moved from there (see flock() in loose3d.js); then the height comes third.
+  const middles = (shape, p, by) => shape.apart && shape.apart.map(([x, z], k) => {
+    const v = by ? [x + by[3 * k], by[3 * k + 1], z + by[3 * k + 2]] : [x, 0, z], to = (r) => p.m[r] * v[0] + p.m[r + 1] * v[1] + p.m[r + 2] * v[2];
+    return by ? [to(0) + p.at[0], to(6) + p.at[2], to(3) + p.at[1]] : [to(0) + p.at[0], to(6) + p.at[2]];
+  });
   SHAPES.ball_cube = pair("ball", "cube", 0.24);
   SHAPES.drop_ball = pair("drop", "ball", 0.24);
   SHAPES.car_cow = pair("car", "cow", 0.24);
@@ -247,8 +256,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   // The wings are thicker for the air than in the picture, because a thin one would fall between the cells.
   function skein(rows) {
     const parts = [], paint = [];
+    let bird = -1;
     for (const [x, off] of rows) for (const z of off ? [off, -off] : [0]) {
-      const add = (list, p) => list.push({ ...p, at: [p.at[0] + x, p.at[1], p.at[2] + z] });
+      bird++;
+      const add = (list, p) => list.push({ ...p, bird, at: [p.at[0] + x, p.at[1], p.at[2] + z] });
       const both = (p) => { add(parts, p); add(parts, { ...p, at: [p.at[0], p.at[1], -p.at[2]], turn: [-p.turn[0], -p.turn[1], p.turn[2]] }); };
       add(parts, { k: "ball", at: [0.005, 0, 0], size: [0.066, 0.0215, 0.0225] });
       add(parts, { k: "ball", at: [-0.075, 0.007, 0], size: [0.042, 0.0098, 0.0098], soft: 0.016, color: "#75685c" });
@@ -261,7 +272,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       for (const s of [1, -1]) add(paint, { at: [-0.121, 0.0165, 0.0085 * s], size: [0.0032, 0.0032, 0.004], color: "#1d1a18" });
       add(paint, { at: [0.045, -0.016, 0], size: [0.04, 0.012, 0.03], color: "#f1eee8" });
     }
-    return { parts, paint, apart: rows.flatMap(([x, off]) => (off ? [[x, off], [x, -off]] : [[x, 0]])) };
+    return { parts, paint, flock: true, apart: rows.flatMap(([x, off]) => (off ? [[x, off], [x, -off]] : [[x, 0]])) };
   }
 
   /* ---------------- placing a shape in the tunnel ---------------- */
@@ -276,8 +287,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   }
   const groundOf = (g) => 1 / g.n;
 
-  // Marks the solid cells. `clay` is a compiled shape.
-  function voxelize(g, clay, ps) {
+  // Marks the solid cells. `clay` is a compiled shape. quick: looks at fewer parts for each cell. The geese come out the same
+  // (tools/verify-3d.js compares them), a car would not, because its soft joints reach further.
+  function voxelize(g, clay, ps, quick) {
     const { n, nx, ny, nz } = g, h = 1 / n, solid = new Uint8Array(g.N), m = ps.m;
     const at = [ps.at[0], ps.at[1] === null ? groundOf(g) : ps.at[1], ps.at[2]];
     const B = 4, r = B * h * 0.87;                              // blocks of 4 x 4 x 4 cells far from the clay are skipped
@@ -294,8 +306,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const inv = (x, y, z) => { const X = x - at[0], Y = y - at[1], Z = z - at[2]; return [m[0] * X + m[3] * Y + m[6] * Z, m[1] * X + m[4] * Y + m[7] * Z, m[2] * X + m[5] * Y + m[8] * Z]; };
     for (let zb = z0; zb <= z1; zb += B) for (let yb = y0; yb <= y1; yb += B) for (let xb = x0; xb <= x1; xb += B) {
       const c = inv((xb + B / 2) * h, (yb + B / 2) * h, (zb + B / 2) * h);
-      const some = clay.pick(c[0], c[1], c[2], r * 1.8);
-      if (!some.length) continue;
+      const some = clay.pick(c[0], c[1], c[2], r * (quick ? 1.05 : 1.8));
+      if (!some.length || (quick && clay.dist(c[0], c[1], c[2], some) > 1.4 * r)) continue;
       for (let z = zb; z < zb + B && z <= z1; z++) for (let y = yb; y < yb + B && y <= y1; y++) for (let x = xb; x < xb + B && x <= x1; x++) {
         const q = inv((x + 0.5) * h, (y + 0.5) * h, (z + 0.5) * h);
         if (clay.dist(q[0], q[1], q[2], some) < 0) solid[x + nx * (y + ny * z)] = 1;
@@ -349,9 +361,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     if (apart) {                                                // several bodies: the cells of each in groups of 64 of their own
       const lists = apart.map(() => []);
       for (const j of cells) {
-        const x = j % nx / n, z = Math.floor(j / (nx * ny)) / n;
+        const x = j % nx / n, y = Math.floor(j / nx) % ny / n, z = Math.floor(j / (nx * ny)) / n;
         let best = 0, near = 1e9;
-        apart.forEach((c, k) => { const d = (x - c[0]) ** 2 + (z - c[1]) ** 2; if (d < near) { near = d; best = k; } });
+        apart.forEach((c, k) => { const d = (x - c[0]) ** 2 + (z - c[1]) ** 2 + (c.length > 2 ? 9 * (y - c[2]) ** 2 : 0); if (d < near) { near = d; best = k; } });
         lists[best].push(j);
       }
       cells.length = 0;

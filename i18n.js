@@ -794,9 +794,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       <h3>Four tabs</h3>
       <ul class="icon-list">
         <li>${ic("sandbox")}<span><strong>Sandbox</strong>: play freely with shapes and wind.</span></li>
-        <li>${ic("quiz")}<span><strong>Guess the flow</strong>: predict what the air will do and score points.</span></li>
+        <li>${ic("quiz")}<span><strong>Guess the flow</strong>: predict what the air will do and score points, in the 2D or the 3D tunnel.</span></li>
         <li>${ic("academy")}<span><strong>Academy</strong>: 18 short tasks in six chapters, the last one in 3D.</span></li>
-        <li>${ic("cube")}<span><strong>3D</strong> (beta): a ball, a wing, a car, a racing car or a cow in a whole tunnel of air.</span></li>
+        <li>${ic("cube")}<span><strong>3D</strong> (beta): a ball, a wing, a car, a skein of geese or a cow with a surprise in a whole tunnel of air.</span></li>
       </ul>
       <h3>What to do</h3>
       <ul class="icon-list">
@@ -805,6 +805,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <li>${ic("sandbox")}<span><strong>Wind speed</strong> and <strong>viscosity</strong> together set the <em>Reynolds number</em>, the single number that decides how the flow behaves.</span></li>
         <li>${ic("forces")}<span><strong>Angle of attack</strong> tilts a ready-made shape. Try it on the airfoil: lift grows with the angle, then levels off when it gets steep.</span></li>
         <li>${ic("speed")}<span><strong>Colour</strong> shows air speed, vortices (rotation) or pressure. The scale under the tunnel explains it.</span></li>
+        <li>${ic("type")}<span><strong>Expert mode</strong>: type every value from the keyboard. The wind, the viscosity, the angle, even the Reynolds number itself.</span></li>
       </ul>
       <p class="keys"><span><kbd>Space</kbd> pause</span><span><kbd>D</kbd> draw</span><span><kbd>E</kbd> erase</span><span><kbd>M</kbd> move, then <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></span><span><kbd>R</kbd> restart the flow</span></p>
       <h3>The 3D tunnel</h3>
@@ -812,11 +813,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <li>${ic("turn")}<span><strong>Look around</strong>: drag with one finger or the mouse. Two fingers or the wheel zoom, two fingers or the right button move the picture. A double click brings the view back.</span></li>
         <li>${ic("speed")}<span><strong>Slice</strong>: a sheet of coloured air you can slide through the tunnel. With <strong>Pressure</strong> the shape itself is coloured too.</span></li>
         <li>${ic("cube")}<span><strong>Accuracy</strong>: Auto picks what your graphics card can keep up with. On Windows with two cards the browser often takes the slower one. To change it, open the system settings: Display, Graphics, your browser, High performance.</span></li>
+        <li>${ic("sandbox")}<span><strong>The cow</strong>: its tail, udder and tongue swing just for fun. The air and the readings see a cow that stands still.</span></li>
       </ul>
       <p class="keys"><span><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> look around</span><span><kbd>+</kbd> <kbd>-</kbd> zoom</span><span><kbd>0</kbd> view back</span></p>
       <h3>The numbers</h3>
       <ul>
         <li><strong>Reynolds number</strong>: the ratio of inertia to viscous "stickiness". Low gives a smooth, syrupy flow, high gives a wake full of vortices. The same Reynolds number gives the same pattern, whatever the real size or speed. This value is exact for the model.</li>
+        <li><strong>Units</strong>: beside the percentages you see real values for a small model tunnel, 10 cm high (7 cm for the 2D tunnel on a phone). The strongest wind is 1 m/s. Everyday air has a viscosity of 15 mm²/s.</li>
         <li><strong>Drag</strong> and <strong>lift</strong> are shown as <em>relative</em> indicators, not certified coefficients. The trends are physically real: a slender shape reads far less drag than a flat plate, and tilting an airfoil makes lift. The absolute values are not, because a small 2D grid in a finite tunnel cannot give textbook C<sub>d</sub> and C<sub>l</sub>.</li>
         <li><strong>L/D</strong>: lift divided by drag. It shows how efficiently a shape turns wind into lift.</li>
       </ul>
@@ -830,9 +833,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       <h3>Cztery zakładki</h3>
       <ul class="icon-list">
         <li>${ic("sandbox")}<span><strong>Piaskownica</strong>: swobodna zabawa kształtem i wiatrem.</span></li>
-        <li>${ic("quiz")}<span><strong>Zgadnij</strong>: przewiduj, co zrobi powietrze, i zdobywaj punkty.</span></li>
+        <li>${ic("quiz")}<span><strong>Zgadnij</strong>: przewiduj, co zrobi powietrze, i zdobywaj punkty, w tunelu 2D albo 3D.</span></li>
         <li>${ic("academy")}<span><strong>Akademia</strong>: 18 krótkich zadań w sześciu rozdziałach, ostatni w 3D.</span></li>
-        <li>${ic("cube")}<span><strong>3D</strong> (beta): kula, skrzydło, auto, bolid albo krowa w całym tunelu powietrza.</span></li>
+        <li>${ic("cube")}<span><strong>3D</strong> (beta): kula, skrzydło, auto, klucz gęsi albo krowa z niespodzianką w całym tunelu powietrza.</span></li>
       </ul>
       <h3>Co robić</h3>
       <ul class="icon-list">
@@ -841,6 +844,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <li>${ic("sandbox")}<span><strong>Prędkość wiatru</strong> i <strong>lepkość</strong> razem ustalają <em>liczbę Reynoldsa</em>, czyli jedną liczbę, która decyduje o charakterze przepływu.</span></li>
         <li>${ic("forces")}<span><strong>Kąt natarcia</strong> przechyla gotowy kształt. Wypróbuj na profilu: siła nośna rośnie z kątem, a przy dużych kątach przestaje rosnąć.</span></li>
         <li>${ic("speed")}<span><strong>Kolor</strong> pokazuje prędkość powietrza, wiry (obrót) albo ciśnienie. Objaśnia go skala pod tunelem.</span></li>
+        <li>${ic("type")}<span><strong>Tryb ekspert</strong>: wpisz każdą wartość z klawiatury. Wiatr, lepkość, kąt, a nawet samą liczbę Reynoldsa.</span></li>
       </ul>
       <p class="keys"><span><kbd>Spacja</kbd> pauza</span><span><kbd>D</kbd> rysuj</span><span><kbd>E</kbd> gumka</span><span><kbd>M</kbd> przesuwaj, potem <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></span><span><kbd>R</kbd> przepływ od nowa</span></p>
       <h3>Tunel 3D</h3>
@@ -848,11 +852,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <li>${ic("turn")}<span><strong>Rozglądanie się</strong>: przeciągnij jednym palcem albo myszą. Dwa palce lub kółko myszy przybliżają, dwa palce lub prawy przycisk przesuwają obraz. Dwuklik przywraca widok.</span></li>
         <li>${ic("speed")}<span><strong>Przekrój</strong>: arkusz kolorowego powietrza, który przesuniesz przez cały tunel. Przy <strong>ciśnieniu</strong> kolor dostaje też sam kształt.</span></li>
         <li>${ic("cube")}<span><strong>Dokładność</strong>: Auto dobiera tyle, ile udźwignie karta graficzna. W Windows z dwiema kartami przeglądarka często bierze tę wolniejszą. Zmienisz to w ustawieniach systemu: Ekran, Grafika, Twoja przeglądarka, Wysoka wydajność.</span></li>
+        <li>${ic("sandbox")}<span><strong>Krowa</strong>: ogon, wymiona i język bujają się tylko dla zabawy. Powietrze i wskaźniki widzą krowę, która stoi nieruchomo.</span></li>
       </ul>
       <p class="keys"><span><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> obrót widoku</span><span><kbd>+</kbd> <kbd>-</kbd> zbliżenie</span><span><kbd>0</kbd> widok początkowy</span></p>
       <h3>Liczby</h3>
       <ul>
         <li><strong>Liczba Reynoldsa</strong>: stosunek bezwładności do lepkości. Mała daje gładki przepływ, duża ślad pełen wirów. Ta sama liczba Reynoldsa daje ten sam obraz, niezależnie od rzeczywistej wielkości i prędkości. Ta wartość jest dokładna dla modelu.</li>
+        <li><strong>Jednostki</strong>: obok procentów widzisz konkretne wartości dla małego, modelowego tunelu o wysokości 10 cm (7 cm w tunelu 2D na telefonie). Najmocniejszy wiatr to 1 m/s. Zwykłe powietrze ma lepkość 15 mm²/s.</li>
         <li><strong>Opór</strong> i <strong>siła nośna</strong> to wskaźniki <em>względne</em>, a nie certyfikowane współczynniki. Zależności są fizycznie prawdziwe: smukły kształt ma dużo mniejszy opór niż płaska płyta, a przechylony profil daje siłę nośną. Wartości bezwzględne już nie, bo mała siatka 2D w skończonym tunelu nie da podręcznikowych C<sub>d</sub> i C<sub>l</sub>.</li>
         <li><strong>L/D</strong>: siła nośna podzielona przez opór. Mówi, jak sprawnie kształt zamienia wiatr w siłę nośną.</li>
       </ul>

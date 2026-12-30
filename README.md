@@ -18,13 +18,16 @@ theme. Part of [gamestheory.org](https://gamestheory.org).
 - **Sandbox**: draw, erase, change the wind, the viscosity and the angle of
   attack. Colour the air by speed, rotation or pressure. Move the shape while the
   wind blows: drag it, tap the four arrows around it or use the arrow keys.
+- **Expert mode**: a switch above the controls. Every value can be typed in, also the
+  Reynolds number itself. Beside each percentage there is a real value (m/s, mm²/s).
 - **Guess the flow**: 42 cases, six a round, from a humming wire and a kite to
   cyclists riding in line. You predict, then the tunnel shows who was right. No
-  question comes back until you have seen them all.
-- **Academy**: 15 short tasks in five chapters, from the Reynolds number to a
-  wing of your own design.
-- **3D** (beta): a ball, a cube, a wing, a car, a racing car or a cow in a whole
-  tunnel of air. Look around with a finger or the mouse, slide a coloured slice
+  question comes back until you have seen them all. A second deck has 12 cases in the
+  3D tunnel, and the tunnel shows the measured drag beside the answer.
+- **Academy**: 18 short tasks in six chapters, from the Reynolds number to a
+  wing of your own design. The last chapter is in 3D and needs WebGPU.
+- **3D** (beta): a ball, a cube, a wing, a car, a racing car, a skein of geese or a
+  cow (with a surprise) in a whole tunnel of air. Look around with a finger or the mouse, slide a coloured slice
   through the air, turn the shape to the wind. It runs on the graphics card and
   needs a browser with WebGPU. Without it the other tabs work as usual.
 
@@ -49,8 +52,11 @@ come out of the calculation. Nothing is a scripted animation.
   as a certified coefficient: a small 2D grid in a finite tunnel cannot give
   textbook C_d and C_l values.
 
-Everything is in lattice units. The number that really governs the flow, the
-**Reynolds number**, is on the screen.
+The solver works in lattice units. The number that really governs the flow, the
+**Reynolds number**, is on the screen. The real values beside the percentages belong to
+a model tunnel 10 cm high with the strongest wind at 1 m/s, so speed, viscosity and
+the Reynolds number agree with each other. On a phone the 2D tunnel has fewer cells and
+is 7 cm high. Everyday air (15 mm²/s) is within reach in 3D, not in 2D.
 
 ### Honest simplifications
 
@@ -70,6 +76,9 @@ once, picks a grid and drops to a coarser one when the picture is not smooth.
 - Shapes are built from soft parts that melt into each other, like clay. The grid
   and the picture come from the same description.
 - Drag and lift are the momentum the air gives to the surface, per frontal area.
+- Several bodies at once (the geese, the pairs in the quiz) are measured one by one.
+- The cow's tail, udder and tongue swing in the picture only. The air sees a cow that
+  stands still, so they change neither the flow nor the readings.
 
 A coarse grid reads too much drag, and the error shrinks as the grid gets finer.
 Ball at Reynolds number 100, textbook value about 1.09:
@@ -89,13 +98,15 @@ tunnel compares shapes and does not predict the drag of a real car.
 | `app.js` | the picture (colour, smoke, arrows), controls, quiz and academy |
 | `sim3d.js` | the 3D solver (WebGPU, with a small twin on the processor for tests) and the 3D shapes |
 | `view3d.js` | the 3D picture, camera, controls and choice of the grid; loaded with `sim3d.js` when the tab is opened |
+| `loose3d.js` | what dangles from the cow: about 40 points on strings (Verlet), a quarter of a millisecond per frame |
 | `i18n.js` | every text in English and Polish |
 | `theme.js` | sets the dark or light theme before the page is drawn |
 | `styles.css` | layout and both themes |
 | `tools/verify-quiz.js` | runs every quiz case through the solver and checks its answer |
 | `tools/verify-3d.js` | checks the 3D solver and shapes on the processor |
-| `tools/verify-3d.html` | checks the 3D solver on the graphics card, against the processor and for drag and lift |
-| `tools/verify-ui.js` | uses the page like a visitor: layout, mouse, touch, keys, the 3D tab |
+| `tools/verify-loose.js` | checks that the dangling parts do not stretch, sink into the body, stop moving or cost much time |
+| `tools/verify-3d.html` | checks the 3D solver on the graphics card, against the processor and for drag and lift; with `#quiz` every 3D question and task |
+| `tools/verify-ui.js` | uses the page like a visitor: layout, mouse, touch, keys, typing, the 3D tab, questions and tasks |
 | `tools/bench-3d/` | the early speed test that decided whether 3D makes sense |
 | `404.html` | the page for addresses that do not exist, with its own `404.css` and `404.js` |
 
@@ -114,16 +125,19 @@ holds (about a minute, needs Node):
 node tools/verify-quiz.js
 ```
 
-After a change in the 3D tunnel run these two (under a minute each), and open
-`tools/verify-3d.html` from the local server in a browser with WebGPU:
+After a change in the 3D tunnel run these three (about a minute each at most), and open
+`tools/verify-3d.html` from the local server in a browser with WebGPU. After a change in
+the 3D questions or tasks open `tools/verify-3d.html#quiz` too:
 
 ```
 node tools/verify-3d.js
+node tools/verify-loose.js
 node tools/verify-ui.js
 ```
 
 `verify-ui.js` also checks the layout of the whole page, so it is worth running after
-any change of the look. It needs Node 22 and Chrome.
+any change of the look. It needs Node 22 and Chrome. One part alone:
+`node tools/verify-ui.js tasks` (or `layout`, `gestures`, `life`, `expert`).
 
 ## License
 

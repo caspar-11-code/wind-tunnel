@@ -6,17 +6,18 @@ Ostatnia zmiana: 2026-12-30. Repozytorium: `C:\Users\hkacp\dev\wind-tunnel` (kop
 
 - DONE: wersja 2.3 opublikowana 2026-12-30 (commit c6a91b7), a w niej transza 1, czyli zakładka 3D (beta). Kacper sprawdził ją na komputerze, telefonie i starszym iPadzie: działa płynnie, na telefonie nawet lepiej niż na komputerze.
 - DONE: wersja 2.4 opublikowana 2026-12-30 (commity 49c26ef i 9b401f4), sprawdzona na działającej stronie w Chrome na komputerze. W środku: krowa z niespodzianką (ogon, wymiona, język), klucz gęsi, prawdziwe jednostki przy procentach, tryb ekspert z wpisywaniem, 12 pytań 3D w „Zgadnij”, rozdział 6 Akademii w 3D. Czeka na próbę Kacpra na telefonie i iPadzie.
-- REVIEW: wersja 2.5 gotowa na gałęzi `widok-gesi`, NIE opublikowana. Czeka na słowo Kacpra po obejrzeniu zdjęć. W środku: gęsi z góry i zmiany na prowadzeniu, duże zakresy w trybie ekspert (do 100 m/s), współczynnik i siła w nawiasach przy oporze i sile nośnej, m/s na skali kolorów, podpis krowy „szalona”, trzy poprawki pomiaru w 3D (niżej) i dwa wymienione pytania 3D.
+- DONE: wersja 2.5 opublikowana 2026-12-30 (commity 1f64b9b i d4e4ad9), sprawdzona na działającej stronie w Chrome na komputerze i w widoku telefonu, po polsku i angielsku. Czeka na próbę Kacpra na telefonie i iPadzie. W środku: gęsi z góry i zmiany na prowadzeniu, duże zakresy w trybie ekspert (do 100 m/s), współczynnik i siła w nawiasach przy oporze i sile nośnej, m/s na skali kolorów, podpis krowy „szalona”, trzy poprawki pomiaru w 3D (niżej) i dwa wymienione pytania 3D.
 - Tryb „Zgadnij” ma 42 pytania 2D i 12 pytań 3D, bez powtórek i z licznikiem poznanych, osobnym dla każdej talii. Akademia ma 18 zadań w sześciu rozdziałach (bez WebGPU 15 w pięciu).
 - Analiza, pomiary i lista zadań w transzach: `docs/analizy/2026-12-30-tunel-3d.md`.
 - Kolejność ustalona z Kacprem: 1 zakładka z kształtami, 2 glina jak w Spore, 2b kanciaste bryły, 3 pliki 3D, potem skany z gotowych aplikacji i realne warunki.
-- Następny krok: zgoda Kacpra na publikację 2.5 (numery plików są już podbite: styles 19, i18n 11, sim 16, app 33, sim3d 5, loose3d 3, view3d 5; po publikacji podbić jeszcze raz drugim commitem), potem transza 2 (glina jak w Spore).
+- Następny krok: uwagi Kacpra po próbie 2.5, potem transza 2 (glina jak w Spore). Każda kolejna publikacja wymaga nowej zgody.
 - Na później (osobne zadanie): Akademia rozbudowana w prawdziwy kurs krok po kroku, najpierw 2D, potem 3D. Opis w tym samym pliku analizy.
 
 ## Publikacja
 
 - Push na `main` od razu publikuje stronę. Pliki rozchodzą się około minuty, każdy osobno, więc nowy `index.html` może przez chwilę dostać stary `i18n.js`, a przeglądarka pamięta go 4 godziny.
-- Dlatego po większej zmianie: poczekaj, aż pliki na stronie będą zgodne z repozytorium, i drugim commitem podbij same numery `?v=` w `index.html` i `404.html`, a dla `sim3d.js`, `loose3d.js` i `view3d.js` w `open3d()` w `app.js`.
+- Dlatego po większej zmianie: poczekaj, aż pliki na stronie będą zgodne z repozytorium, i drugim commitem podbij same numery `?v=` w `index.html` i `404.html`, a dla `sim3d.js`, `loose3d.js` i `view3d.js` w `open3d()` w `app.js`. Po wersji 2.5 są to: styles 20, i18n 12, sim 17, app 34, sim3d 6, loose3d 4, view3d 6.
+- Cloudflare dokleja na końcu `index.html` i `404.html` własny skrypt (`__CF$cv$params`). Przy porównywaniu strony z repozytorium trzeba go pominąć. Nasza polityka bezpieczeństwa go blokuje, stąd jeden komunikat w konsoli.
 
 ## Jak działa zakładka 3D
 

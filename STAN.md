@@ -4,11 +4,12 @@ Ostatnia zmiana: 2026-12-30. Repozytorium: `C:\Users\hkacp\dev\wind-tunnel` (kop
 
 ## Gdzie jesteśmy
 
-- REVIEW: wersja 2.3 opublikowana 2026-12-30 (commit c6a91b7), a w niej transza 1, czyli zakładka 3D (beta). Sprawdzona na komputerze. Kacper testuje na tablecie i telefonie, potem wraca z uwagami.
+- DONE: wersja 2.3 opublikowana 2026-12-30 (commit c6a91b7), a w niej transza 1, czyli zakładka 3D (beta). Kacper sprawdził ją na komputerze, telefonie i starszym iPadzie: działa płynnie, na telefonie nawet lepiej niż na komputerze.
+- IN PROGRESS: wersja 2.4 na gałęzi `krowa-gesi-ekspert`, po uwagach Kacpra: krowa z niespodzianką (ogon, wymiona, język), klucz gęsi, konkretne wartości przy procentach, tryb ekspert z wpisywaniem, zadania 3D w Akademii i „Zgadnij”.
 - Tryb „Zgadnij” ma 42 pytania, bez powtórek i z licznikiem poznanych (od wersji 2.2).
 - Analiza, pomiary i lista zadań w transzach: `docs/analizy/2026-12-30-tunel-3d.md`.
 - Kolejność ustalona z Kacprem: 1 zakładka z kształtami, 2 glina jak w Spore, 2b kanciaste bryły, 3 pliki 3D, potem skany z gotowych aplikacji i realne warunki.
-- Następny krok: poprawki po uwagach Kacpra z tabletu i telefonu. Potem 1b, czyli obraz naprawdę w 3D zamiast samego przekroju (kolorowa mgła, wiry jako bryły; opis w pliku analizy), i transza 2 (glina).
+- Następny krok: dokończyć 2.4, publikacja po słowie Kacpra, potem transza 2 (glina).
 - Na później (osobne zadanie): Akademia rozbudowana w prawdziwy kurs krok po kroku, najpierw 2D, potem 3D. Opis w tym samym pliku analizy.
 
 ## Publikacja

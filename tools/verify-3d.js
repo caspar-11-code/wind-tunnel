@@ -67,7 +67,9 @@ if (!isMainThread) {
     const { sound, vol, out, triangles } = measureSkin(clayOf(name), 0.009);
     const { g, built } = setup(name, 64, SHAPES[name].pitch || 0, 0), cells = built.count / g.n ** 3, b = built.box;
     const inside = b.x0 > 8 && b.x1 < g.nx * 0.55 && b.z0 > 4 && b.z1 < g.nz - 5 && b.y1 < g.ny - 8 && (SHAPES[name].floor ? b.y0 <= 2 : b.y0 > 4);
-    say(sound && near(cells / vol, 1, 0.12) && inside && built.area < 0.11, "shape " + name + ": closed surface, matches the cells, fits the tunnel",
+    // a body that fills more of the tunnel squeezes the wind and reads too much drag; a pair is only compared with itself
+    const most = SHAPES[name].pair ? 0.17 : 0.11;
+    say(sound && near(cells / vol, 1, 0.12) && inside && built.area < most, "shape " + name + ": closed surface, matches the cells, fits the tunnel",
       { triangles, volume: vol, cells, frontal: built.area, size: built.size, turnedNormals: out });
     if (SHAPES[name].parts.some((p) => p.flow || p.skin)) {       // what is drawn differs from what the air sees
       const s = measureSkin(T.compile(SHAPES[name], true), SHAPES[name].fine || 0.008);

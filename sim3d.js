@@ -38,6 +38,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   // The road (`floor`) is frictionless: seen from a moving car the road runs along with the air, so no slow layer builds up.
   // One number per cell. Bits 1..18: the air coming along direction d would come out of a wall.
   const SOLID = 1 << 19, EDGE = 1 << 20, OUT = 1 << 21, FLOOR = 1 << 22, WALLS = 0x7fffe;
+  // A gap one cell wide between two walls. What moves across it bounces there and back for ever with the speed it had at the
+  // start, and the drag would count it, so across such a gap the air stands still. One flag for each direction x, y, z.
+  const SLIT = [1 << 23, 1 << 24, 1 << 25], ACROSS = [0, 1, 2].map((k) => C.reduce((m, c, d) => (c[k] ? m | 1 << d : m), 0));
 
   // Air that comes up from the road along d is the air that went down on the other side of the road's mirror:
   // population `from` of the cell `shift` back, unless a wall (bit `wall`) stands there.
@@ -232,13 +235,17 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     },
     geese: { ...skein([[-0.27, 0], [-0.05, 0.155], [0.17, 0.31]]), color: "#8d8074", fine: 0.006, arrow: 0.12, view: { yaw: -34, pitch: 42, zoom: 1.35, to: [0.75, 0.47, 0.5] } },   // view: from above, or the birds hide behind each other
   };
-  // Shapes for the questions and tasks only: a drop as wide as the ball, and pairs side by side in one tunnel.
+  // Shapes for the questions and tasks only: a drop, and pairs side by side in one tunnel.
   SHAPES.drop = { hidden: true, color: "#e8edf5", parts: [{ k: "ball", at: [-0.1, 0, 0], size: [0.13, 0.13, 0.13] }, { k: "ball", at: [0.04, 0, 0], size: [0.2, 0.1, 0.1], soft: 0.06 }, { k: "ball", at: [0.14, 0, 0], size: [0.22, 0.05, 0.05], soft: 0.09 }] };
-  function pair(left, right, gap) {
+  // a thin round plate across the wind, just as wide as the drop
+  SHAPES.disc = { hidden: true, color: "#e8edf5", parts: [{ k: "disc", at: [0, 0, 0], size: [0.13, 0.13, 0.03], turn: [0, 90, 0], edge: 0.012 }] };
+  // big: how many times larger than alone. On the coarsest grid a small ball and a small cube look alike to the air.
+  function pair(left, right, gap, big = 1) {
     const two = [[SHAPES[left], -gap], [SHAPES[right], gap]];
     const all = (what) => two.flatMap(([s, z]) => (s[what] || []).flatMap((p) => {
       const color = p.color || s.color, sides = p.twin ? [1, -1] : [1];
-      return sides.map((k) => ({ ...p, color, twin: false, at: [p.at[0], p.at[1], p.at[2] * k + z], ...(p.turn ? { turn: [p.turn[0] * k, p.turn[1] * k, p.turn[2]] } : {}) }));
+      const more = {}; for (const w of ["soft", "edge"]) if (p[w]) more[w] = p[w] * big;
+      return sides.map((k) => ({ ...p, ...(p.size ? { size: p.size.map((x) => x * big) } : {}), ...more, color, twin: false, at: [p.at[0] * big, p.at[1] * big, p.at[2] * big * k + z], ...(p.turn ? { turn: [p.turn[0] * k, p.turn[1] * k, p.turn[2]] } : {}) }));
     }));
     const loose = all("loose");
     return { hidden: true, color: SHAPES[left].color, floor: SHAPES[left].floor, fine: 0.007, pair: [left, right], parts: all("parts"), paint: all("paint"), ...(loose.length ? { loose } : {}), apart: [[0, -gap], [0, gap]] };
@@ -249,8 +256,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const v = by ? [x + by[3 * k], by[3 * k + 1], z + by[3 * k + 2]] : [x, 0, z], to = (r) => p.m[r] * v[0] + p.m[r + 1] * v[1] + p.m[r + 2] * v[2];
     return by ? [to(0) + p.at[0], to(6) + p.at[2], to(3) + p.at[1]] : [to(0) + p.at[0], to(6) + p.at[2]];
   });
-  SHAPES.ball_cube = pair("ball", "cube", 0.24);
-  SHAPES.drop_ball = pair("drop", "ball", 0.24);
+  SHAPES.ball_cube = pair("ball", "cube", 0.25, 1.24);
+  SHAPES.drop_disc = pair("drop", "disc", 0.24);
   SHAPES.car_cow = pair("car", "cow", 0.24);
   // A skein of geese: the leader and pairs behind it, each a little to the side, as they fly in autumn.
   // The wings are thicker for the air than in the picture, because a thin one would fall between the cells.
@@ -357,6 +364,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         if (!touching[j]) { touching[j] = 1; cells.push(j); }
       }
     }
+    for (const j of cells) for (let k = 0; k < 3; k++) if ((mask[j] & ACROSS[k]) === ACROSS[k]) mask[j] |= SLIT[k];
     const ends = [];
     if (apart) {                                                // several bodies: the cells of each in groups of 64 of their own
       const lists = apart.map(() => []);
@@ -406,6 +414,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
           f[d] = q; r += q; x += q * cx[d]; y += q * cy[d]; z += q * cz[d];
         }
         const rho = 1 + r; x /= rho; y /= rho; z /= rho;
+        if (m & SLIT[0]) x = 0; if (m & SLIT[1]) y = 0; if (m & SLIT[2]) z = 0;
         const v = Math.sqrt(x * x + y * y + z * z);
         if (v > VMAX) { x *= VMAX / v; y *= VMAX / v; z *= VMAX / v; }
         equil(e, r, x, y, z);
@@ -489,6 +498,7 @@ ${all((d) => {
   let r = ${C.map((c, d) => "f" + d).join(" + ")};
   let rho = 1.0 + r;
   var v = vec3f(${sum(0)}, ${sum(1)}, ${sum(2)}) / rho;
+  v = select(v, vec3f(0.0), (vec3u(k) & vec3u(${SLIT.map((x) => x + "u").join(", ")})) != vec3u(0u));
   let sp = length(v);
   if (sp > ${lit(VMAX)}) { v *= ${lit(VMAX)} / sp; }
   let vx = v.x; let vy = v.y; let vz = v.z;
@@ -606,17 +616,19 @@ ${C.map((c, d) => (d ? `    if ((k & ${1 << d}u) != 0u${c[1] === 1 ? " && !up" :
     S.picture = (enc) => run(enc, pMacro, gMacro[now], code.groups);
     // Adds the measurement to `enc`; call the returned function after submit() to get [Fx, Fy, Fz] in coefficient form
     // (and, for several bodies, the drag and the lift of each, in the same measure).
+    // In thin air the bouncing swings from step to step: on the coarsest grid an even step read up to 44% more than an
+    // odd one. So the last two steps are measured, both are still in memory, and the mean of the two is the force.
     S.measure = function (enc) {
-      const size = 16 * groups, k = 0.5 * S.u0 * S.u0 * built.area * g.n * g.n, out = spare.pop() || buf(size, U.MAP_READ | U.COPY_DST), home = spare, ends = built.ends;
-      run(enc, pForce, gForce[now], [groups, 1, 1]);
-      enc.copyBufferToBuffer(sums, 0, out, 0, size);
+      const size = 16 * groups, k = 0.5 * S.u0 * S.u0 * built.area * g.n * g.n, out = spare.pop() || buf(2 * size, U.MAP_READ | U.COPY_DST), home = spare, ends = built.ends;
+      for (const last of [0, 1]) { run(enc, pForce, gForce[now ^ last], [groups, 1, 1]); enc.copyBufferToBuffer(sums, 0, out, last * size, size); }
       return async () => {
         await out.mapAsync(root.GPUMapMode.READ);
         const v = new Float32Array(out.getMappedRange()), F = [0, 0, 0, ...ends.flatMap(() => [0, 0])];
-        for (let i = 0, k = 0; i < v.length; i += 4) {
-          F[0] += v[i]; F[1] += v[i + 1]; F[2] += v[i + 2];
+        for (let i = 0, k = 0, j = size / 4; i < size / 4; i += 4, j += 4) {
+          const x = (v[i] + v[j]) / 2, y = (v[i + 1] + v[j + 1]) / 2;
+          F[0] += x; F[1] += y; F[2] += (v[i + 2] + v[j + 2]) / 2;
           while (k < ends.length && i / 4 >= ends[k]) k++;
-          if (k < ends.length) { F[3 + 2 * k] += v[i]; F[4 + 2 * k] += v[i + 1]; }
+          if (k < ends.length) { F[3 + 2 * k] += x; F[4 + 2 * k] += y; }
         }
         out.unmap();
         if (home === spare) spare.push(out); else out.destroy();       // the shape has changed meanwhile
@@ -682,7 +694,7 @@ ${C.map((c, d) => (d ? `    if ((k & ${1 << d}u) != 0u${c[1] === 1 ? " && !up" :
     return { data, index: Uint32Array.from(idx), count };
   }
 
-  const api = { C, OPP, W, Q, SOLID, EDGE, OUT, FLOOR, WALLS, grid, compile, SHAPES, pose, middles, groundOf, voxelize, buildMask, createCpu, createGpu, wgsl, surface, SCALE };
+  const api = { C, OPP, W, Q, SOLID, EDGE, OUT, FLOOR, WALLS, SLIT, grid, compile, SHAPES, pose, middles, groundOf, voxelize, buildMask, createCpu, createGpu, wgsl, surface, SCALE };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WindTunnel3D = api;
 })(typeof window !== "undefined" ? window : this);

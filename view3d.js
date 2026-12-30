@@ -364,8 +364,12 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       if (!moving) forget();
       freshAir = false; dirtyShape = false; dirtyView = true;
     }
-    function flow() { sim.setFlow(u0Of(ctl.speed), nuOf(ctl.visc) * g.n); }
-    const settled = () => (sim.steps - warmFrom) * sim.u0 / g.n > WARM;
+    // Any wind and any viscosity, brought to what the grid can carry (see lattice() in sim.js).
+    function flow() { const [u, nu] = host.lattice(u0Of(ctl.speed), nuOf(ctl.visc) * g.n, 0.09); sim.setFlow(u, nu); }
+    // How much air has passed since the last change, in heights of the tunnel. In honey the fluid itself hardly moves and
+    // the change spreads by friction, which is far quicker; inside the ordinary sliders the wind always wins.
+    const blown = () => (sim.steps - warmFrom) * Math.max(sim.u0, 10 * sim.nu / g.n) / g.n;
+    const settled = () => blown() > WARM;
     const reynolds = () => u0Of(ctl.speed) * body.size / nuOf(ctl.visc);
 
     /* ---------------- camera ---------------- */
@@ -415,8 +419,9 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     const slider = (k, fmt, real) => host.slider("in3-" + k, "out3-" + k, fmt, real, (v) => {
       ctl[k] = v; host.paintSlider(sl[k], v); dirtyView = true;
       if (k === "pitch" || k === "yaw") dirtyShape = true;
-      if ((k === "speed" || k === "visc") && sim && !busy) { flow(); forget(); }
+      if (k === "speed" || k === "visc") { if (sim && !busy) { flow(); forget(); } notes(); }
     });
+    function notes() { host.legend(); host.wideNote("wide3-note", nuOf(ctl.visc) * Math.min(1, 0.09 / u0Of(ctl.speed)) < 0.999e-5); }
     const sl = {
       pitch: slider("pitch", host.degrees, host.ANGLE), yaw: slider("yaw", host.degrees, host.ANGLE),
       speed: slider("speed", host.windText, host.WIND), visc: slider("visc", host.viscText(VISC), VISC), at: slider("at", host.percent, host.PLAIN),
@@ -424,8 +429,8 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     for (const k in sl) sl[k].in.addEventListener("input", () => sl[k].use(+sl[k].in.value), alive);
     const reField = host.reynoldsField("ty3-re", {
       get: () => (body && !ctl.lock.includes("visc") ? reynolds() : 0),
-      range: () => [100, 0].map((v) => u0Of(ctl.speed) * body.size / nuOf(v)),
-      set: (re) => sl.visc.use(clamp(viscOf(u0Of(ctl.speed) * body.size / re), 0, 100)),
+      range: () => host.ends(sl.visc).map((r) => u0Of(ctl.speed) * body.size / nuOf(VISC.set(r))).reverse(),
+      set: (re) => { const [a, b] = host.ends(sl.visc).map(VISC.set); sl.visc.use(clamp(viscOf(u0Of(ctl.speed) * body.size / re), a, b)); },
     });
     all("[data-shape3]").forEach((b) => b.addEventListener("click", () => {
       const s = T.SHAPES[b.dataset.shape3], was = T.SHAPES[ctl.shape], floor = !!was.floor, other = b.dataset.shape3 !== ctl.shape;
@@ -446,7 +451,8 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       sl.pitch.in.disabled = !free; el("row3-pitch").classList.toggle("is-off", !free);
       sl.at.in.disabled = ctl.cut === "none"; el("row3-at").classList.toggle("is-off", ctl.cut === "none");
       for (const k in sl) host.paintSlider(sl[k], ctl[k]);
-      el("hint3-shape").textContent = t(free ? "hint3_free" : "hint3_road");
+      notes();
+      el("hint3-shape").textContent = t(!free ? "hint3_road" : T.SHAPES[ctl.shape].flock ? "hint3_geese" : "hint3_free");
       el("info3").textContent = g ? host.fill("info3", { card, grid: g.nx + " × " + g.ny + " × " + g.nz }) : "";
     }
 
@@ -457,8 +463,9 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       lastRo = now;
       el("ro-fps").textContent = Math.round(fps);
       if (host.quiet) return;                                      // in the quiz the readings would give the answer away
-      const Re = reynolds(), r = regime(Re), f = settled() ? force : null, dash = t("dash");
-      el("ro-re").textContent = Math.round(Re);
+      const Re = reynolds(), r = regime(Re), live = settled() ? force : null, dash = t("dash"), U = host.WIND.get(ctl.speed), side = host.TUNNEL_MM / 1000;
+      const said = host.paintForces(now, live && { cd: live[0], cl: live[1], one: 0.5 * host.AIR * U * U * body.area * side * side }), f = said && [said.cd, said.cl];
+      el("ro-re").textContent = host.reText(Re);
       el("ro-regime").textContent = t("reg3_" + r);
       el("gauges").dataset.regime = r;
       el("re-mark").style.left = (clamp(Math.log10(Math.max(Re, 1)) / Math.log10(4000), 0, 1) * 100).toFixed(1) + "%";
@@ -600,7 +607,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     function frame(now) {
       if (!active || lost || !sim || inflight > 1) return;
       const dt = now - lastFrame; lastFrame = now;
-      if (dt < 1000) fps += (1000 / dt - fps) * 0.08;
+      if (dt > 0 && dt < 1000) fps += (1000 / dt - fps) * 0.08;
       resize();
       if (aim !== null && !busy) {                              // a scene that turns by itself
         const left = aim - ctl.yaw; ctl.yaw += clamp(left, -4, 4); dirtyShape = true;
@@ -654,11 +661,20 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     }
     // the slice the visitor would get from the buttons, or one at an exact place
     function slice(cut, at) { ctl.cut = cut; ctl.at = at || (cut === "front" ? 52 : cut === "top" && T.SHAPES[ctl.shape].floor ? 12 : 50); dirtyView = true; syncUI(); }
+    // Expert mode is off: what was typed beyond the sliders comes back to the nearest end.
+    function tame() {
+      if (!host.expert) {
+        const o = own ? own.set : ctl, was = o.pitch;
+        for (const k of ["pitch", "yaw", "speed", "visc"]) o[k] = clamp(o[k], +sl[k].in.min, +sl[k].in.max);
+        if (!own) { if (o.pitch !== was) dirtyShape = true; if (sim && !busy) { flow(); forget(); } dirtyView = true; }
+      }
+      if (active) syncUI();
+    }
     function back() { if (own) { const o = own; own = null; settle(o.set, o.cam); } }
     // What a scene has measured: the air that has passed since the last change (in heights of the tunnel), and the mean forces after it settled.
     function state() {
       return {
-        ...ctl, busy: busy || dirtyShape || aim !== null, blown: sim && !dirtyShape ? (sim.steps - warmFrom) * sim.u0 / g.n : 0, field: host.field,
+        ...ctl, busy: busy || dirtyShape || aim !== null, blown: sim && !dirtyShape ? blown() : 0, field: host.field,
         drag: mean && settled() ? mean.f[0] : NaN, lift: mean && settled() ? mean.f[1] : NaN, push: mean && settled() ? mean.f[0] * body.area : NaN,
         each: mean && settled() ? mean.f.slice(3).filter((v, i) => i % 2 === 0) : [],
       };
@@ -666,7 +682,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
 
     /* ---------------- what app.js uses ---------------- */
     const api = {
-      frame, restart, goHome, show, back, state, slice, turnTo(yaw) { aim = yaw; },
+      frame, restart, goHome, show, back, state, slice, tame, turnTo(yaw) { aim = yaw; },
       enter() { active = true; dirtyView = true; lastFrame = performance.now(); spoken = ""; syncUI(); },
       leave() { active = false; hands.clear(); if (own) back(); },
       refresh() { dirtyView = true; lastRo = 0; spoken = ""; syncUI(); },     // language, theme, colour or a switch has changed

@@ -54,10 +54,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   </script>
 
   <script src="theme.js?v=2"></script>
-  <link rel="stylesheet" href="styles.css?v=18" />
-  <script src="i18n.js?v=10" defer></script>
-  <script src="sim.js?v=15" defer></script>
-  <script src="app.js?v=32" defer></script>
+  <link rel="stylesheet" href="styles.css?v=19" />
+  <script src="i18n.js?v=11" defer></script>
+  <script src="sim.js?v=16" defer></script>
+  <script src="app.js?v=33" defer></script>
 </head>
 <body>
   <!-- One icon set for the whole page: 24 px grid, 1.75 px round strokes (see .ic in styles.css) -->
@@ -243,11 +243,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <div class="g">
           <span class="g__lbl" data-i18n="ro_drag">Drag</span>
           <span class="g__row"><span class="g__val g__val--word" id="ro-drag-word">–</span></span>
+          <span class="g__num" id="ro-drag-num"></span>
           <span class="meter meter--drag" aria-hidden="true"><i id="ro-drag-bar"></i></span>
         </div>
         <div class="g">
           <span class="g__lbl" data-i18n="ro_lift">Lift</span>
           <span class="g__row"><span class="g__val g__val--word" id="ro-lift-word">–</span></span>
+          <span class="g__num" id="ro-lift-num"></span>
           <span class="meter meter--lift" aria-hidden="true"><i id="ro-lift-bar"></i></span>
         </div>
         <div class="g g--ld">
@@ -257,7 +259,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         </div>
       </div>
 
-      <p class="note" id="note" data-i18n="disclaimer">Real fluid dynamics, simplified for your browser (2D, low speed). Great for intuition, not a certified engineering tool.</p>
+      <p class="note" id="note" data-i18n="disclaimer">Real fluid dynamics, simplified for your browser (2D, air that does not compress). Great for intuition, not a certified engineering tool.</p>
     </section>
 
     <!-- Controls -->
@@ -304,6 +306,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
           <span class="slider__top"><span data-i18n="aoa">Angle of attack</span><output id="out-aoa" for="in-aoa">–</output></span>
           <input id="in-aoa" type="range" min="-25" max="25" step="1" value="20" />
         </label>
+        <p class="panel__hint" id="wide-note" hidden></p>
         <p class="panel__hint"><span id="flow-hint">More wind and less viscosity mean more vortices.</span> <span data-units="2d">Real units, for a model tunnel 10 cm high. Everyday air: 15 mm²/s.</span></p>
       </div>
     </section>
@@ -320,7 +323,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
           <button class="preset" type="button" data-shape3="car" aria-pressed="true"><svg class="shape" aria-hidden="true" focusable="false"><use href="#s-car"></use></svg><span data-i18n="sh3_car">Car</span></button>
           <button class="preset" type="button" data-shape3="racer" aria-pressed="false"><svg class="shape" aria-hidden="true" focusable="false"><use href="#s-racer"></use></svg><span data-i18n="sh3_racer">Racing car</span></button>
           <button class="preset" type="button" data-shape3="geese" aria-pressed="false"><svg class="shape" aria-hidden="true" focusable="false"><use href="#s-geese"></use></svg><span data-i18n="sh3_geese">Geese</span></button>
-          <button class="preset preset--star" type="button" data-shape3="cow" aria-pressed="false"><svg class="shape" aria-hidden="true" focusable="false"><use href="#s-cow"></use></svg><span data-i18n="sh3_cow">Cow*</span><small data-i18n="cow_star">* surprise model</small></button>
+          <button class="preset preset--star" type="button" data-shape3="cow" aria-pressed="false"><svg class="shape" aria-hidden="true" focusable="false"><use href="#s-cow"></use></svg><span data-i18n="sh3_cow">Cow*</span><small data-i18n="cow_star">* crazy</small></button>
         </div>
         <label class="slider" for="in3-yaw">
           <span class="slider__top"><span data-i18n="yaw3">Turn to the wind</span><output id="out3-yaw" for="in3-yaw">–</output></span>
@@ -347,6 +350,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
           <span class="slider__top"><span data-i18n="ro_re">Reynolds number</span><span class="type"><input id="ty3-re" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" /><i></i></span></span>
           <small class="type__ends" id="ty3-re-ends" aria-hidden="true"></small>
         </label>
+        <p class="panel__hint" id="wide3-note" hidden></p>
         <p class="panel__hint" data-units="3d">Real units, for a model tunnel 10 cm high. Everyday air: 15 mm²/s.</p>
       </div>
 
@@ -428,7 +432,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         GitHub
       </a>
       <a class="link-btn" href="https://github.com/caspar-11-code/wind-tunnel/blob/main/LICENSE" target="_blank" rel="license noopener noreferrer" title="PolyForm Noncommercial 1.0.0">© 2026 KWH</a>
-      <span class="ver" id="app-version">v2.4</span>
+      <span class="ver" id="app-version">v2.5</span>
     </div>
   </footer>
 

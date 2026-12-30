@@ -19,7 +19,10 @@ theme. Part of [gamestheory.org](https://gamestheory.org).
   attack. Colour the air by speed, rotation or pressure. Move the shape while the
   wind blows: drag it, tap the four arrows around it or use the arrow keys.
 - **Expert mode**: a switch above the controls. Every value can be typed in, also the
-  Reynolds number itself. Beside each percentage there is a real value (m/s, mm²/s).
+  Reynolds number itself. Beside each percentage there is a real value (m/s, mm²/s),
+  beside drag and lift the coefficient and the force. In the sandbox and in 3D the typed
+  values go far beyond the sliders: a wind of up to 100 m/s, anything from water to
+  honey, any angle.
 - **Guess the flow**: 42 cases, six a round, from a humming wire and a kite to
   cyclists riding in line. You predict, then the tunnel shows who was right. No
   question comes back until you have seen them all. A second deck has 12 cases in the
@@ -27,8 +30,9 @@ theme. Part of [gamestheory.org](https://gamestheory.org).
 - **Academy**: 18 short tasks in six chapters, from the Reynolds number to a
   wing of your own design. The last chapter is in 3D and needs WebGPU.
 - **3D** (beta): a ball, a cube, a wing, a car, a racing car, a skein of geese or a
-  cow (with a surprise) in a whole tunnel of air. Look around with a finger or the mouse, slide a coloured slice
-  through the air, turn the shape to the wind. It runs on the graphics card and
+  cow (a crazy one) in a whole tunnel of air. Look around with a finger or the mouse, slide a coloured slice
+  through the air, turn the shape to the wind. The geese take turns in front, because the leader gets
+  tired. It runs on the graphics card and
   needs a browser with WebGPU. Without it the other tabs work as usual.
 
 Keyboard: `Space` pause, `D` draw, `E` erase, `M` move (then the arrow keys, with
@@ -48,20 +52,35 @@ come out of the calculation. Nothing is a scripted animation.
 - A shape that is being moved takes the air along (bounce-back off a moving wall).
   The speed of that wall is capped, because the model is made for slow flows.
 - The force on the shape is the **surface pressure** ((rho - 1)/3) summed over
-  the boundary and smoothed over time. It is shown as a *relative* reading, not
-  as a certified coefficient: a small 2D grid in a finite tunnel cannot give
-  textbook C_d and C_l values.
+  the boundary and smoothed over time, without skin friction. The brackets show it as a
+  coefficient per frontal height and as a force on a body 10 cm wide, in air of
+  1.2 kg/m³. These are the numbers of a small model tunnel, not certified ones: a coarse
+  grid and close walls read more drag than a textbook.
 
 The solver works in lattice units. The number that really governs the flow, the
 **Reynolds number**, is on the screen. The real values beside the percentages belong to
-a model tunnel 10 cm high with the strongest wind at 1 m/s, so speed, viscosity and
+a model tunnel 10 cm high in which the sliders end at 1 m/s, so speed, viscosity and
 the Reynolds number agree with each other. On a phone the 2D tunnel has fewer cells and
-is 7 cm high. Everyday air (15 mm²/s) is within reach in 3D, not in 2D.
+is 7 cm high. The sliders reach everyday air (15 mm²/s) in 3D, not in 2D.
+
+### Expert mode: up to 100 m/s
+
+Only the Reynolds number decides what the flow looks like, so a strong wind is not a
+faster wind on the grid. It is the same wind in thinner air (`lattice()` in `sim.js`),
+and the readings turn it back into real units. The range ends at 100 m/s, because faster
+air starts to compress and the method does not count that.
+
+- Below the viscosity of the sliders the 2D tunnel switches to a second collision step
+  with the same model of the smallest eddies as in 3D. Inside the sliders the numbers stay
+  bit for bit what they were, so every quiz answer still holds.
+- The grid gets no finer. From a Reynolds number of about 100,000 the drag hardly changes
+  any more, and faint stripes of the grid may show in the picture.
+- Tasks and questions keep the ordinary range, the one they were checked in.
 
 ### Honest simplifications
 
 The 2D tunnel is **2D** and **low speed** (incompressible, so no shock waves), has **no
-turbulence model** (the smallest eddies are not resolved), and the forces are
+turbulence model** within the sliders (the smallest eddies are not resolved), and the forces are
 **estimates**. Use it to build intuition, not to certify anything.
 
 ### The 3D tunnel
@@ -75,7 +94,12 @@ once, picks a grid and drops to a coarser one when the picture is not smooth.
   that moves with the wind.
 - Shapes are built from soft parts that melt into each other, like clay. The grid
   and the picture come from the same description.
-- Drag and lift are the momentum the air gives to the surface, per frontal area.
+- Drag and lift are the momentum the air gives to the surface, per frontal area. The
+  force in the brackets is for air of 1.2 kg/m³.
+- Across a gap one cell wide between two walls the air stands still. Without this rule it
+  bounced there for ever and shifted the drag of the racing car.
+- The force is the mean of the last two steps. In thin air it swings from step to step, on
+  the coarsest grid by up to 44%.
 - Several bodies at once (the geese, the pairs in the quiz) are measured one by one.
 - The cow's tail, udder and tongue swing in the picture only. The air sees a cow that
   stands still, so they change neither the flow nor the readings.
@@ -87,8 +111,9 @@ Ball at Reynolds number 100, textbook value about 1.09:
 | --- | --- | --- | --- | --- |
 | Drag coefficient | 1.39 | 1.32 | 1.27 | 1.25 |
 
-The Reynolds number reaches a few thousand. A real car has millions. So the 3D
-tunnel compares shapes and does not predict the drag of a real car.
+The sliders reach a Reynolds number of a few thousand. A real car has millions. Expert mode
+lets you type that in, but the smallest eddies are then only estimated. So the 3D tunnel
+compares shapes and does not predict the drag of a real car.
 
 ## Files
 
@@ -98,14 +123,15 @@ tunnel compares shapes and does not predict the drag of a real car.
 | `app.js` | the picture (colour, smoke, arrows), controls, quiz and academy |
 | `sim3d.js` | the 3D solver (WebGPU, with a small twin on the processor for tests) and the 3D shapes |
 | `view3d.js` | the 3D picture, camera, controls and choice of the grid; loaded with `sim3d.js` when the tab is opened |
-| `loose3d.js` | what dangles from the cow: about 40 points on strings (Verlet), a quarter of a millisecond per frame |
+| `loose3d.js` | what moves by itself: the cow's tail, udder and tongue (about 40 points on strings, a quarter of a millisecond per frame) and the geese taking turns |
 | `i18n.js` | every text in English and Polish |
 | `theme.js` | sets the dark or light theme before the page is drawn |
 | `styles.css` | layout and both themes |
 | `tools/verify-quiz.js` | runs every quiz case through the solver and checks its answer |
+| `tools/verify-wide.js` | runs the 2D solver through the wide ranges of expert mode, from honey to 100 m/s in water |
 | `tools/verify-3d.js` | checks the 3D solver and shapes on the processor |
 | `tools/verify-loose.js` | checks that the dangling parts do not stretch, sink into the body, stop moving or cost much time |
-| `tools/verify-3d.html` | checks the 3D solver on the graphics card, against the processor and for drag and lift; with `#quiz` every 3D question and task |
+| `tools/verify-3d.html` | checks the 3D solver on the graphics card, against the processor and for drag and lift; with `#quiz` every 3D question and task, with `#limits` the wide ranges of expert mode |
 | `tools/verify-ui.js` | uses the page like a visitor: layout, mouse, touch, keys, typing, the 3D tab, questions and tasks |
 | `tools/bench-3d/` | the early speed test that decided whether 3D makes sense |
 | `404.html` | the page for addresses that do not exist, with its own `404.css` and `404.js` |
@@ -119,15 +145,17 @@ npx serve .
 ```
 
 After a change in the solver or in the quiz cases, check that every answer still
-holds (about a minute, needs Node):
+holds and that nothing blows up in expert mode (about a minute each, needs Node):
 
 ```
 node tools/verify-quiz.js
+node tools/verify-wide.js
 ```
 
 After a change in the 3D tunnel run these three (about a minute each at most), and open
 `tools/verify-3d.html` from the local server in a browser with WebGPU. After a change in
-the 3D questions or tasks open `tools/verify-3d.html#quiz` too:
+the 3D questions or tasks open `tools/verify-3d.html#quiz` too, after a change in the solver
+also `tools/verify-3d.html#limits`:
 
 ```
 node tools/verify-3d.js

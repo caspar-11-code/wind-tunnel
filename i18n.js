@@ -46,9 +46,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
       aria_sim3: "3D wind tunnel. Drag to look around, arrow keys turn the view, plus and minus zoom.",
       hint3: "Drag to look around, pinch or scroll to zoom",
-      sh3_ball: "Ball", sh3_cube: "Cube", sh3_wing: "Wing", sh3_car: "Car", sh3_racer: "Racing car", sh3_geese: "Geese", sh3_cow: "Cow*", cow_star: "* with a surprise",
+      sh3_ball: "Ball", sh3_cube: "Cube", sh3_wing: "Wing", sh3_car: "Car", sh3_racer: "Racing car", sh3_geese: "Geese", sh3_cow: "Cow*", cow_star: "* crazy",
       yaw3: "Turn to the wind",
       hint3_free: "Hangs in the middle of the tunnel. Tilt it up and down or turn it sideways.",
+      hint3_geese: "The leader works hardest and gets tired, so every dozen seconds or so another goose takes its place. You can tilt and turn the whole V.",
       hint3_road: "Stands on a road that runs along with the wind, as under a moving car. That is why it only turns.",
       grp3_cut: "Slice through the air",
       cut3_side: "Side", cut3_top: "Top", cut3_front: "Front",
@@ -61,7 +62,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       reg3_street: "shedding vortices",
       reg3_turb: "turbulent wake",
       a3_coarser: "The picture was too slow, so the grid is now coarser.",
-      disclaimer3: "Beta. Real 3D fluid dynamics on a small grid, at low speed. It shows well which shape drags more. It does not give certified numbers.",
+      disclaimer3: "Beta. Real 3D fluid dynamics on a small grid, for air that does not compress. It shows well which shape drags more. It does not give certified numbers.",
       msg3_wait: "Starting the 3D tunnel",
       msg3_wait_text: "Checking how fast this device is.",
       msg3_none: "This browser cannot run the 3D tunnel",
@@ -130,6 +131,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       aoa: "Angle of attack",
       aoa_off: "Tilts ready-made shapes only.",
       flow_hint: "More wind and less viscosity mean more vortices.",
+      wide_hint: "Expert mode takes a wind of up to 100\u00a0m/s (360\u00a0km/h). Faster air starts to compress, and the model does not count that. Water has 1\u00a0mm²/s, thick honey about 10\u00a0000.",
+      wide_thin: "The smallest eddies are now finer than the grid, so the model estimates them.",
       units_hint: "Real units, for a model tunnel {cm}\u00a0cm high. Everyday air: 15\u00a0mm²/s.",
       expert: "Expert mode", expert_sub: "type in every value",
       a_expert_on: "Expert mode is on. Every slider has a field to type in.", a_expert_off: "Expert mode is off.",
@@ -137,7 +140,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       a_reset: "Flow restarted.",
       a_unstable: "The flow became unstable and was restarted. Try more viscosity or less wind.",
 
-      disclaimer: "Real fluid dynamics, simplified for your browser (2D, low speed). Great for intuition, not a certified engineering tool.",
+      disclaimer: "Real fluid dynamics, simplified for your browser (2D, air that does not compress). Great for intuition, not a certified engineering tool.",
       footer_note: "Runs entirely on your device. Nothing is uploaded.",
       footer_how: "How it works",
       help_title: "How it works",
@@ -351,12 +354,12 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       q_tips3: "Where do the vortices curl up behind a wing?",
       q_press3: "Where does the air press on the car the hardest?",
       q_wake3: "What will form behind this shape?",
-      q_info_drag3: "Both are equally wide and stand in the same wind.",
+      q_info_drag3: "Both are almost equally wide and stand in the same wind.",
       q_info_lift3: "Look at the shape and at its tilt.",
       q_info_tips3: "The flat tunnel cannot show this: here the wing has two ends.",
       q_info_press3: "The car is moving and the air has to get around it.",
       st_cow3: "A cow and a car stand side by side in the wind. Seen from the front they are almost equally big.",
-      st_drop3: "A drop and a ball, equally wide. The drop is much longer.",
+      st_drop3: "A drop and a thin disc, equally wide. The drop is far thicker and longer.",
       st_push3: "The same cow and the same wind. Once it stands nose to the wind, once side on.",
       st_geese3: "Five geese fly in a V, each a little to the side of the one in front. For which one is the drag the highest?",
       st_gale3: "The cow stands side on to the strongest wind there is here.",
@@ -365,12 +368,12 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       opt_tips: "At the tips of the wing", opt_middle3: "In the middle of the wing",
       opt_nose: "At the front", opt_roof: "On the roof", opt_tail: "At the back",
       opt_calm3: "A smooth, calm wake", opt_wild3: "Tangled vortices",
-      n3_ball: "Ball", n3_cube: "Cube", n3_drop: "Drop", n3_car: "Car", n3_cow: "Cow",
+      n3_ball: "Ball", n3_cube: "Cube", n3_drop: "Drop", n3_disc: "Disc", n3_car: "Car", n3_cow: "Cow",
       m3_nose: "nose to the wind", m3_side: "side on",
       q3_measured: "Measured in the tunnel (highest = 100): {list}.",
       ex_drag3: "At the sharp edges of the cube the air breaks away at once and leaves a wide wake. It follows the ball further, so the ball is held back less.",
       ex_cow3: "The car is low and smooth. The cow has legs, a belly and a neck, and each of them leaves a wake of its own. So the same size gives more drag.",
-      ex_drop3: "A long, narrowing tail lets the air close gently, so the wake is narrow. That is why airships and gliders have this shape.",
+      ex_drop3: "Thin does not mean slippery. Behind the disc the air tears off and leaves a wide wake. The long, narrowing tail of the drop lets it close gently. That is why airships and gliders have this shape.",
       ex_push3: "Side on, the cow blocks far more of the wind, and the force grows with that area. That is why a crosswind pushes trucks around too.",
       ex_lead3: "The leader cuts through calm air. The others fly in air that the bird in front has already set in motion, so they have it easier. That is why geese take turns at the front.",
       ex_ball3: "The ball is the same above and below, so the forces cancel out. Only a spinning ball curves in flight.",
@@ -433,9 +436,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
       aria_sim3: "Tunel aerodynamiczny 3D. Przeciągnij, żeby się rozejrzeć. Strzałki obracają widok, plus i minus przybliżają i oddalają.",
       hint3: "Przeciągnij, żeby obrócić. Dwa palce albo kółko myszy przybliżają",
-      sh3_ball: "Kula", sh3_cube: "Sześcian", sh3_wing: "Skrzydło", sh3_car: "Auto", sh3_racer: "Bolid", sh3_geese: "Klucz gęsi", sh3_cow: "Krowa*", cow_star: "* z niespodzianką",
+      sh3_ball: "Kula", sh3_cube: "Sześcian", sh3_wing: "Skrzydło", sh3_car: "Auto", sh3_racer: "Bolid", sh3_geese: "Klucz gęsi", sh3_cow: "Krowa*", cow_star: "* szalona",
       yaw3: "Obrót do wiatru",
       hint3_free: "Wisi na środku tunelu. Możesz go pochylać w górę i w dół albo obracać na boki.",
+      hint3_geese: "Prowadząca ma najciężej i się męczy, więc co kilkanaście sekund zastępuje ją inna gęś. Cały klucz możesz pochylać i obracać.",
       hint3_road: "Stoi na drodze, która przesuwa się razem z wiatrem, jak pod jadącym autem. Dlatego tylko się obraca.",
       grp3_cut: "Przekrój powietrza",
       cut3_side: "Z boku", cut3_top: "Z góry", cut3_front: "Z przodu",
@@ -448,7 +452,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       reg3_street: "zrywające się wiry",
       reg3_turb: "ślad turbulentny",
       a3_coarser: "Obraz był zbyt wolny, więc siatka jest teraz rzadsza.",
-      disclaimer3: "Beta. Prawdziwa dynamika płynów w 3D na małej siatce i przy małych prędkościach. Dobrze pokazuje, który kształt stawia większy opór. Nie podaje certyfikowanych liczb.",
+      disclaimer3: "Beta. Prawdziwa dynamika płynów w 3D na małej siatce, dla powietrza, które się nie ściska. Dobrze pokazuje, który kształt stawia większy opór. Nie podaje certyfikowanych liczb.",
       msg3_wait: "Uruchamiam tunel 3D",
       msg3_wait_text: "Sprawdzam, jak szybkie jest to urządzenie.",
       msg3_none: "Ta przeglądarka nie uruchomi tunelu 3D",
@@ -517,6 +521,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       aoa: "Kąt natarcia",
       aoa_off: "Przechyla tylko gotowe kształty.",
       flow_hint: "Więcej wiatru i mniejsza lepkość to więcej wirów.",
+      wide_hint: "Tryb ekspert przyjmuje wiatr do 100\u00a0m/s (360\u00a0km/h). Szybsze powietrze zaczyna się ściskać, a tego model nie liczy. Woda ma 1\u00a0mm²/s, gęsty miód około 10\u00a0000.",
+      wide_thin: "Najmniejsze wiry są teraz drobniejsze niż kratka, więc model je szacuje.",
       units_hint: "Prawdziwe jednostki, dla modelu tunelu o wysokości {cm}\u00a0cm. Zwykłe powietrze: 15\u00a0mm²/s.",
       expert: "Tryb ekspert", expert_sub: "wpisz każdą wartość z klawiatury",
       a_expert_on: "Tryb ekspert włączony. Przy każdym suwaku jest pole do wpisania wartości.", a_expert_off: "Tryb ekspert wyłączony.",
@@ -524,7 +530,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       a_reset: "Przepływ uruchomiony od nowa.",
       a_unstable: "Przepływ stracił stabilność i ruszył od nowa. Zwiększ lepkość albo zmniejsz prędkość wiatru.",
 
-      disclaimer: "Prawdziwa dynamika płynów, uproszczona pod przeglądarkę (2D, małe prędkości). Świetna do budowania intuicji, ale to nie jest certyfikowane narzędzie inżynierskie.",
+      disclaimer: "Prawdziwa dynamika płynów, uproszczona pod przeglądarkę (2D, powietrze się nie ściska). Świetna do budowania intuicji, ale to nie jest certyfikowane narzędzie inżynierskie.",
       footer_note: "Działa w całości na Twoim urządzeniu. Nic nie jest wysyłane.",
       footer_how: "Jak to działa",
       help_title: "Jak to działa",
@@ -738,12 +744,12 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       q_tips3: "Gdzie za skrzydłem zwijają się wiry?",
       q_press3: "Gdzie powietrze najmocniej napiera na auto?",
       q_wake3: "Co powstanie za tym kształtem?",
-      q_info_drag3: "Oba są tak samo szerokie i stoją na tym samym wietrze.",
+      q_info_drag3: "Oba są prawie tak samo szerokie i stoją na tym samym wietrze.",
       q_info_lift3: "Popatrz na kształt i na jego przechylenie.",
       q_info_tips3: "Tego płaski tunel nie pokaże: tutaj skrzydło ma dwa końce.",
       q_info_press3: "Auto jedzie, a powietrze musi je ominąć.",
       st_cow3: "Krowa i auto stoją obok siebie na wietrze. Widziane z przodu są prawie tak samo duże.",
-      st_drop3: "Kropla i kula, tak samo szerokie. Kropla jest dużo dłuższa.",
+      st_drop3: "Kropla i cienka tarcza, tak samo szerokie. Kropla jest dużo grubsza i dłuższa.",
       st_push3: "Ta sama krowa i ten sam wiatr. Raz stoi nosem do wiatru, raz bokiem.",
       st_geese3: "Pięć gęsi leci w kluczu, każda trochę z boku za poprzednią. Dla której opór jest największy?",
       st_gale3: "Krowa stoi bokiem do najmocniejszego wiatru, jaki tu wieje.",
@@ -752,12 +758,12 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       opt_tips: "Na końcach skrzydła", opt_middle3: "Na środku skrzydła",
       opt_nose: "Na przód", opt_roof: "Na dach", opt_tail: "Na tył",
       opt_calm3: "Spokojny, gładki ślad", opt_wild3: "Splątane wiry",
-      n3_ball: "Kula", n3_cube: "Sześcian", n3_drop: "Kropla", n3_car: "Auto", n3_cow: "Krowa",
+      n3_ball: "Kula", n3_cube: "Sześcian", n3_drop: "Kropla", n3_disc: "Tarcza", n3_car: "Auto", n3_cow: "Krowa",
       m3_nose: "nosem do wiatru", m3_side: "bokiem",
       q3_measured: "Pomiar w tunelu (największy = 100): {list}.",
       ex_drag3: "Na ostrych krawędziach sześcianu powietrze odrywa się od razu i zostawia szeroki ślad. Kulę opływa dalej, więc hamuje ją słabiej.",
       ex_cow3: "Auto jest niskie i gładkie. Krowa ma nogi, brzuch i szyję, a każda z tych części zostawia własny ślad. Dlatego przy tej samej wielkości stawia większy opór.",
-      ex_drop3: "Długi, zwężający się tył pozwala powietrzu łagodnie się zejść, więc ślad jest wąski. Dlatego taki kształt mają sterowce i szybowce.",
+      ex_drop3: "Cienkie nie znaczy opływowe. Za tarczą powietrze się odrywa i zostawia szeroki ślad. Długi, zwężający się tył kropli pozwala mu łagodnie się zejść. Dlatego taki kształt mają sterowce i szybowce.",
       ex_push3: "Bokiem krowa zasłania wiatrowi dużo więcej miejsca, a siła rośnie razem z tą powierzchnią. Dlatego boczny wiatr spycha też ciężarówki.",
       ex_lead3: "Prowadząca rozcina spokojne powietrze. Pozostałe lecą w powietrzu, które ptak przed nimi już poruszył, więc mają lżej. Dlatego gęsi zmieniają się na przodzie.",
       ex_ball3: "Kula jest taka sama od góry i od dołu, więc siły się znoszą. Dopiero podkręcona piłka skręca w locie.",
@@ -796,7 +802,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <li>${ic("sandbox")}<span><strong>Sandbox</strong>: play freely with shapes and wind.</span></li>
         <li>${ic("quiz")}<span><strong>Guess the flow</strong>: predict what the air will do and score points, in the 2D or the 3D tunnel.</span></li>
         <li>${ic("academy")}<span><strong>Academy</strong>: 18 short tasks in six chapters, the last one in 3D.</span></li>
-        <li>${ic("cube")}<span><strong>3D</strong> (beta): a ball, a wing, a car, a skein of geese or a cow with a surprise in a whole tunnel of air.</span></li>
+        <li>${ic("cube")}<span><strong>3D</strong> (beta): a ball, a wing, a car, a skein of geese or a crazy cow in a whole tunnel of air.</span></li>
       </ul>
       <h3>What to do</h3>
       <ul class="icon-list">
@@ -805,7 +811,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <li>${ic("sandbox")}<span><strong>Wind speed</strong> and <strong>viscosity</strong> together set the <em>Reynolds number</em>, the single number that decides how the flow behaves.</span></li>
         <li>${ic("forces")}<span><strong>Angle of attack</strong> tilts a ready-made shape. Try it on the airfoil: lift grows with the angle, then levels off when it gets steep.</span></li>
         <li>${ic("speed")}<span><strong>Colour</strong> shows air speed, vortices (rotation) or pressure. The scale under the tunnel explains it.</span></li>
-        <li>${ic("type")}<span><strong>Expert mode</strong>: type every value from the keyboard. The wind, the viscosity, the angle, even the Reynolds number itself.</span></li>
+        <li>${ic("type")}<span><strong>Expert mode</strong>: type every value from the keyboard. The wind, the viscosity, the angle, even the Reynolds number itself. In the sandbox and in the 3D tunnel it goes far beyond the sliders: a wind of up to 100 m/s, anything from water to honey, any angle.</span></li>
       </ul>
       <p class="keys"><span><kbd>Space</kbd> pause</span><span><kbd>D</kbd> draw</span><span><kbd>E</kbd> erase</span><span><kbd>M</kbd> move, then <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></span><span><kbd>R</kbd> restart the flow</span></p>
       <h3>The 3D tunnel</h3>
@@ -814,19 +820,21 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <li>${ic("speed")}<span><strong>Slice</strong>: a sheet of coloured air you can slide through the tunnel. With <strong>Pressure</strong> the shape itself is coloured too.</span></li>
         <li>${ic("cube")}<span><strong>Accuracy</strong>: Auto picks what your graphics card can keep up with. On Windows with two cards the browser often takes the slower one. To change it, open the system settings: Display, Graphics, your browser, High performance.</span></li>
         <li>${ic("sandbox")}<span><strong>The cow</strong>: its tail, udder and tongue swing just for fun. The air and the readings see a cow that stands still.</span></li>
+        <li>${ic("cube")}<span><strong>The geese</strong>: they take turns in front, and the air does see that. Watch how the longest arrow moves to the new leader.</span></li>
       </ul>
       <p class="keys"><span><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> look around</span><span><kbd>+</kbd> <kbd>-</kbd> zoom</span><span><kbd>0</kbd> view back</span></p>
       <h3>The numbers</h3>
       <ul>
         <li><strong>Reynolds number</strong>: the ratio of inertia to viscous "stickiness". Low gives a smooth, syrupy flow, high gives a wake full of vortices. The same Reynolds number gives the same pattern, whatever the real size or speed. This value is exact for the model.</li>
-        <li><strong>Units</strong>: beside the percentages you see real values for a small model tunnel, 10 cm high (7 cm for the 2D tunnel on a phone). The strongest wind is 1 m/s. Everyday air has a viscosity of 15 mm²/s.</li>
-        <li><strong>Drag</strong> and <strong>lift</strong> are shown as <em>relative</em> indicators, not certified coefficients. The trends are physically real: a slender shape reads far less drag than a flat plate, and tilting an airfoil makes lift. The absolute values are not, because a small 2D grid in a finite tunnel cannot give textbook C<sub>d</sub> and C<sub>l</sub>.</li>
+        <li><strong>Units</strong>: beside the percentages you see real values for a small model tunnel, 10 cm high (7 cm for the 2D tunnel on a phone). The sliders end at 1 m/s, expert mode at 100 m/s (360 km/h), because faster air starts to compress and the model does not count that. Everyday air has a viscosity of 15 mm²/s, water 1.</li>
+        <li><strong>Drag</strong> and <strong>lift</strong>: the word says how strong they are, the brackets give the coefficient (C<sub>d</sub>, C<sub>l</sub>) and the force on the model in air of 1.2 kg/m³. The coefficient is counted per area the body shows to the wind. The 2D tunnel takes a body 10 cm wide and only the pressure on it, the 3D tunnel the whole force, with friction.</li>
+        <li><strong>How far to trust them</strong>: they are the numbers of this small model tunnel, not certified ones. The trends are physically real: a slender shape reads far less drag than a flat plate, and tilting an airfoil makes lift. But a coarse grid and close walls read more drag than a textbook.</li>
         <li><strong>L/D</strong>: lift divided by drag. It shows how efficiently a shape turns wind into lift.</li>
       </ul>
       <h3>The physics and its limits</h3>
       <p>Under the hood is a <strong>Lattice-Boltzmann</strong> solver (D2Q9, BGK). It approximates the <strong>incompressible Navier–Stokes equations</strong>, so the smoke lines, the wake and the vortex street are computed, not faked. Solid cells are no-slip <em>bounce-back</em> walls.</p>
-      <p>The 3D tunnel uses the same method in space (D3Q19) with a simple model of the smallest eddies (Smagorinsky). A coarse grid reads too much drag: for a ball at Reynolds number 100 about a quarter more than the textbook on 48 cells, and the error shrinks as the grid gets finer. Real cars move at Reynolds numbers in the millions, far beyond any browser, so compare shapes and do not read the drag as the drag of a real car.</p>
-      <p class="muted">Honest limits of the 2D tunnel: it has no 3D effects such as wingtip vortices, it is <strong>low-speed</strong> (no sound or shock waves), it has <strong>no turbulence model</strong> (very small eddies are not resolved) and <strong>no real stall</strong>, and the forces are <strong>estimates</strong> from surface pressure only, without skin friction. Read it for intuition, not for certification.</p>
+      <p>The 3D tunnel uses the same method in space (D3Q19) with a simple model of the smallest eddies (Smagorinsky). A coarse grid reads too much drag: for a ball at Reynolds number 100 about a quarter more than the textbook on 48 cells, and the error shrinks as the grid gets finer. Real cars move at Reynolds numbers in the millions. Expert mode lets you type that in, but the grid gets no finer: the smallest eddies are then only estimated, faint stripes of the grid may show in the picture, and from about 100,000 the drag hardly changes any more. So compare shapes and do not read the drag as the drag of a real car.</p>
+      <p class="muted">Honest limits of the 2D tunnel: it has no 3D effects such as wingtip vortices, its air <strong>does not compress</strong> (no sound or shock waves), it has <strong>no turbulence model</strong> within the sliders (very small eddies are not resolved; in the thin air of expert mode they are estimated as in 3D) and <strong>no real stall</strong>, and the forces are <strong>estimates</strong> from surface pressure only, without skin friction. Read it for intuition, not for certification.</p>
     `,
     pl: `
       <p>Tunel 2D to wycinek powietrza widziany z boku. Wiatr wieje z lewej. Narysuj dowolny kształt 2D i patrz, jak przepływ układa się wokół niego na żywo: z prawdziwym śladem, oderwaniem i wirami.</p>
@@ -835,7 +843,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <li>${ic("sandbox")}<span><strong>Piaskownica</strong>: swobodna zabawa kształtem i wiatrem.</span></li>
         <li>${ic("quiz")}<span><strong>Zgadnij</strong>: przewiduj, co zrobi powietrze, i zdobywaj punkty, w tunelu 2D albo 3D.</span></li>
         <li>${ic("academy")}<span><strong>Akademia</strong>: 18 krótkich zadań w sześciu rozdziałach, ostatni w 3D.</span></li>
-        <li>${ic("cube")}<span><strong>3D</strong> (beta): kula, skrzydło, auto, klucz gęsi albo krowa z niespodzianką w całym tunelu powietrza.</span></li>
+        <li>${ic("cube")}<span><strong>3D</strong> (beta): kula, skrzydło, auto, klucz gęsi albo szalona krowa w całym tunelu powietrza.</span></li>
       </ul>
       <h3>Co robić</h3>
       <ul class="icon-list">
@@ -844,7 +852,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <li>${ic("sandbox")}<span><strong>Prędkość wiatru</strong> i <strong>lepkość</strong> razem ustalają <em>liczbę Reynoldsa</em>, czyli jedną liczbę, która decyduje o charakterze przepływu.</span></li>
         <li>${ic("forces")}<span><strong>Kąt natarcia</strong> przechyla gotowy kształt. Wypróbuj na profilu: siła nośna rośnie z kątem, a przy dużych kątach przestaje rosnąć.</span></li>
         <li>${ic("speed")}<span><strong>Kolor</strong> pokazuje prędkość powietrza, wiry (obrót) albo ciśnienie. Objaśnia go skala pod tunelem.</span></li>
-        <li>${ic("type")}<span><strong>Tryb ekspert</strong>: wpisz każdą wartość z klawiatury. Wiatr, lepkość, kąt, a nawet samą liczbę Reynoldsa.</span></li>
+        <li>${ic("type")}<span><strong>Tryb ekspert</strong>: wpisz każdą wartość z klawiatury. Wiatr, lepkość, kąt, a nawet samą liczbę Reynoldsa. W piaskownicy i w tunelu 3D sięga dużo dalej niż suwaki: wiatr do 100 m/s, wszystko od wody po miód, dowolny kąt.</span></li>
       </ul>
       <p class="keys"><span><kbd>Spacja</kbd> pauza</span><span><kbd>D</kbd> rysuj</span><span><kbd>E</kbd> gumka</span><span><kbd>M</kbd> przesuwaj, potem <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></span><span><kbd>R</kbd> przepływ od nowa</span></p>
       <h3>Tunel 3D</h3>
@@ -853,19 +861,21 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <li>${ic("speed")}<span><strong>Przekrój</strong>: arkusz kolorowego powietrza, który przesuniesz przez cały tunel. Przy <strong>ciśnieniu</strong> kolor dostaje też sam kształt.</span></li>
         <li>${ic("cube")}<span><strong>Dokładność</strong>: Auto dobiera tyle, ile udźwignie karta graficzna. W Windows z dwiema kartami przeglądarka często bierze tę wolniejszą. Zmienisz to w ustawieniach systemu: Ekran, Grafika, Twoja przeglądarka, Wysoka wydajność.</span></li>
         <li>${ic("sandbox")}<span><strong>Krowa</strong>: ogon, wymiona i język bujają się tylko dla zabawy. Powietrze i wskaźniki widzą krowę, która stoi nieruchomo.</span></li>
+        <li>${ic("cube")}<span><strong>Gęsi</strong>: zmieniają się na prowadzeniu, a powietrze to widzi. Popatrz, jak najdłuższa strzałka przechodzi do nowej prowadzącej.</span></li>
       </ul>
       <p class="keys"><span><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> obrót widoku</span><span><kbd>+</kbd> <kbd>-</kbd> zbliżenie</span><span><kbd>0</kbd> widok początkowy</span></p>
       <h3>Liczby</h3>
       <ul>
         <li><strong>Liczba Reynoldsa</strong>: stosunek bezwładności do lepkości. Mała daje gładki przepływ, duża ślad pełen wirów. Ta sama liczba Reynoldsa daje ten sam obraz, niezależnie od rzeczywistej wielkości i prędkości. Ta wartość jest dokładna dla modelu.</li>
-        <li><strong>Jednostki</strong>: obok procentów widzisz konkretne wartości dla małego, modelowego tunelu o wysokości 10 cm (7 cm w tunelu 2D na telefonie). Najmocniejszy wiatr to 1 m/s. Zwykłe powietrze ma lepkość 15 mm²/s.</li>
-        <li><strong>Opór</strong> i <strong>siła nośna</strong> to wskaźniki <em>względne</em>, a nie certyfikowane współczynniki. Zależności są fizycznie prawdziwe: smukły kształt ma dużo mniejszy opór niż płaska płyta, a przechylony profil daje siłę nośną. Wartości bezwzględne już nie, bo mała siatka 2D w skończonym tunelu nie da podręcznikowych C<sub>d</sub> i C<sub>l</sub>.</li>
+        <li><strong>Jednostki</strong>: obok procentów widzisz konkretne wartości dla małego, modelowego tunelu o wysokości 10 cm (7 cm w tunelu 2D na telefonie). Suwaki kończą się na 1 m/s, tryb ekspert na 100 m/s (360 km/h), bo szybsze powietrze zaczyna się ściskać, a tego model nie liczy. Zwykłe powietrze ma lepkość 15 mm²/s, woda 1.</li>
+        <li><strong>Opór</strong> i <strong>siła nośna</strong>: słowo mówi, jak są duże, a w nawiasie jest współczynnik (C<sub>d</sub>, C<sub>l</sub>) i siła działająca na model w powietrzu o gęstości 1,2 kg/m³. Współczynnik liczymy od powierzchni, jaką ciało wystawia na wiatr. Tunel 2D bierze ciało szerokie na 10 cm i sam nacisk powietrza, tunel 3D całą siłę, razem z tarciem.</li>
+        <li><strong>Na ile im ufać</strong>: to liczby z tego małego, modelowego tunelu, a nie certyfikowane pomiary. Zależności są fizycznie prawdziwe: smukły kształt ma dużo mniejszy opór niż płaska płyta, a przechylony profil daje siłę nośną. Rzadka siatka i bliskie ściany pokazują jednak większy opór niż podręcznik.</li>
         <li><strong>L/D</strong>: siła nośna podzielona przez opór. Mówi, jak sprawnie kształt zamienia wiatr w siłę nośną.</li>
       </ul>
       <h3>Fizyka i jej granice</h3>
       <p>Pod maską pracuje solver <strong>Lattice-Boltzmann</strong> (D2Q9, BGK). Przybliża <strong>nieściśliwe równania Naviera–Stokesa</strong>, więc smugi dymu, ślad i ścieżka wirowa są <em>liczone</em>, a nie udawane. Ściany kształtu to warunek <em>bounce-back</em> (brak poślizgu).</p>
-      <p>Tunel 3D używa tej samej metody w przestrzeni (D3Q19), z prostym modelem najmniejszych wirów (Smagorinsky). Rzadka siatka zawyża opór: dla kuli przy liczbie Reynoldsa 100 o około jedną czwartą względem tablic przy 48 komórkach, a błąd maleje, gdy siatka gęstnieje. Prawdziwe auta jeżdżą przy liczbach Reynoldsa liczonych w milionach, daleko poza zasięgiem przeglądarki, więc porównuj kształty, a oporu nie bierz za opór prawdziwego auta.</p>
-      <p class="muted">Uczciwie o granicach tunelu 2D: nie ma efektów 3D, na przykład wirów na końcach skrzydeł, pokazuje <strong>małe prędkości</strong> (bez dźwięku i fal uderzeniowych), <strong>bez modelu turbulencji</strong> (najmniejsze wiry nie są liczone) i <strong>bez prawdziwego przeciągnięcia</strong>, a siły to <strong>szacunki</strong> z samego ciśnienia na powierzchni, bez tarcia. Czytaj to dla intuicji, nie do certyfikacji.</p>
+      <p>Tunel 3D używa tej samej metody w przestrzeni (D3Q19), z prostym modelem najmniejszych wirów (Smagorinsky). Rzadka siatka zawyża opór: dla kuli przy liczbie Reynoldsa 100 o około jedną czwartą względem tablic przy 48 komórkach, a błąd maleje, gdy siatka gęstnieje. Prawdziwe auta jeżdżą przy liczbach Reynoldsa liczonych w milionach. W trybie ekspert możesz tyle wpisać, ale siatka nie robi się od tego gęstsza: najmniejsze wiry są wtedy tylko szacowane, na obrazie mogą być widoczne delikatne prążki siatki, a od około 100 000 opór prawie się już nie zmienia. Porównuj więc kształty, a oporu nie bierz za opór prawdziwego auta.</p>
+      <p class="muted">Uczciwie o granicach tunelu 2D: nie ma efektów 3D, na przykład wirów na końcach skrzydeł, liczy powietrze, które <strong>się nie ściska</strong> (bez dźwięku i fal uderzeniowych), w zakresie suwaków działa <strong>bez modelu turbulencji</strong> (najmniejsze wiry nie są liczone, a w rzadkim powietrzu trybu ekspert są szacowane jak w 3D) i <strong>bez prawdziwego przeciągnięcia</strong>, a siły to <strong>szacunki</strong> z samego ciśnienia na powierzchni, bez tarcia. Czytaj to dla intuicji, nie do certyfikacji.</p>
     `,
   };
 

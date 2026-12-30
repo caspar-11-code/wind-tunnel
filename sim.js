@@ -19,6 +19,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   const EY = [0, 0, 1, 0, -1, 1, 1, -1, -1];
   const W = [4 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 36, 1 / 36, 1 / 36, 1 / 36];
   const OPP = [0, 3, 4, 1, 2, 7, 8, 5, 6];
+  const FINE = 0.01199;                                       // just under the smallest viscosity of the sliders, see collideFine()
+  const LES = 18 * Math.SQRT2 * 0.14 * 0.14;                  // Smagorinsky's constant 0.14, as in sim3d.js
+  const VMAX = 0.4;                                           // cells a step; sound goes at 0.58
 
   function nacaThickness(xc) {
     const tk = 0.14; // 14% chord, a touch thick so it rasterises cleanly
@@ -28,6 +31,17 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const m = 0.02, p = 0.4;
     if (xc < p) return m / (p * p) * (2 * p * xc - xc * xc);
     return m / ((1 - p) * (1 - p)) * ((1 - 2 * p) + 2 * p * xc - xc * xc);
+  }
+
+  // Only the Reynolds number decides what a flow looks like, so a wind too quick for the grid is the same picture as a slower
+  // one in thinner air. wind, nu: what the sliders say, in units of the grid. Back: what the grid can really carry, with the
+  // same Reynolds number. Inside the ordinary sliders nothing changes, to the last bit.
+  const THICK = 0.6;                                          // a thicker fluid slips along the walls of the grid
+  function lattice(wind, nu, most) {
+    let k = 1;
+    if (wind > most + 1e-9) k = most / wind;
+    if (nu * k > THICK) k = THICK / nu;
+    return k === 1 ? [wind, nu] : [wind * k, nu * k];
   }
 
   function createSim(nx, ny) {
@@ -67,6 +81,14 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       S.u0 = u0; S.nu = nu; S.omega = 1 / (3 * nu + 0.5);
     };
 
+    // The same for any wind and any viscosity (expert mode). In very thin air a shape that fills half of the tunnel squeezes
+    // the wind to seven times its speed, so there the wind takes smaller steps: 0.06 held in every case of verify-wide.js.
+    S.setAir = function (wind, nu) {
+      let to = lattice(wind, nu, 0.09);
+      if (to[1] < FINE) to = lattice(wind, nu, 0.06);
+      S.setParams(to[0], to[1]);
+    };
+
     S.resetFlow = function () {
       const u0 = S.u0;
       for (let i = 0; i < N; i++) {
@@ -95,8 +117,37 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       }
     };
 
+    // Below the viscosity of the ordinary sliders (expert mode only) the grid is too coarse for the smallest eddies and the
+    // plain method blows up. There the eddies too small to see get a viscosity of their own (Smagorinsky, as in the 3D tunnel).
+    // A separate function, so that everything else stays bit for bit what the quiz and the academy were checked with.
+    function collideFine() {
+      const tau = 1 / S.omega, tt = tau * tau;
+      const [f0, f1, f2, f3, f4, f5, f6, f7, f8] = f, w0 = W[0], w1 = W[1], w5 = W[5];
+      for (let y = 1; y < ny - 1; y++) {
+        for (let i = 1 + y * nx, end = i + nx - 2; i < end; i++) {
+          if (barrier[i]) continue;
+          const a0 = f0[i], a1 = f1[i], a2 = f2[i], a3 = f3[i], a4 = f4[i], a5 = f5[i], a6 = f6[i], a7 = f7[i], a8 = f8[i];
+          const r = a0 + a1 + a2 + a3 + a4 + a5 + a6 + a7 + a8, ir = 1 / r;
+          let vx = (a1 + a5 + a8 - a3 - a6 - a7) * ir, vy = (a2 + a5 + a6 - a4 - a7 - a8) * ir;
+          const v2 = vx * vx + vy * vy;
+          if (v2 > VMAX * VMAX) { const k = VMAX / Math.sqrt(v2); vx *= k; vy *= k; }      // a squeeze through a narrow gap, as in sim3d.js
+          rho[i] = r; ux[i] = vx; uy[i] = vy;
+          const xx = vx * vx, yy = vy * vy, c = 1 - 1.5 * (xx + yy), ra = w1 * r, rb = w5 * r, p = vx + vy, q = vx - vy;
+          const xe = ra * (c + 4.5 * xx), xo = 3 * ra * vx, ye = ra * (c + 4.5 * yy), yo = 3 * ra * vy;
+          const pe = rb * (c + 4.5 * p * p), po = 3 * rb * p, qe = rb * (c + 4.5 * q * q), qo = 3 * rb * q;
+          // the distance from balance; its second moment says how strongly the air is sheared here
+          const n1 = xe + xo - a1, n3 = xe - xo - a3, n2 = ye + yo - a2, n4 = ye - yo - a4, n5 = pe + po - a5, n7 = pe - po - a7, n8 = qe + qo - a8, n6 = qe - qo - a6;
+          const up = n5 + n7, down = n6 + n8, slant = up + down, sx = n1 + n3 + slant, sy = n2 + n4 + slant, sxy = up - down;
+          const om = 2 / (tau + Math.sqrt(tt + LES * Math.sqrt(sx * sx + sy * sy + 2 * sxy * sxy) * ir));
+          f0[i] = a0 + om * (w0 * r * c - a0); f1[i] = a1 + om * n1; f2[i] = a2 + om * n2; f3[i] = a3 + om * n3; f4[i] = a4 + om * n4;
+          f5[i] = a5 + om * n5; f6[i] = a6 + om * n6; f7[i] = a7 + om * n7; f8[i] = a8 + om * n8;
+        }
+      }
+    }
+
     S.collide = function () {
       if (stale) S.rebuildBarrierMeta();
+      if (S.nu < FINE) return collideFine();
       const omega = S.omega;
       const f0 = f[0], f1 = f[1], f2 = f[2], f3 = f[3], f4 = f[4],
         f5 = f[5], f6 = f[6], f7 = f[7], f8 = f[8];
@@ -419,7 +470,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   }
 
   // the airfoil formulas are shared with the view, so the drawn outline matches the mask
-  const api = { createSim, nacaThickness, nacaCamber, EX, EY };
+  const api = { createSim, nacaThickness, nacaCamber, EX, EY, FINE, lattice };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WindTunnelSim = api;
 })(typeof window !== "undefined" ? window : this);

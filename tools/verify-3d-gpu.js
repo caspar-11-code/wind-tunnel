@@ -3,7 +3,8 @@ Required Notice: Copyright 2026 Kacper (KWH), https://tunnel.gamestheory.org/
 License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tunnel/blob/main/LICENSE
 */
 /* Checks the 3D solver on this device's graphics card (open tools/verify-3d.html over http://localhost).
-   #auto starts at once. #quiz checks the 3D questions and tasks instead, #quiz,48,64,96 on these grids. */
+   #auto starts at once. #quiz checks the 3D questions and tasks instead, #quiz,48,64,96 on these grids.
+   #limits checks the wide ranges of expert mode, from honey to 100 m/s in water, #limits,48 on this grid. */
 "use strict";
 (function () {
   const T = window.WindTunnel3D, out = document.getElementById("out"), clays = {};
@@ -72,7 +73,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const test = (ok, name, what) => { if (!ok) failed++; say((ok ? "PASS  " : "FAIL  ") + name + "   " + JSON.stringify(what)); };
     say("Card: " + D.name + (D.half ? ", 16-bit storage" : ", 32-bit storage"));
 
-    for (const name of ["cow", "wing"]) {
+    for (const name of ["cow", "wing", "racer"]) {
       const a = await compare(D, name, 24, 20, false);
       test(a.worst < 1e-4, name + ": card and processor agree (32-bit)", { worst: f3(a.worst) });
       if (D.half) { const b = await compare(D, name, 24, 20, true); test(b.worst < 5e-3, name + ": card and processor agree (16-bit)", { worst: f3(b.worst) }); }
@@ -126,7 +127,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   async function scene(D, sc, n, wait, look) {
     const { g, built } = setup(sc.scene, n, sc.pitch || 0, sc.yaw || 0), S = await T.createGpu(D.dev, g, D.half), u0 = u0Of(sc.speed);
     S.setFlow(u0, nuOf(sc.visc) * n); S.setShape(built, true);
-    const chunk = Math.max(2, Math.round(3e7 / g.N)), mean = new Array(3 + 2 * built.ends.length).fill(0), wake = [];
+    const chunk = 3 * Math.round(n * 3 / 16), mean = new Array(3 + 2 * built.ends.length).fill(0), wake = [];     // the force as often as on the page: every third frame
     let k = 0;
     const air = async () => {                                 // the state of the air: speed over the wind, pressure coefficient
       const bytes = T.Q * g.N * (D.half ? 2 : 4), rb = D.dev.createBuffer({ size: bytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), enc = D.dev.createCommandEncoder();
@@ -150,7 +151,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   }
   // [holds?, numbers] for one question on one grid
   async function judge(D, sc, n, wait) {
-    if (sc.type === "drag3") { const r = await scene(D, sc, n, wait), names = T.SHAPES[sc.scene].pair, less = names[r.each[0] < r.each[1] ? 0 : 1], gap = 1 - Math.min(...r.each) / Math.max(...r.each); return [less === sc.answer && gap > 0.04, { [names[0]]: f3(r.each[0]), [names[1]]: f3(r.each[1]) }]; }
+    if (sc.type === "drag3") { const r = await scene(D, sc, n, wait), names = T.SHAPES[sc.scene].pair, less = names[r.each[0] < r.each[1] ? 0 : 1], gap = 1 - Math.min(...r.each) / Math.max(...r.each); return [less === sc.answer && gap > 0.08, { [names[0]]: f3(r.each[0]), [names[1]]: f3(r.each[1]) }]; }
     if (sc.type === "push3") { const a = await scene(D, sc, n, wait), b = await scene(D, { ...sc, yaw: sc.turn }, n, wait); return [(b.push > a.push ? "side3" : "nose3") === sc.answer && b.push > 2 * a.push, { nose: f3(a.push), side: f3(b.push) }]; }
     if (sc.type === "lead3") { const r = await scene(D, sc, n, wait), [a, ...others] = r.each; return [sc.answer === "leader" && others.every((v) => v < a * 0.97), r.each.map(f3)]; }
     if (sc.type === "lift3") { const r = await scene(D, sc, n, wait); return [(r.cl > 0.3 ? "up" : r.cl < -0.3 ? "down" : Math.abs(r.cl) < 0.05 ? "zero" : "?") === sc.answer, { cl: f3(r.cl) }]; }
@@ -188,15 +189,64 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     say((failed ? failed + " FAILED" : "All checks passed") + ", " + ((performance.now() - t0) / 1000).toFixed(0) + " s");
   }
 
+  // Expert mode: far beyond the sliders nothing may blow up, and the wind may change from one end to the other at once.
+  async function limits(say, grids) {
+    const D = await device(), t0 = performance.now(), { lattice } = window.WindTunnelSim;
+    const src = await (await fetch("../view3d.js")).text(), WARM = +/\bWARM = ([\d.]+)/.exec(src)[1];
+    let failed = 0;
+    const test = (ok, name, what) => { if (!ok) failed++; say((ok ? "PASS  " : "FAIL  ") + name + "   " + JSON.stringify(what)); };
+    // real units to the grid, as in app.js and view3d.js: 1 m/s is 0.09 cells a step, the tunnel is 100 mm high
+    const air = (wind, visc, n) => lattice(wind * 0.09, visc * 0.09 / 100 / 1000 * n, 0.09);
+    // the fastest air anywhere, in winds
+    async function fast(S, g, mask) {
+      const bytes = T.Q * g.N * (D.half ? 2 : 4), rb = D.dev.createBuffer({ size: bytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), enc = D.dev.createCommandEncoder();
+      enc.copyBufferToBuffer(S.pops(), 0, rb, 0, bytes); D.dev.queue.submit([enc.finish()]); await rb.mapAsync(GPUMapMode.READ);
+      const raw = rb.getMappedRange(), f = D.half ? new Float16Array(raw) : new Float32Array(raw), k = D.half ? T.SCALE : 1; let top = 0;
+      for (let i = 0; i < g.N; i++) { if (mask[i] & T.SOLID) continue; let x = 0, y = 0, z = 0; for (let d = 1; d < T.Q; d++) { const v = f[d * g.N + i] / k; x += v * T.C[d][0]; y += v * T.C[d][1]; z += v * T.C[d][2]; } const v = Math.hypot(x, y, z) / S.u0; if (!(v <= top)) top = v; }
+      rb.destroy(); return top;
+    }
+    // blows for a while (heights of the tunnel; in honey the change spreads by friction, see blown() in view3d.js)
+    async function blow(S, g, heights) {
+      const from = S.steps, all = [];
+      while ((S.steps - from) * Math.max(S.u0, 10 * S.nu / g.n) / g.n < heights) { const enc = D.dev.createCommandEncoder(); S.advance(enc, 30); const r = S.measure(enc); D.dev.queue.submit([enc.finish()]); all.push(await r()); if (!all[all.length - 1].every(Number.isFinite)) break; }
+      return all;
+    }
+    const cd = (all) => { const late = all.slice(all.length >> 1); return late.reduce((a, f) => a + f[0], 0) / late.length; };
+    say("Card: " + D.name + (D.half ? ", f16" : ", f32") + ", grids " + grids.join(", "));
+    for (const n of grids) {
+      for (const [name, pitch, yaw] of [["ball", 0, 0], ["cube", 30, 30], ["wing", 90, 0], ["wing", -155, 0], ["wing", 25, 45], ["car", 0, 0], ["racer", 0, 90], ["cow", 0, 90], ["geese", 90, 0], ["geese", 0, 0]]) {
+        const { g, built } = setup(name, n, pitch, yaw), S = await T.createGpu(D.dev, g, D.half), row = [], bad = []; let last = null;
+        S.setFlow(...air(0.9, 30, n)); S.setShape(built, true);
+        // one tunnel, one after another, without a rest: a common wind, a storm, a storm in water, honey, the storm again
+        for (const [wind, visc, heights] of [[0.9, 30, 1], [100, 15, 2.5], [100, 1, 2.5], [1, 10000, 1.2], [0.1, 10000, 1.2], [100, 1, 2.5]]) {
+          S.setFlow(...air(wind, visc, n)); const all = await blow(S, g, heights), c = cd(all), top = await fast(S, g, built.mask);
+          if (!(top < 3.5 && Math.abs(c) < 1e5)) bad.push([wind, visc, f3(c), f3(top)]); row.push(wind + "/" + visc + " cd " + f3(c) + " top " + f3(top)); last = c;
+        }
+        test(!bad.length && last > 0 && last < 6, n + "  " + name + " " + pitch + "/" + yaw, bad.length ? bad : row); S.destroy();
+      }
+      // the racer from the side has gaps one cell wide behind its wheels: what was there before may not stay in the drag
+      { const { g, built } = setup("racer", n, 0, 90), said = [];
+        for (const [wind, odd] of [[1, 0], [1, 1], [0.1, 0]]) { const S = await T.createGpu(D.dev, g, D.half); S.setFlow(...air(wind, 10000, n)); S.setShape(built, true); S.setFlow(...air(0.1, 10000, n)); await blow(S, g, 4); const enc = D.dev.createCommandEncoder(); S.advance(enc, 1 + odd); const r = S.measure(enc); D.dev.queue.submit([enc.finish()]); said.push(f3((await r())[0])); S.destroy(); }
+        test(Math.max(...said) / Math.min(...said) < 1.02, n + "  a gap one cell wide keeps no memory of the wind before", said); }
+      // honey: what the gauges say once they start is what they say much later
+      const { g, built } = setup("ball", n), S = await T.createGpu(D.dev, g, D.half); S.setShape(built, true); S.setFlow(...air(0.1, 10000, n));
+      const first = cd((await blow(S, g, WARM)).slice(-2)), later = cd((await blow(S, g, 3 * WARM)).slice(-2)), slow = later * S.u0 * S.u0; S.setFlow(...air(0.2, 10000, n));
+      const twice = cd((await blow(S, g, 3 * WARM)).slice(-2)); S.destroy();
+      test(Math.abs(first / later - 1) < 0.1, n + "  honey: the drag has settled when the gauges start", { first: f3(first), later: f3(later) });
+      test(Math.abs(twice / later - 0.5) < 0.05 && slow > 0, n + "  honey: twice the wind, half the coefficient (Stokes)", { slow: f3(later), twice: f3(twice) });
+    }
+    say((failed ? failed + " FAILED" : "All checks passed") + ", " + ((performance.now() - t0) / 1000).toFixed(0) + " s");
+  }
+
   const btn = document.getElementById("start"), hash = location.hash.slice(1).split(",");
   async function go() {
     if (btn) btn.disabled = true;
     out.textContent = "";
     const say = (line) => { out.textContent += line + "\n"; console.log(line); };
-    try { if (!navigator.gpu) throw new Error("this browser has no WebGPU"); if (hash[0] === "quiz") await quiz(say, hash.length > 1 ? hash.slice(1).map(Number) : [48, 64]); else await all(say); } catch (e) { say("FAIL  " + (e.stack || e)); }
+    try { if (!navigator.gpu) throw new Error("this browser has no WebGPU"); if (hash[0] === "quiz") await quiz(say, hash.length > 1 ? hash.slice(1).map(Number) : [48, 64]); else if (hash[0] === "limits") await limits(say, hash.length > 1 ? hash.slice(1).map(Number) : [64]); else await all(say); } catch (e) { say("FAIL  " + (e.stack || e)); }
     console.log("END"); if (btn) btn.disabled = false;
   }
   if (btn) btn.addEventListener("click", go);
-  if (hash[0] === "auto" || hash[0] === "quiz") go();      // for a run from the command line, the lines go to the console
+  if (hash[0] === "auto" || hash[0] === "quiz" || hash[0] === "limits") go();      // for a run from the command line, the lines go to the console
   window.verify3d = { T, device, measure, compare, setup, go };
 })();

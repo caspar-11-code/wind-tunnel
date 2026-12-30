@@ -196,7 +196,7 @@ async function expert({ send, run, size, open, enter3d, errors }) {
     await sleep(120);
     return run(`const e = document.getElementById("${id}"); return { v: e.value, bad: e.parentNode.classList.contains("is-bad") }`);
   };
-  const text = (id) => run(`return document.getElementById("${id}").textContent`), near = (a, b, e) => Math.abs(a - b) < e;
+  const text = (id) => run(`return document.getElementById("${id}").textContent.replace(/\\u00a0/g, " ")`), near = (a, b, e) => Math.abs(a - b) < e;
   check("units beside the percentages in 2D", (await text("out-speed")) === "85% (0,90 m/s)" && (await text("out-visc")) === "3% (155 mm²/s)", [await text("out-speed"), await text("out-visc")]);
   check("fields are hidden until expert mode is on", await run(`return !document.getElementById("ty-in-speed").offsetParent`));
   await run(`document.querySelector("#controls [data-expert]").click()`);
@@ -204,8 +204,30 @@ async function expert({ send, run, size, open, enter3d, errors }) {
   check("2D: wind typed with a comma", a.v === "0,50" && !a.bad && near(c.speed, 40, 0.01) && (await run("return __wt.sim.u0")) > 0.0449, [a, c]);
   a = await type("ty-in-visc", "500"); check("2D: viscosity typed in", !a.bad && near((await run("return __wt.sim.nu")) / 0.0522, 1, 0.01), a);
   a = await type("ty-in-aoa", "-12.5"); check("2D: a negative angle with a decimal turns the shape", a.v === "−12,5" && (await run("return __wt.sim.parts[0].aoa")) === -12.5, a);
-  a = await type("ty-in-speed", "99"); check("too much: the nearest possible value and a red frame", a.v === "1,00" && a.bad, a);
-  a = await type("ty-in-speed", "abc"); check("not a number: nothing changes", a.v === "1,00" && a.bad, a);
+  // the wide ranges: any wind up to 100 m/s, the same Reynolds number on the grid
+  a = await type("ty-in-speed", "500"); check("too much: the nearest possible value and a red frame", a.v === "100" && a.bad, a);
+  a = await type("ty-in-speed", "abc"); check("not a number: nothing changes", a.v === "100" && a.bad, a);
+  a = await type("ty-in-visc", "15"); c = await run("return { u: __wt.sim.u0, nu: __wt.sim.nu, note: document.getElementById('wide-note').textContent, hidden: document.getElementById('wide-note').hidden }");
+  check("2D: 100 m/s in real air, in small steps of the grid", a.v === "15" && !a.bad && near(c.u, 0.06, 1e-9) && near(c.u / c.nu / (100 * (0.1 / 116) / 15e-6), 1, 0.001), [a, c]);
+  check("2D: a note says where the limit is and that the smallest eddies are estimated", !c.hidden && c.note.includes("360") && c.note.includes("szacuje"), c);
+  a = await type("ty-in-aoa", "170"); check("2D: any angle", a.v === "170" && !a.bad && (await run("return __wt.sim.parts[0].aoa")) === 170, a);
+  await type("ty-in-aoa", "12"); await run(`const t0 = performance.now(); while (performance.now() - t0 < 15000 && !document.getElementById("ro-drag-num").textContent) await new Promise((r) => setTimeout(r, 100)); await new Promise((r) => setTimeout(r, 1500))`);
+  c = await run(`const g = (i) => document.getElementById(i).textContent.replace(/\\u00a0/g, " "), S = __wt.sim; return { drag: g("ro-drag-num"), lift: g("ro-lift-num"), re: g("ro-re"), legend: g("lg-mid"), L: S.charLength(), bad: S.unstable() }`);
+  const read = (x) => { const m = /^\((C[dl]) (−?)([\d,]+); (−?)([\d,]+) (kN|N|mN|µN)\)$/.exec(x) || []; return { c: +(m[3] || "x").replace(",", "."), f: +(m[5] || "x").replace(",", ".") * { kN: 1e3, N: 1, mN: 1e-3, "µN": 1e-6 }[m[6]] }; };
+  const d = read(c.drag), l = read(c.lift), one = 0.5 * 1.2 * 1e4 * c.L * 0.1 / 116 * 0.1;
+  check("2D: drag and lift as a coefficient and a force that belong together", near(d.f / (d.c * one), 1, 0.05) && near(l.f / (l.c * one), 1, 0.05) && d.c > 0.05 && !c.bad, [c, d, l]);
+  check("2D: big numbers in groups, the wind on the colour scale", /^\d+ \d{3}$/.test(c.re) && c.legend === "wiatr (100 m/s)", c);
+  // the wind behind a cylinder pushes it up and down in turns: the word and the number have to say the same at every moment
+  c = await run(`document.querySelector('[data-shape="circle"]').click(); const seen = new Set(), wrong = [], g = (i) => document.getElementById(i).textContent;
+    for (let i = 0; i < 160; i++) { await new Promise((r) => setTimeout(r, 40)); const n = g("ro-lift-num"), w = g("ro-lift-word"); if (!n) continue; const v = +n.replace("−", "-").replace(",", ".").replace(/^\\(Cl\\s*(-?[\\d.]+).*$/, "$1") * 3; seen.add(w); if ((w === "w górę" && !(v > 0.38)) || (w === "w dół" && !(v < -0.38))) wrong.push(w + " " + n); }
+    document.querySelector('[data-shape="airfoil"]').click(); return { seen: [...seen], wrong: wrong.slice(0, 5) }`);
+  check("2D: the word and the number never disagree", c.seen.length > 1 && !c.wrong.length, c);
+  a = await type("ty-in-visc", "10 000"); check("2D: honey, ten thousand typed with a space", /^10.000$/.test(a.v) && !a.bad && (await run("return __wt.sim.nu")) < 0.6001, a);
+  await run(`document.getElementById("mode-academy").click()`); a = await type("ty-in-speed", "99"); check("the academy keeps the range its tasks were checked in", a.v === "1,00" && a.bad && (await run("return document.getElementById('wide-note').hidden")), a);
+  await run(`document.getElementById("mode-quiz").click()`); check("a question does not show the wind on the colour scale", !(await text("lg-mid") + await text("lg-hi")).includes("m/s"), await text("lg-mid"));
+  await run(`document.getElementById("mode-sandbox").click()`); c = await run("return [document.getElementById('ty-in-speed').value, document.getElementById('ty-in-visc').value]"); check("back in the sandbox everything is as it was typed", c[0] === "100" && /^10.000$/.test(c[1]), c);
+  await run(`document.querySelector("#controls [data-expert]").click()`); c = await run("return { ...__wt.sim.ctl, u: __wt.sim.u0, out: document.getElementById('out-speed').textContent.replace(/\\u00a0/g, ' ') }"); check("without expert mode the sliders tell the truth again", c.speed === 100 && c.visc === 100 && c.u === 0.09 && c.out === "100% (1,00 m/s)", c);
+  await run(`document.querySelector("#controls [data-expert]").click()`); await type("ty-in-visc", "300");
   a = await type("ty-re", "50"); await run(`const t0 = performance.now(); while (performance.now() - t0 < 5000 && Math.abs(+document.getElementById("ro-re").textContent - 50) > 1) await new Promise((r) => setTimeout(r, 50))`); check("2D: a Reynolds number sets the viscosity", !a.bad && near(+(await text("ro-re")), 50, 1.1), [a, await text("ro-re")]);
   a = await run("const k = __wt.sim.ctl.preset; return [k, document.getElementById('tool-draw').getAttribute('aria-pressed')].join()");
   await run(`document.getElementById("ty-in-speed").focus()`); await send("Input.dispatchKeyEvent", { type: "keyDown", key: "e", code: "KeyE", text: "e" });
@@ -215,6 +237,15 @@ async function expert({ send, run, size, open, enter3d, errors }) {
   a = await type("ty-in3-yaw", "−37,5"); check("3D: turned by typing", (await run("return __wt.three.debug.ctl.yaw")) === -37.5, a);
   a = await type("ty-in3-at", "62"); check("3D: the slice moves by typing", (await run("return __wt.three.debug.ctl.at")) === 62, a);
   a = await type("ty3-re", "400"); check("3D: a Reynolds number sets the viscosity", near(await run("return __wt.three.debug.stats.Re"), 400, 1), a);
+  a = [await type("ty-in3-speed", "100"), await type("ty-in3-visc", "15")];
+  await run(`const t0 = performance.now(); while (performance.now() - t0 < 25000 && !(__wt.three.debug.stats.settled && document.getElementById("ro-drag-num").textContent)) await new Promise((r) => setTimeout(r, 100)); await new Promise((r) => setTimeout(r, 900))`);
+  c = await run(`const g = (i) => document.getElementById(i).textContent.replace(/\\u00a0/g, " "), D = __wt.three.debug; return { drag: g("ro-drag-num"), area: D.body.area, Re: D.stats.Re, u: D.sim.u0, force: [...D.force], note: g("wide3-note"), hidden: document.getElementById("wide3-note").hidden }`);
+  check("3D: 100 m/s in real air", a.every((x) => !x.bad) && near(c.u, 0.09, 1e-6) && c.Re > 1e5 && c.force.every(Number.isFinite) && !c.hidden && c.note.includes("szacuje"), [a, c]);
+  const t3 = read(c.drag); check("3D: the drag as a coefficient and a force that belong together", near(t3.f / (t3.c * 0.5 * 1.2 * 1e4 * c.area * 0.01), 1, 0.05), [c, t3]);
+  await run(`document.querySelector('[data-shape3="wing"]').click()`); a = await type("ty-in3-pitch", "−120"); check("3D: any tilt", a.v === "−120" && !a.bad && (await run("return __wt.three.debug.ctl.pitch")) === -120, a);
+  await run(`document.querySelector("#controls3 [data-expert], .controls--3d [data-expert]").click()`); c = await run("const c = __wt.three.debug.ctl; return [c.speed, c.visc, c.pitch, document.getElementById('wide3-note').hidden]");
+  check("3D: without expert mode everything comes back to the sliders", c[0] === 100 && c[1] >= 0 && c[2] === -25 && c[3], c);
+  await run(`document.querySelector("#controls3 [data-expert], .controls--3d [data-expert]").click(); document.getElementById("mode-sandbox").click()`);
   await open("en"); check("expert mode is remembered", (await run("return document.documentElement.classList.contains('expert') && !!document.getElementById('ty-in-speed').offsetParent")) && (await run("return document.getElementById('ty-in-speed').value")) === "0.90");
   check("expert: no errors on the page", !errors.length, errors);
 }
@@ -238,7 +269,8 @@ async function tasks({ run, size, open, errors }) {
   const bad = [];
   for (let k = 0; k < 6; k++) {
     await run("const q = __wt.quiz; [...document.querySelectorAll('.q-opt')].find((b) => b.dataset.val === q.answer).click()");
-    const done = await until('__wt.quiz.phase === "verdict"', 26000), r = await run(`const q = __wt.quiz, x = document.getElementById("q-explain").textContent, m = q.measured && q.measured.map((v) => v[1]);
+    // on a busy card a verdict falls after 20 s, and a scene that turns is measured twice
+    const done = await until('__wt.quiz.phase === "verdict"', 45000), r = await run(`const q = __wt.quiz, x = document.getElementById("q-explain").textContent, m = q.measured && q.measured.map((v) => v[1]);
       const top = q.measured && q.measured.find((v) => v[1] === 100)[0], want = { drag3: (k) => k !== "n3_" + q.answer, push3: (k) => k === "m3_side", lead3: (k) => k === "opt_leader" }[q.scenario.type];
       return { type: q.scenario.type, ok: q.log.at(-1), text: x.length > 30 && !/^ex_/.test(x) && !document.querySelector("#quiz").innerText.match(/(^|\\s)(q|st|opt|n3|m3|ex)3?_/), measured: !want || (m ? want(top) : q.late), numbers: q.measured, late: q.late }`);     // late: the card was too busy, then no numbers are shown
     if (!done || !r.ok || !r.text || !r.measured) bad.push(r);

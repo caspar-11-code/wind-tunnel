@@ -12,7 +12,8 @@ const check = (name, ok, note) => { if (!ok) failed++; console.log((ok ? "PASS  
 const shape = T.SHAPES.cow, clay = T.compile(shape, true), ground = 1 / 64;
 const spread = (list) => Math.hypot(...[0, 1, 2].map((k) => Math.max(...list.map((p) => p[k])) - Math.min(...list.map((p) => p[k]))));
 
-let stretch = 0, deep = 0, still = 9, wild = 0, calm = 9, turnedOver = 0, busy = 0, frames = 0, sane = true;
+let stretch = 0, deep = 0, still = 9, wild = 0, calm = 9, turnedOver = 0, sane = true;
+const busy = [];
 for (const wind of [0, 0.85, 1]) for (const yaw of [0, 45, 90, 180, -90]) {
   const body = L.create(shape.loose, clay);
   body.place(T.pose(shape, 0, yaw), ground);
@@ -20,7 +21,7 @@ for (const wind of [0, 0.85, 1]) for (const yaw of [0, 45, 90, 180, -90]) {
   for (let f = 0; f < 900; f++) {                               // 15 seconds at 60 frames a second
     const t0 = performance.now();
     body.move(1 / 60, wind); const data = body.skin();
-    busy += performance.now() - t0; frames++;
+    busy.push(performance.now() - t0);
     if (f < 120) continue;
     if (f % 30 === 0 && !data.every(Number.isFinite)) sane = false;
     tails.forEach((r, k) => {
@@ -39,7 +40,8 @@ check("ropes keep their length", stretch < 0.05, (100 * stretch).toFixed(1) + " 
 check("tail and tongue stay out of the body", deep < 0.004, deep.toFixed(4));
 check("tail and tongue never stop moving", still > 0.006, "least in a second " + still.toFixed(4));
 check("the udder never stops moving and stays on", calm > 0.003 && wild < 0.035, calm.toFixed(4) + " to " + wild.toFixed(4));
-check("a frame is cheap", busy / frames < 0.6, (busy / frames).toFixed(3) + " ms");
+const usual = busy.sort((a, b) => a - b)[busy.length >> 1];                 // the median: another busy program must not fail this
+check("a frame is cheap", usual < 0.6, usual.toFixed(3) + " ms");
 
 // the wind carries the tail with it: it points downwind whichever way the cow stands
 for (const yaw of [0, 90, 180, -90]) {

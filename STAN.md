@@ -5,11 +5,12 @@ Ostatnia zmiana: 2026-12-30. Repozytorium: `C:\Users\hkacp\dev\wind-tunnel` (kop
 ## Gdzie jesteśmy
 
 - DONE: wersja 2.3 opublikowana 2026-12-30 (commit c6a91b7), a w niej transza 1, czyli zakładka 3D (beta). Kacper sprawdził ją na komputerze, telefonie i starszym iPadzie: działa płynnie, na telefonie nawet lepiej niż na komputerze.
-- REVIEW: wersja 2.4 gotowa na gałęzi `krowa-gesi-ekspert`, tylko lokalnie, nieopublikowana. Czeka na słowo Kacpra. W środku: krowa z niespodzianką (ogon, wymiona, język), klucz gęsi, prawdziwe jednostki przy procentach, tryb ekspert z wpisywaniem, 12 pytań 3D w „Zgadnij”, rozdział 6 Akademii w 3D. Na telefonie i iPadzie Kacpra jeszcze nie sprawdzona.
+- DONE: wersja 2.4 opublikowana 2026-12-30 (commity 49c26ef i 9b401f4), sprawdzona na działającej stronie w Chrome na komputerze. W środku: krowa z niespodzianką (ogon, wymiona, język), klucz gęsi, prawdziwe jednostki przy procentach, tryb ekspert z wpisywaniem, 12 pytań 3D w „Zgadnij”, rozdział 6 Akademii w 3D. Czeka na próbę Kacpra na telefonie i iPadzie.
+- TODO, drobne: w zakładce 3D gęsi widać prawie z boku, więc zasłaniają je strzałki i przekrój. Pomysł: po wybraniu gęsi kamera z góry, jak w zadaniu 18.
 - Tryb „Zgadnij” ma 42 pytania 2D i 12 pytań 3D, bez powtórek i z licznikiem poznanych, osobnym dla każdej talii. Akademia ma 18 zadań w sześciu rozdziałach (bez WebGPU 15 w pięciu).
 - Analiza, pomiary i lista zadań w transzach: `docs/analizy/2026-12-30-tunel-3d.md`.
 - Kolejność ustalona z Kacprem: 1 zakładka z kształtami, 2 glina jak w Spore, 2b kanciaste bryły, 3 pliki 3D, potem skany z gotowych aplikacji i realne warunki.
-- Następny krok: po zgodzie Kacpra scalić gałąź z `main` i wypchnąć (to publikuje), sprawdzić pliki na stronie i podbić same numery `?v=` drugim commitem. Potem transza 2 (glina).
+- Następny krok: uwagi Kacpra po próbie 2.4, potem transza 2 (glina jak w Spore).
 - Na później (osobne zadanie): Akademia rozbudowana w prawdziwy kurs krok po kroku, najpierw 2D, potem 3D. Opis w tym samym pliku analizy.
 
 ## Publikacja

@@ -130,6 +130,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       aoa: "Angle of attack",
       aoa_off: "Tilts ready-made shapes only.",
       flow_hint: "More wind and less viscosity mean more vortices.",
+      units_hint: "Real units, for a model tunnel {cm}\u00a0cm high. Everyday air: 15\u00a0mm²/s.",
+      expert: "Expert mode", expert_sub: "type in every value",
+      a_expert_on: "Expert mode is on. Every slider has a field to type in.", a_expert_off: "Expert mode is off.",
+      x_range: "from {a} to {b} {u}",
       a_reset: "Flow restarted.",
       a_unstable: "The flow became unstable and was restarted. Try more viscosity or less wind.",
 
@@ -457,6 +461,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       aoa: "Kąt natarcia",
       aoa_off: "Przechyla tylko gotowe kształty.",
       flow_hint: "Więcej wiatru i mniejsza lepkość to więcej wirów.",
+      units_hint: "Prawdziwe jednostki, dla modelu tunelu o wysokości {cm}\u00a0cm. Zwykłe powietrze: 15\u00a0mm²/s.",
+      expert: "Tryb ekspert", expert_sub: "wpisz każdą wartość z klawiatury",
+      a_expert_on: "Tryb ekspert włączony. Przy każdym suwaku jest pole do wpisania wartości.", a_expert_off: "Tryb ekspert wyłączony.",
+      x_range: "od {a} do {b} {u}",
       a_reset: "Przepływ uruchomiony od nowa.",
       a_unstable: "Przepływ stracił stabilność i ruszył od nowa. Zwiększ lepkość albo zmniejsz prędkość wiatru.",
 

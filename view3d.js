@@ -268,7 +268,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     let force = null, reading = false, warmFrom = 0, scale = 1, spoken = "", lastRo = 0, fps = 60, lastFrame = 0, lutKey = "";
     const meshes = {}, clays = {}, skins = {};
     let dangle = null, lastSway = 0;                 // the parts of the shape that flutter, if it has any
-    const u0Of = (s) => 0.03 + (s - 20) / 80 * 0.06, nuOf = (v) => 1e-5 * Math.pow(100, v / 100);
+    const u0Of = host.u0Of, nuOf = (v) => 1e-5 * Math.pow(100, v / 100), viscOf = (nu) => 50 * Math.log10(nu / 1e-5);
     const cap = (n) => Math.round(n * 3 / 16);   // more steps than this and the wind is too quick for the eye
 
     /* ---------------- accuracy ---------------- */
@@ -388,17 +388,22 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     canvas.dataset.cur = "grab";
 
     /* ---------------- controls ---------------- */
-    const signed = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v) + "°";
-    const slider = (id, fmt) => ({ in: el("in3-" + id), out: el("out3-" + id), fmt });
-    const sl = {
-      pitch: slider("pitch", signed), yaw: slider("yaw", signed),
-      speed: slider("speed", (v) => host.percent(Math.round((v - 20) / 80 * 100))), visc: slider("visc", host.percent), at: slider("at", host.percent),
-    };
-    for (const k in sl) sl[k].in.addEventListener("input", () => {
-      ctl[k] = +sl[k].in.value; host.paintSlider(sl[k]); dirtyView = true;
+    const VISC = host.viscosity(nuOf, viscOf, host.TUNNEL_MM);
+    const slider = (k, fmt, real) => host.slider("in3-" + k, "out3-" + k, fmt, real, (v) => {
+      ctl[k] = v; host.paintSlider(sl[k], v); dirtyView = true;
       if (k === "pitch" || k === "yaw") dirtyShape = true;
       if ((k === "speed" || k === "visc") && sim && !busy) { flow(); force = null; warmFrom = sim.steps; }
-    }, alive);
+    });
+    const sl = {
+      pitch: slider("pitch", host.degrees, host.ANGLE), yaw: slider("yaw", host.degrees, host.ANGLE),
+      speed: slider("speed", host.windText, host.WIND), visc: slider("visc", host.viscText(VISC), VISC), at: slider("at", host.percent, host.PLAIN),
+    };
+    for (const k in sl) sl[k].in.addEventListener("input", () => sl[k].use(+sl[k].in.value), alive);
+    const reField = host.reynoldsField("ty3-re", {
+      get: () => (body ? reynolds() : 0),
+      range: () => [100, 0].map((v) => u0Of(ctl.speed) * body.size / nuOf(v)),
+      set: (re) => sl.visc.use(clamp(viscOf(u0Of(ctl.speed) * body.size / re), 0, 100)),
+    });
     all("[data-shape3]").forEach((b) => b.addEventListener("click", () => {
       const s = T.SHAPES[b.dataset.shape3], floor = !!(T.SHAPES[ctl.shape].floor), other = b.dataset.shape3 !== ctl.shape;
       ctl.shape = b.dataset.shape3; ctl.pitch = s.pitch || 0; ctl.yaw = 0;
@@ -413,9 +418,9 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       all("[data-shape3]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.shape3 === ctl.shape)));
       all("[data-cut3]").forEach((b) => host.press(b, b.dataset.cut3 === ctl.cut));
       all("[data-level3]").forEach((b) => { host.press(b, +b.dataset.level3 === ctl.level); b.disabled = +b.dataset.level3 > 0 && !fits(+b.dataset.level3); });
-      for (const k in sl) { sl[k].in.value = ctl[k]; host.paintSlider(sl[k]); }
       sl.pitch.in.disabled = !free; el("row3-pitch").classList.toggle("is-off", !free);
       sl.at.in.disabled = ctl.cut === "none"; el("row3-at").classList.toggle("is-off", ctl.cut === "none");
+      for (const k in sl) host.paintSlider(sl[k], ctl[k]);
       el("hint3-shape").textContent = t(free ? "hint3_free" : "hint3_road");
       el("info3").textContent = g ? host.fill("info3", { card, grid: g.nx + " × " + g.ny + " × " + g.nz }) : "";
     }
@@ -441,6 +446,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       const ld = f && f[0] > 0.01 ? f[1] / f[0] : NaN;
       el("ro-ld").textContent = Number.isFinite(ld) ? (ld < -0.05 ? "−" : "") + host.num(Math.abs(ld), 1) : dash;
       el("ro-fps").textContent = Math.round(fps);
+      if (host.expert) reField.paint();
       if (f && !host.paused) { const s = host.fill("sr_status", { r: t("reg3_" + r), d: dw, l: lw }); if (s !== spoken) { spoken = s; el("sr-status").textContent = s; } }
     }
 

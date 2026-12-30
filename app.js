@@ -76,11 +76,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     all("[data-i18n-aria]").forEach((n) => n.setAttribute("aria-label", t(n.dataset.i18nAria)));
     all("[data-i18n-title]").forEach((n) => n.setAttribute("title", t(n.dataset.i18nTitle)));
     el("help-body").innerHTML = HELP[lang];
+    all("[data-units]").forEach((n) => { n.textContent = fill("units_hint", { cm: n.dataset.units === "3d" || !sim ? TUNNEL_MM / 10 : Math.round(sim.ny * CELL_MM / 10) }); });
     renderThemeButton();
     setPaused(paused);
     renderLegend();
     if (three) three.refresh();
     if (sim) {
+      for (const k in sliders) paintSlider(sliders[k], sliders[k].v);           // the decimal comma, names for screen readers
       el("note").textContent = t(mode === "3d" ? "disclaimer3" : "disclaimer");
       syncShapeUI();
       if (mode === "quiz" && quiz.scenario) { buildOptions(); renderQuiz(); }      // elsewhere the tunnel holds other shapes
@@ -509,24 +511,122 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   /* ---------------- controls ---------------- */
   const u0Of = (s) => 0.03 + (s - 20) / 80 * 0.06;
   const nuOf = (v) => 0.012 + (v / 100) * 0.14;
-  const percent = (v) => v + "%";
+  const percent = (v) => Math.round(v) + "%";
+  const degrees = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + num(Math.abs(v), v % 1 ? 1 : 0) + "°";
+  // Real units for the wind and the air. The picture depends only on the Reynolds number, so one size may be chosen
+  // freely: the model tunnel is 10 cm high (116 cells; a phone counts 82 of the same cells, so 7 cm) and the strongest
+  // wind is 1 m/s. The viscosity in mm²/s follows from that. Real air at 20 °C has about 15 mm²/s.
+  const MS = 1 / 0.09, TUNNEL_MM = 100, CELL_MM = TUNNEL_MM / 116;
+  const mm2 = (nu, mm) => nu * MS * mm * 1000;               // from the units of the solver; mm: the length its viscosity is counted in
+  const brief = (v) => num(v, v < 9.95 ? 1 : 0);
+  // What a slider means in real units, there (get) and back (set). The wind is the same in 2D and 3D.
+  const WIND = { unit: "m/s", digits: 2, get: (v) => u0Of(v) * MS, set: (r) => 20 + (r / MS - 0.03) / 0.06 * 80 };
+  const viscosity = (nu, back, mm) => ({ unit: "mm²/s", digits: 1, get: (v) => mm2(nu(v), mm), set: (r) => back(r / MS / mm / 1000) });
+  const PLAIN = { unit: "%", digits: 0, get: (v) => v, set: (r) => r }, ANGLE = { unit: "°", digits: 1, get: (v) => v, set: (r) => r };
+  const windText = (v) => percent((v - 20) / 80 * 100) + " (" + num(WIND.get(v), 2) + " m/s)";
+  const viscText = (real) => (v) => percent(v) + " (" + brief(real.get(v)) + " mm²/s)";
+
+  /* Every slider can also be typed in, in expert mode. use(v): what to do with a new value, exact to the last digit;
+     the slider itself only shows the nearest step. */
+  const typed = new Map();                                    // the text field of a slider, made once
+  function slider(id, out, fmt, real, use) {
+    const s = { in: el(id), out: el(out), fmt, real, use, v: +el(id).value };
+    let f = typed.get(id);
+    if (!f) {
+      const box = document.createElement("span"), field = document.createElement("input"), unit = document.createElement("i"), ends = document.createElement("small");
+      box.className = "type"; ends.className = "type__ends"; ends.setAttribute("aria-hidden", "true");
+      Object.assign(field, { type: "text", id: "ty-" + id, autocomplete: "off", spellcheck: false, enterKeyHint: "done" });
+      field.inputMode = +s.in.min < 0 ? "text" : "decimal";   // the number pad of a phone has no minus
+      box.append(field, unit); s.out.after(box); s.in.after(ends);
+      typed.set(id, f = { field, unit, ends, owner: s });
+      field.addEventListener("focus", () => { box.classList.remove("is-bad"); field.select(); });
+      field.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); field.blur(); } else if (e.key === "Escape") { paintTyped(f.owner); field.blur(); } });
+      field.addEventListener("change", () => commit(f.owner));
+      for (const what of ["click", "pointerdown"]) box.addEventListener(what, (e) => e.stopPropagation());
+    }
+    f.owner = s; s.typed = f;
+    return s;
+  }
+  const readNumber = (text) => { const v = text.trim().replace(/[−–]/g, "-").replace(",", ".").replace(/[^\d.+-].*$/, ""); return v === "" ? NaN : +v; };
+  const ends = (s) => [s.real.get(+s.in.min), s.real.get(+s.in.max)];
+  // as many digits as say something: 0,50 m/s, but 20° and 1456 mm²/s
+  function show(s, r) {
+    const v = Math.abs(r), d = s.real.unit === "m/s" ? 2 : v >= 999.5 || Math.abs(v - Math.round(v)) < 0.05 ? 0 : s.real.digits;
+    return (r < 0 && v >= 0.05 ? "−" : "") + num(v, d);
+  }
+  const range = (a, b, unit) => fill("x_range", { a, b, u: unit }).replace(" °", "°").trim();
+  function paintTyped(s) {
+    const { field, unit, ends: line } = s.typed, name = s.in.closest("label").querySelector("[data-i18n]").textContent, [a, b] = ends(s);
+    field.value = show(s, s.real.get(s.v)); field.disabled = s.in.disabled; unit.textContent = s.real.unit;
+    line.textContent = range(show(s, a), show(s, b), s.real.unit);
+    field.setAttribute("aria-label", name + ", " + line.textContent);
+  }
+  function commit(s) {
+    const { field } = s.typed, r = readNumber(field.value), [a, b] = ends(s), slack = 0.5 * Math.pow(10, -s.real.digits), bad = !Number.isFinite(r) || r < a - slack || r > b + slack;
+    if (Number.isFinite(r)) s.use(clamp(s.real.set(clamp(r, a, b)), +s.in.min, +s.in.max));
+    paintTyped(s);
+    field.parentNode.classList.remove("is-bad");
+    if (bad) refuse(field, s.typed.ends.textContent);
+  }
+  function refuse(field, why) {                               // out of range: the nearest possible value, and a sign that it is not what was typed
+    void field.offsetWidth; field.parentNode.classList.add("is-bad");       // the look at the width lets the shake start again
+    announce(why);
+  }
+  let expert = store.get("gt.tunnel.expert") === "1";
+  function setExpert(on) {
+    expert = on; store.set("gt.tunnel.expert", on ? "1" : "0");
+    document.documentElement.classList.toggle("expert", on);
+    all("[data-expert]").forEach((b) => b.setAttribute("aria-pressed", String(on)));
+  }
+  // The Reynolds number typed in: the viscosity follows, for the shape and the wind that are there now.
+  function reynoldsField(id, o) {
+    const field = el(id), line = el(id + "-ends");
+    const f = {
+      paint() {
+        const re = o.get(), [a, b] = re > 0 ? o.range() : [0, 0];
+        field.disabled = !(re > 0);
+        if (document.activeElement !== field) field.value = re > 0 ? num(re, re < 99.5 ? 1 : 0) : "";
+        line.textContent = re > 0 ? range(num(a, a < 9.95 ? 1 : 0), num(b, 0), "") : "";
+      },
+    };
+    field.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); field.blur(); } else if (e.key === "Escape") { field.value = ""; field.blur(); } };
+    field.onfocus = () => { field.parentNode.classList.remove("is-bad"); field.select(); };
+    field.onchange = () => {
+      const re = readNumber(field.value), [a, b] = o.range();
+      if (re > 0) o.set(clamp(re, a, b));
+      field.parentNode.classList.remove("is-bad");
+      if (!(re >= a * 0.995 && re <= b * 1.005)) refuse(field, line.textContent);
+      field.blur(); f.paint();
+    };
+    return f;
+  }
+
+  const VISC = viscosity(nuOf, (nu) => (nu - 0.012) / 0.14 * 100, CELL_MM);
   const sliders = {
-    brush: { in: el("in-brush"), out: el("out-brush"), fmt: String },
-    speed: { in: el("in-speed"), out: el("out-speed"), fmt: (v) => percent(Math.round((v - 20) / 80 * 100)) },
-    visc: { in: el("in-visc"), out: el("out-visc"), fmt: percent },
-    aoa: { in: el("in-aoa"), out: el("out-aoa"), fmt: (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v) + "°" },
+    brush: slider("in-brush", "out-brush", (v) => String(Math.round(v)), { unit: "", digits: 0, get: (v) => v, set: Math.round }, (v) => { brush = v; paintSlider(sliders.brush, v); }),
+    speed: slider("in-speed", "out-speed", windText, WIND, (v) => setFlow({ speed: v })),
+    visc: slider("in-visc", "out-visc", viscText(VISC), VISC, (v) => setFlow({ visc: v })),
+    aoa: slider("in-aoa", "out-aoa", degrees, ANGLE, (v) => { setFlow({ aoa: v }); if (sim.ctl.preset) stamp(sim.ctl.preset, sim.ctl.aoa); }),
   };
-  function paintSlider(s) {
-    const lo = +s.in.min, hi = +s.in.max, v = +s.in.value, p = (v - lo) / (hi - lo), zero = lo < 0 ? -lo / (hi - lo) : -1;
+  const reField = reynoldsField("ty-re", {
+    get: () => reNow(),
+    range: () => [100, 0].map((v) => sim.u0 * sim.charLength() / nuOf(v)),
+    set: (re) => setFlow({ visc: clamp((sim.u0 * sim.charLength() / re - 0.012) / 0.14 * 100, 0, 100) }),
+  });
+  // v: the exact value, when it was typed in or set by the page
+  function paintSlider(s, exact) {
+    if (exact !== undefined) s.in.value = exact;
+    const lo = +s.in.min, hi = +s.in.max, v = s.v = exact === undefined ? +s.in.value : exact, p = (v - lo) / (hi - lo), zero = lo < 0 ? -lo / (hi - lo) : -1;
     const at = (q) => "calc(" + (q * 100).toFixed(2) + "% + " + (9 - 18 * q).toFixed(2) + "px)";   // centre of the 18 px thumb
     s.in.style.setProperty("--a", zero < 0 ? "0%" : at(Math.min(p, zero)));
     s.in.style.setProperty("--b", at(Math.max(p, zero)));
     s.out.textContent = s.fmt(v);
+    paintTyped(s);
   }
   // Put a full set of flow settings on the sliders and into the solver on screen.
   function setFlow(c) {
     Object.assign(sim.ctl, c);
-    for (const k of ["speed", "visc", "aoa"]) { sliders[k].in.value = sim.ctl[k]; paintSlider(sliders[k]); }
+    for (const k of ["speed", "visc", "aoa"]) paintSlider(sliders[k], sim.ctl[k]);
     sim.setParams(u0Of(sim.ctl.speed), nuOf(sim.ctl.visc));
   }
   function stamp(shape, aoa) {
@@ -550,6 +650,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     all(".preset[data-shape]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.shape === p)));
     sliders.aoa.in.disabled = !tilts;
     el("aoa-row").classList.toggle("is-off", !tilts);
+    paintTyped(sliders.aoa);
     el("flow-hint").textContent = t(tilts ? "flow_hint" : "aoa_off");
     syncMoveUI();
   }
@@ -625,6 +726,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const ld = relLD();
     el("ro-ld").textContent = !f || sim.Fx <= 0.001 ? dash : (ld < -0.05 ? "−" : "") + num(Math.abs(ld), 1);
     el("ro-fps").textContent = Math.round(fps);
+    if (expert) reField.paint();
 
     // screen readers: speak only when the words change, not on every tick
     if (f && !paused) {
@@ -1346,6 +1448,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   let three = null, loading3d = null;
   const host3d = {
     el, all, t, fill, num, clamp, store, press, paintSlider, percent, announce,
+    slider, reynoldsField, degrees, windText, viscText, viscosity, u0Of, WIND, PLAIN, ANGLE, TUNNEL_MM, get expert() { return expert; },
     get theme() { return theme; }, get pal() { return PAL[theme]; }, lut: (f) => lutFor(theme, f),
     get field() { return field; }, get smoke() { return smokeOn; }, get forces() { return forcesOn; }, get paused() { return paused; },
     touched() { el("hint3").classList.add("is-hidden"); store.set("gt.tunnel.3d.seen", "1"); },
@@ -1427,13 +1530,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     }));
     on("btn-clear", () => { wipe(); wakeBuf = []; showHint(true); });
 
-    sliders.brush.in.addEventListener("input", () => { brush = +sliders.brush.in.value; paintSlider(sliders.brush); });
-    sliders.speed.in.addEventListener("input", () => setFlow({ speed: +sliders.speed.in.value }));
-    sliders.visc.in.addEventListener("input", () => setFlow({ visc: +sliders.visc.in.value }));
-    sliders.aoa.in.addEventListener("input", () => {
-      setFlow({ aoa: +sliders.aoa.in.value });
-      if (sim.ctl.preset) stamp(sim.ctl.preset, sim.ctl.aoa);
-    });
+    for (const k in sliders) sliders[k].in.addEventListener("input", () => sliders[k].use(+sliders[k].in.value));
+    all("[data-expert]").forEach((b) => b.addEventListener("click", () => { setExpert(!expert); announce(t(expert ? "a_expert_on" : "a_expert_off")); }));
 
     all(".field-btn").forEach((b) => b.addEventListener("click", () => setField(b.dataset.field, true)));
     const toggle = (id, get, set) => on(id, () => { set(!get()); el(id).classList.toggle("is-on", get()); el(id).setAttribute("aria-pressed", String(get())); });
@@ -1455,6 +1553,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     document.addEventListener("keydown", (e) => {
       if (mode === "quiz" || e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
       const k = e.key.toLowerCase(), tag = e.target.tagName;
+      if (tag === "INPUT" && e.target.type === "text") return;                 // a value is being typed in
       if (mode === "3d") {
         if (tag !== "INPUT" && three && three.key(k, e.shiftKey)) { e.preventDefault(); host3d.touched(); return; }
         if ("dem".includes(k)) return;         // the drawing tools belong to the 2D tunnel
@@ -1567,6 +1666,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     buildSims();
     wire();
     paintSlider(sliders.brush);
+    setExpert(expert);
     setFlow({});
     sim.resetFlow();
     stamp("airfoil", sim.ctl.aoa);

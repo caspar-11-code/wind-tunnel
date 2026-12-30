@@ -79,6 +79,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     <symbol id="i-press" viewBox="0 0 24 24"><path d="M4 12h16"/><path d="M12 3.6v5.2M9.7 6.6 12 8.9l2.3-2.3"/><path d="M12 20.4v-5.2M9.7 17.4l2.3-2.3 2.3 2.3"/></symbol>
     <symbol id="i-off" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/><path d="m6.1 6.1 11.8 11.8"/></symbol>
     <symbol id="i-smoke" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.7"/><path d="M2.8 9.6c3.8 0 5-3.8 9.2-3.8s5.4 3.8 9.2 3.8"/><path d="M2.8 14.4c3.8 0 5 3.8 9.2 3.8s5.4-3.8 9.2-3.8"/></symbol>
+    <symbol id="i-type" viewBox="0 0 24 24"><rect x="3.400" y="6.400" width="17.200" height="11.200" rx="2.400"/><path d="M7.200 9.700v4.600"/><path d="M10.800 14.300h6"/></symbol>
     <symbol id="i-forces" viewBox="0 0 24 24"><path d="M6.4 17.6V4.6"/><path d="M3.6 7.4l2.8-2.8 2.8 2.8"/><path d="M6.4 17.6h13"/><path d="m16.6 14.8 2.8 2.8-2.8 2.8"/></symbol>
     <symbol id="i-move" viewBox="0 0 24 24"><path d="M12 3.8v16.4M3.8 12h16.4"/><path d="m9.3 6.5 2.7-2.7 2.7 2.7M9.3 17.5l2.7 2.7 2.7-2.7M6.5 9.3 3.8 12l2.7 2.7M17.5 9.3l2.7 2.7-2.7 2.7"/></symbol>
     <symbol id="i-center" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 3v5M12 16v5M3 12h5M16 12h5"/></symbol>
@@ -260,6 +261,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
     <!-- Controls -->
     <section class="controls" id="controls" aria-label="Controls" data-i18n-aria="aria_controls">
+      <button class="expert-btn card" type="button" data-expert aria-pressed="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-type"></use></svg><span><b data-i18n="expert">Expert mode</b><small data-i18n="expert_sub">type in every value</small></span><i class="switch" aria-hidden="true"></i></button>
       <div class="panel card">
         <div class="panel__head">
           <h2 data-i18n="grp_shape">Shape</h2>
@@ -293,16 +295,21 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
           <span class="slider__top"><span data-i18n="visc">Viscosity</span><output id="out-visc" for="in-visc">–</output></span>
           <input id="in-visc" type="range" min="0" max="100" step="1" value="3" />
         </label>
+        <label class="slider slider--re" for="ty-re">
+          <span class="slider__top"><span data-i18n="ro_re">Reynolds number</span><span class="type"><input id="ty-re" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" /><i></i></span></span>
+          <small class="type__ends" id="ty-re-ends" aria-hidden="true"></small>
+        </label>
         <label class="slider" for="in-aoa" id="aoa-row">
           <span class="slider__top"><span data-i18n="aoa">Angle of attack</span><output id="out-aoa" for="in-aoa">–</output></span>
           <input id="in-aoa" type="range" min="-25" max="25" step="1" value="20" />
         </label>
-        <p class="panel__hint" id="flow-hint">More wind and less viscosity mean more vortices.</p>
+        <p class="panel__hint"><span id="flow-hint">More wind and less viscosity mean more vortices.</span> <span data-units="2d">Real units, for a model tunnel 10 cm high. Everyday air: 15 mm²/s.</span></p>
       </div>
     </section>
 
     <!-- Controls of the 3D tunnel -->
     <section class="controls controls--3d" id="controls-3d" hidden aria-label="Controls" data-i18n-aria="aria_controls">
+      <button class="expert-btn card" type="button" data-expert aria-pressed="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-type"></use></svg><span><b data-i18n="expert">Expert mode</b><small data-i18n="expert_sub">type in every value</small></span><i class="switch" aria-hidden="true"></i></button>
       <div class="panel card">
         <div class="panel__head"><h2 data-i18n="grp_shape">Shape</h2></div>
         <div class="presets presets--3" role="group" aria-label="Ready-made shapes" data-i18n-aria="aria_presets">
@@ -335,6 +342,11 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
           <span class="slider__top"><span data-i18n="visc">Viscosity</span><output id="out3-visc" for="in3-visc">–</output></span>
           <input id="in3-visc" type="range" min="0" max="100" step="1" value="22" />
         </label>
+        <label class="slider slider--re" for="ty3-re">
+          <span class="slider__top"><span data-i18n="ro_re">Reynolds number</span><span class="type"><input id="ty3-re" type="text" inputmode="decimal" autocomplete="off" enterkeyhint="done" /><i></i></span></span>
+          <small class="type__ends" id="ty3-re-ends" aria-hidden="true"></small>
+        </label>
+        <p class="panel__hint" data-units="3d">Real units, for a model tunnel 10 cm high. Everyday air: 15 mm²/s.</p>
       </div>
 
       <div class="panel card">

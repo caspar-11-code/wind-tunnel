@@ -54,10 +54,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   </script>
 
   <script src="theme.js?v=2"></script>
-  <link rel="stylesheet" href="styles.css?v=14" />
-  <script src="i18n.js?v=6" defer></script>
+  <link rel="stylesheet" href="styles.css?v=15" />
+  <script src="i18n.js?v=7" defer></script>
   <script src="sim.js?v=15" defer></script>
-  <script src="app.js?v=27" defer></script>
+  <script src="app.js?v=28" defer></script>
 </head>
 <body>
   <!-- One icon set for the whole page: 24 px grid, 1.75 px round strokes (see .ic in styles.css) -->
@@ -69,6 +69,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     <symbol id="i-sandbox" viewBox="0 0 24 24"><path d="M3 8.6h10.3a2.6 2.6 0 1 0-2.5-3.3"/><path d="M3 12.4h15.1a2.8 2.8 0 1 1-2.7 3.6"/><path d="M3 16.2h6.9a2.2 2.2 0 1 1-2.1 2.9"/></symbol>
     <symbol id="i-quiz" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.6"/><circle cx="12" cy="12" r="4.6"/><path d="M12 12v.01"/></symbol>
     <symbol id="i-academy" viewBox="0 0 24 24"><path d="M12 5.2 2.8 9.6l9.2 4.3 9.2-4.3L12 5.2Z"/><path d="M6.6 11.6v4.2c0 1.4 2.4 2.7 5.4 2.7s5.4-1.3 5.4-2.7v-4.2"/><path d="M21.2 9.6v5"/></symbol>
+    <symbol id="i-cube" viewBox="0 0 24 24"><path d="m12 3.4 7.6 4.3v8.6L12 20.6l-7.600-4.300V7.700L12 3.400Z"/><path d="m4.600 7.900 7.400 4.200 7.400-4.200"/><path d="M12 12.100v8.300"/></symbol>
+    <symbol id="i-turn" viewBox="0 0 24 24"><ellipse cx="12" cy="12" rx="9" ry="3.800"/><path d="m8.700 18.200 2.500-2.400-2.500-2.300"/></symbol>
     <symbol id="i-draw" viewBox="0 0 24 24"><path d="m4.6 19.4 1-4.1L16.2 4.7a1.9 1.9 0 0 1 2.7 0l.4.4a1.9 1.9 0 0 1 0 2.7L8.7 18.4l-4.1 1Z"/><path d="m14.4 6.5 3.1 3.1"/></symbol>
     <symbol id="i-erase" viewBox="0 0 24 24"><path d="m8.7 19.3-4-4a1.8 1.8 0 0 1 0-2.6l8-8a1.8 1.8 0 0 1 2.6 0l4.3 4.3a1.8 1.8 0 0 1 0 2.6l-7.7 7.7H8.7Z"/><path d="m8.7 8.7 6.9 6.9"/><path d="M12 19.3h7.6"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.6 7.2h14.8"/><path d="M9.4 7.2V5.3c0-.6.4-1 1-1h3.2c.6 0 1 .4 1 1v1.9"/><path d="m6.5 7.2.8 11c.1.9.8 1.6 1.7 1.6h6c.9 0 1.6-.7 1.7-1.6l.8-11"/><path d="M10.3 11v5M13.7 11v5"/></symbol>
@@ -103,6 +105,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     <symbol id="s-airfoil" viewBox="0 0 40 24"><path d="M4.1 11.2C5.1 7.6 11 5.6 17.6 6.6c7.2 1 13.4 4.6 18.6 9.3-6.3 0-13.6.1-20.2-.8C9.4 14.2 3.4 13.6 4.1 11.2Z"/></symbol>
     <symbol id="s-square" viewBox="0 0 40 24"><rect x="17.6" y="2.6" width="4.8" height="18.8" rx="1.2"/></symbol>
     <symbol id="s-ellipse" viewBox="0 0 40 24"><ellipse cx="20" cy="12" rx="15" ry="6"/></symbol>
+    <symbol id="s-cube" viewBox="0 0 40 24"><path d="M20 2.400 29 7v10l-9 4.600L11 17V7l9-4.600Z"/></symbol>
+    <symbol id="s-car" viewBox="0 0 40 24"><path d="M3.400 16.400v-3c0-1.500 1-2.300 2.500-2.600l5.700-1.100 4.300-3.600c.9-.7 1.900-1.100 3-1.100h6.400c1.200 0 2.300.4 3.100 1.200l3.700 3.500 3.100.8c1.100.3 1.700 1.100 1.700 2.200v3.700h-2.700a4.100 4.100 0 0 0-8.100 0h-11a4.100 4.100 0 0 0-8.100 0H3.400Z"/><circle cx="11" cy="17.200" r="2.900"/><circle cx="30.100" cy="17.200" r="2.900"/></symbol>
+    <symbol id="s-racer" viewBox="0 0 40 24"><path d="M2 17.800v-1.700l7.700-1.900 5.100-.7 2-2.300h1.900l.9-2.300c1.800-.7 4.200-.9 6.100.4l2.100 2 5 .5V8.700h-2.100V6.600h6.500v2.100h-1.300v7.700l-3 1.400H2Z"/><circle cx="10.600" cy="17" r="4"/><circle cx="30.400" cy="16.700" r="4.300"/></symbol>
+    <symbol id="s-cow" viewBox="0 0 40 24"><path d="M3.800 7.500 7.600 4 6.900 1.800l2.500 1.500 3 .5 2.700 2.300h15.200c2.500 0 4.200 1.700 4.400 4.200l.5 6.200-1.300 1.300-.6-5.300-1.200 2.200.3 7.500h-2.800l-.8-6.100-3.300-1.200-7.300.4-.6 6.900h-2.800l-.8-7.400c-1.800-1-2.800-2.700-3.200-4.700L8 10.400l-3.200-.6c-1-.5-1.500-1.500-1-2.300Z"/></symbol>
   </svg>
 
   <a class="skip-link" href="#canvas-wrap" data-i18n="skip_link">Skip to the tunnel</a>
@@ -125,6 +131,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <button id="mode-sandbox" class="tab is-active" type="button" aria-pressed="true"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-sandbox"></use></svg><span data-i18n="mode_sandbox">Sandbox</span></button>
         <button id="mode-quiz" class="tab" type="button" aria-pressed="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-quiz"></use></svg><span data-i18n="mode_quiz">Guess the flow</span></button>
         <button id="mode-academy" class="tab" type="button" aria-pressed="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-academy"></use></svg><span data-i18n="mode_academy">Academy</span></button>
+        <button id="mode-3d" class="tab" type="button" aria-pressed="false" title="3D tunnel (beta)" data-i18n-title="mode_3d_t"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-cube"></use></svg><span>3D</span><span class="tab__beta" data-i18n="beta">beta</span></button>
       </div>
 
       <nav class="acts" aria-label="Options" data-i18n-aria="aria_options">
@@ -198,6 +205,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
         <div id="canvas-wrap" class="canvas-wrap" tabindex="-1">
           <canvas id="view" class="view" role="img" aria-label="Wind tunnel simulation" data-i18n-aria="aria_sim"></canvas>
+          <canvas id="view3d" class="view view--3d" role="img" tabindex="0" hidden aria-label="3D wind tunnel. Drag to look around." data-i18n-aria="aria_sim3"></canvas>
+          <div id="msg3" class="msg3" hidden>
+            <p id="msg3-title" class="msg3__title"></p>
+            <p id="msg3-text"></p>
+            <button id="msg3-back" class="btn" type="button" data-i18n="msg3_back">Back to the 2D tunnel</button>
+          </div>
+          <div id="hint3" class="hint-draw hint-draw--edge is-hidden"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-turn"></use></svg><span data-i18n="hint3">Drag to look around, pinch or scroll to zoom</span></div>
           <div id="state-chip" class="state-chip" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-pause"></use></svg><span data-i18n="chip_paused">Paused</span></div>
           <div id="hint-draw" class="hint-draw is-hidden"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-draw"></use></svg><span data-i18n="hint_draw">Draw a shape here or pick a ready-made one</span></div>
           <div id="move-chip" class="move-chip" hidden>
@@ -240,7 +254,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         </div>
       </div>
 
-      <p class="note" data-i18n="disclaimer">Real fluid dynamics, simplified for your browser (2D, low speed). Great for intuition, not a certified engineering tool.</p>
+      <p class="note" id="note" data-i18n="disclaimer">Real fluid dynamics, simplified for your browser (2D, low speed). Great for intuition, not a certified engineering tool.</p>
     </section>
 
     <!-- Controls -->
@@ -283,6 +297,65 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
           <input id="in-aoa" type="range" min="-25" max="25" step="1" value="20" />
         </label>
         <p class="panel__hint" id="flow-hint">More wind and less viscosity mean more vortices.</p>
+      </div>
+    </section>
+
+    <!-- Controls of the 3D tunnel -->
+    <section class="controls controls--3d" id="controls-3d" hidden aria-label="Controls" data-i18n-aria="aria_controls">
+      <div class="panel card">
+        <div class="panel__head"><h2 data-i18n="grp_shape">Shape</h2></div>
+        <div class="presets presets--3" role="group" aria-label="Ready-made shapes" data-i18n-aria="aria_presets">
+          <button class="preset" type="button" data-shape3="ball" aria-pressed="false"><svg class="shape" aria-hidden="true" focusable="false"><use href="#s-circle"></use></svg><span data-i18n="sh3_ball">Ball</span></button>
+          <button class="preset" type="button" data-shape3="cube" aria-pressed="false"><svg class="shape" aria-hidden="true" focusable="false"><use href="#s-cube"></use></svg><span data-i18n="sh3_cube">Cube</span></button>
+          <button class="preset" type="button" data-shape3="wing" aria-pressed="false"><svg class="shape" aria-hidden="true" focusable="false"><use href="#s-airfoil"></use></svg><span data-i18n="sh3_wing">Wing</span></button>
+          <button class="preset" type="button" data-shape3="car" aria-pressed="true"><svg class="shape" aria-hidden="true" focusable="false"><use href="#s-car"></use></svg><span data-i18n="sh3_car">Car</span></button>
+          <button class="preset" type="button" data-shape3="racer" aria-pressed="false"><svg class="shape" aria-hidden="true" focusable="false"><use href="#s-racer"></use></svg><span data-i18n="sh3_racer">Racing car</span></button>
+          <button class="preset" type="button" data-shape3="cow" aria-pressed="false"><svg class="shape" aria-hidden="true" focusable="false"><use href="#s-cow"></use></svg><span data-i18n="sh3_cow">Cow</span></button>
+        </div>
+        <label class="slider" for="in3-yaw">
+          <span class="slider__top"><span data-i18n="yaw3">Turn to the wind</span><output id="out3-yaw" for="in3-yaw">–</output></span>
+          <input id="in3-yaw" type="range" min="-180" max="180" step="3" value="0" />
+        </label>
+        <label class="slider" for="in3-pitch" id="row3-pitch">
+          <span class="slider__top"><span data-i18n="aoa">Angle of attack</span><output id="out3-pitch" for="in3-pitch">–</output></span>
+          <input id="in3-pitch" type="range" min="-25" max="25" step="1" value="0" />
+        </label>
+        <p class="panel__hint" id="hint3-shape"></p>
+      </div>
+
+      <div class="panel card">
+        <div class="panel__head"><h2 data-i18n="grp_flow">Air flow</h2></div>
+        <label class="slider" for="in3-speed">
+          <span class="slider__top"><span data-i18n="wind">Wind speed</span><output id="out3-speed" for="in3-speed">–</output></span>
+          <input id="in3-speed" type="range" min="20" max="100" step="1" value="88" />
+        </label>
+        <label class="slider" for="in3-visc">
+          <span class="slider__top"><span data-i18n="visc">Viscosity</span><output id="out3-visc" for="in3-visc">–</output></span>
+          <input id="in3-visc" type="range" min="0" max="100" step="1" value="22" />
+        </label>
+      </div>
+
+      <div class="panel card">
+        <div class="panel__head"><h2 data-i18n="grp3_cut">Slice through the air</h2></div>
+        <div class="seg seg--full" role="group" aria-label="Slice through the air" data-i18n-aria="grp3_cut">
+          <button class="seg__btn" type="button" data-cut3="side" aria-pressed="true" data-i18n="cut3_side">Side</button>
+          <button class="seg__btn" type="button" data-cut3="top" aria-pressed="false" data-i18n="cut3_top">Top</button>
+          <button class="seg__btn" type="button" data-cut3="front" aria-pressed="false" data-i18n="cut3_front">Front</button>
+          <button class="seg__btn" type="button" data-cut3="none" aria-pressed="false" data-i18n="f_none">Off</button>
+        </div>
+        <label class="slider" for="in3-at" id="row3-at">
+          <span class="slider__top"><span data-i18n="cut3_at">Position</span><output id="out3-at" for="in3-at">–</output></span>
+          <input id="in3-at" type="range" min="1" max="99" step="1" value="50" />
+        </label>
+        <p class="panel__sub" id="lbl3-level" data-i18n="grp3_level">Accuracy: cells per height of the tunnel</p>
+        <div class="seg seg--full" role="group" aria-labelledby="lbl3-level">
+          <button class="seg__btn" type="button" data-level3="0" aria-pressed="true" data-i18n="level3_auto">Auto</button>
+          <button class="seg__btn" type="button" data-level3="48" aria-pressed="false">48</button>
+          <button class="seg__btn" type="button" data-level3="64" aria-pressed="false">64</button>
+          <button class="seg__btn" type="button" data-level3="96" aria-pressed="false">96</button>
+          <button class="seg__btn" type="button" data-level3="128" aria-pressed="false">128</button>
+        </div>
+        <p class="panel__hint" id="info3"></p>
       </div>
     </section>
 
@@ -336,7 +409,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         GitHub
       </a>
       <a class="link-btn" href="https://github.com/caspar-11-code/wind-tunnel/blob/main/LICENSE" target="_blank" rel="license noopener noreferrer" title="PolyForm Noncommercial 1.0.0">© 2026 KWH</a>
-      <span class="ver" id="app-version">v2.2</span>
+      <span class="ver" id="app-version">v2.3</span>
     </div>
   </footer>
 

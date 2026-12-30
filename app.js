@@ -79,9 +79,11 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     renderThemeButton();
     setPaused(paused);
     renderLegend();
+    if (three) three.refresh();
     if (sim) {
+      el("note").textContent = t(mode === "3d" ? "disclaimer3" : "disclaimer");
       syncShapeUI();
-      if (quiz.scenario) { buildOptions(); renderQuiz(); }
+      if (mode === "quiz" && quiz.scenario) { buildOptions(); renderQuiz(); }      // elsewhere the tunnel holds other shapes
       if (academy.active) renderTask();
       lastRo = 0;
     }
@@ -186,6 +188,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     renderThemeButton();
     renderLegend();
     trail.clearRect(0, 0, trailCv.width, trailCv.height);   // old smoke has the other theme's colour
+    if (three) three.refresh();
   }
 
   /* ---------------- state ---------------- */
@@ -573,6 +576,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       all(".field-btn").forEach((b) => press(b, b.dataset.field === f));
     }
     renderLegend();
+    if (three) three.refresh();
   }
   function press(b, on) { b.classList.toggle("is-active", on); b.setAttribute("aria-pressed", String(on)); }
   function setTool(name) {
@@ -1311,14 +1315,20 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
   /* ---------------- modes ---------------- */
   function enter(m) {
-    if (m === mode && m !== "quiz") return;
+    if (m === mode && m !== "quiz" && (m !== "3d" || three || loading3d)) return;      // a stopped 3D tunnel starts again
     if (tool === "move") setTool("draw");
     settle(); mv.pieces = null; mv.sel = -1;
+    if (three) three.leave();
     mode = m; academy.active = m === "academy"; hold = false; hover = null; drawing = false;
     if (paused) setPaused(false);
     el("stage").dataset.mode = m;
-    for (const k of ["sandbox", "quiz", "academy"]) press(el("mode-" + k), k === m);
-    el("controls").hidden = el("toolbar").hidden = el("gauges").hidden = m === "quiz";
+    for (const k of ["sandbox", "quiz", "academy", "3d"]) press(el("mode-" + k), k === m);
+    el("toolbar").hidden = el("gauges").hidden = m === "quiz";
+    el("controls").hidden = m === "quiz" || m === "3d";
+    el("controls-3d").hidden = el("view3d").hidden = m !== "3d";
+    el("view").hidden = m === "3d";
+    el("msg3").hidden = true; el("hint3").classList.add("is-hidden");
+    el("note").textContent = t(m === "3d" ? "disclaimer3" : "disclaimer");
     el("quiz").hidden = m !== "quiz";
     el("academy-hud").hidden = m !== "academy";
     showHint(false);
@@ -1327,8 +1337,68 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     lastRo = 0;
     if (m === "quiz") { startQuiz(); return; }
     setField(userField, true);
+    if (m === "3d") { open3d(); return; }
     if (m === "academy") startLevel(academyProgress >= ACADEMY.length ? 0 : academyProgress);
     else { setFlow({}); syncShapeUI(); showHint(!sim.hasShape); }   // exactly where the user left it
+  }
+
+  /* ---------------- the 3D tab (sim3d.js + view3d.js, loaded when first opened) ---------------- */
+  let three = null, loading3d = null;
+  const host3d = {
+    el, all, t, fill, num, clamp, store, press, paintSlider, percent, announce,
+    get theme() { return theme; }, get pal() { return PAL[theme]; }, lut: (f) => lutFor(theme, f),
+    get field() { return field; }, get smoke() { return smokeOn; }, get forces() { return forcesOn; }, get paused() { return paused; },
+    touched() { el("hint3").classList.add("is-hidden"); store.set("gt.tunnel.3d.seen", "1"); },
+    fail(why) { three = null; loading3d = null; clear3d(); tell3d(why); },
+  };
+  function load(src) {
+    return new Promise((ok, no) => {
+      const s = document.createElement("script");
+      s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(Object.assign(new Error(src), { why: "load" })); };
+      document.head.appendChild(s);
+    });
+  }
+  function clear3d() {
+    if (mode !== "3d") return;
+    for (const id of ["ro-re", "ro-drag-word", "ro-lift-word", "ro-ld", "ro-fps"]) el(id).textContent = t("dash");
+    el("ro-regime").textContent = ""; el("gauges").dataset.regime = "none";
+    el("ro-drag-bar").style.width = el("ro-lift-bar").style.width = "0%";
+  }
+  // what to say instead of the picture; why: none (no WebGPU), load, memory, lost
+  function tell3d(why) {
+    if (mode !== "3d") return;
+    el("msg3-title").textContent = t(why === "wait" ? "msg3_wait" : why === "none" ? "msg3_none" : "msg3_fail");
+    el("msg3-text").textContent = t("msg3_" + why + "_text");
+    el("msg3-back").hidden = why === "wait";
+    el("msg3").hidden = false;
+    el("controls-3d").inert = why !== "wait";
+    if (why !== "wait") announce(el("msg3-title").textContent);
+  }
+  async function open3d() {
+    showHint(false);
+    el("controls-3d").inert = false;
+    clear3d();                                 // not the numbers of the 2D tunnel
+    if (!three) {
+      tell3d("wait");
+      try {
+        loading3d = loading3d || (async () => {
+          if (!navigator.gpu) throw Object.assign(new Error("no WebGPU"), { why: "none" });
+          if (!window.WindTunnel3D) await load("sim3d.js?v=1");
+          if (!window.WindTunnel3DView) await load("view3d.js?v=1");
+          return window.WindTunnel3DView.create(host3d);
+        })();
+        three = await loading3d;
+      } catch (e) {
+        loading3d = null;
+        console.error(e);
+        tell3d(e.why || "load");
+        return;
+      }
+    }
+    if (mode !== "3d") return;                 // the visitor has already left the tab
+    el("msg3").hidden = true;
+    three.enter();
+    el("hint3").classList.toggle("is-hidden", !!store.get("gt.tunnel.3d.seen"));
   }
 
   /* ---------------- wiring ---------------- */
@@ -1339,6 +1409,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     on("mode-sandbox", () => enter("sandbox"));
     on("mode-quiz", () => { if (mode !== "quiz") enter("quiz"); });
     on("mode-academy", () => enter("academy"));
+    on("mode-3d", () => enter("3d"));
+    on("msg3-back", () => { enter("sandbox"); el("mode-sandbox").focus(); });
 
     on("tool-draw", () => setTool("draw"));
     on("tool-erase", () => setTool("erase"));
@@ -1364,9 +1436,12 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
     all(".field-btn").forEach((b) => b.addEventListener("click", () => setField(b.dataset.field, true)));
     const toggle = (id, get, set) => on(id, () => { set(!get()); el(id).classList.toggle("is-on", get()); el(id).setAttribute("aria-pressed", String(get())); });
-    toggle("btn-smoke", () => smokeOn, (v) => { smokeOn = v; trail.clearRect(0, 0, trailCv.width, trailCv.height); });
-    toggle("btn-forces", () => forcesOn, (v) => { forcesOn = v; });
-    const restart = () => { sim.resetFlow(); sim.kick(); wakeBuf = []; setPaused(false); announce(t("a_reset")); };
+    toggle("btn-smoke", () => smokeOn, (v) => { smokeOn = v; trail.clearRect(0, 0, trailCv.width, trailCv.height); if (three) three.refresh(); });
+    toggle("btn-forces", () => forcesOn, (v) => { forcesOn = v; if (three) three.refresh(); });
+    const restart = () => {
+      if (mode === "3d") { if (three) three.restart(); setPaused(false); announce(t("a_reset")); return; }
+      sim.resetFlow(); sim.kick(); wakeBuf = []; setPaused(false); announce(t("a_reset"));
+    };
     on("btn-pause", () => setPaused(!paused));
     on("btn-reset", restart);
 
@@ -1379,6 +1454,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     document.addEventListener("keydown", (e) => {
       if (mode === "quiz" || e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
       const k = e.key.toLowerCase(), tag = e.target.tagName;
+      if (mode === "3d") {
+        if (tag !== "INPUT" && three && three.key(k, e.shiftKey)) { e.preventDefault(); host3d.touched(); return; }
+        if ("dem".includes(k)) return;         // the drawing tools belong to the 2D tunnel
+      }
       const way = tool === "move" && tag !== "INPUT" && { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, 1], arrowdown: [0, -1] }[k];
       if (way) { e.preventDefault(); nudge(way[0] * (e.shiftKey ? 5 : 1), way[1] * (e.shiftKey ? 5 : 1)); return; }
       if (e.repeat) return;
@@ -1472,6 +1551,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const dt = now - last;
     if (dt < 12.5) return;            // fast screens (120 Hz and more): every second frame is enough
     last = now;
+    if (mode === "3d") { if (three) three.frame(now); return; }
     if (dt < 1000) fps += (1000 / dt - fps) * 0.08;
     step();
     if (mode === "quiz" && quiz.phase === "revealing" && now - quiz.revealAt > quiz.revealMs) showVerdict();
@@ -1499,7 +1579,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
     // test hook (harmless): lets a hidden tab be driven by hand
     window.__wt = {
-      get sim() { return sim; }, get mode() { return mode; }, get theme() { return theme; },
+      get sim() { return sim; }, get three() { return three; }, get mode() { return mode; }, get theme() { return theme; },
       tick(n) { for (let i = 0; i < (n || 1); i++) step(); lastRo = 0; updateReadouts(performance.now()); },
       readouts: () => ({ re: el("ro-re").textContent, regime: el("ro-regime").textContent, drag: el("ro-drag-word").textContent, lift: el("ro-lift-word").textContent, ld: el("ro-ld").textContent }),
       quiz, academy, enter, setTheme, setTool, move: mv, pieces, handles, academyTick: academyUpdate, forces, wobble,

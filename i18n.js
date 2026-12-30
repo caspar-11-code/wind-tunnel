@@ -41,6 +41,36 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       mode_sandbox: "Sandbox",
       mode_quiz: "Guess the flow",
       mode_academy: "Academy",
+      mode_3d_t: "3D tunnel (beta)",
+      beta: "beta",
+
+      aria_sim3: "3D wind tunnel. Drag to look around, arrow keys turn the view, plus and minus zoom.",
+      hint3: "Drag to look around, pinch or scroll to zoom",
+      sh3_ball: "Ball", sh3_cube: "Cube", sh3_wing: "Wing", sh3_car: "Car", sh3_racer: "Racing car", sh3_cow: "Cow",
+      yaw3: "Turn to the wind",
+      hint3_free: "Hangs in the middle of the tunnel. Tilt it up and down or turn it sideways.",
+      hint3_road: "Stands on a road that runs along with the wind, as under a moving car. That is why it only turns.",
+      grp3_cut: "Slice through the air",
+      cut3_side: "Side", cut3_top: "Top", cut3_front: "Front",
+      cut3_at: "Position",
+      grp3_level: "Accuracy: cells per height of the tunnel",
+      level3_auto: "Auto",
+      info3: "Computed by: {card}, {grid} cells. More cells show finer vortices, but the wind may move slower.",
+      reg3_creep: "creeping flow",
+      reg3_attached: "steady flow",
+      reg3_street: "shedding vortices",
+      reg3_turb: "turbulent wake",
+      a3_coarser: "The picture was too slow, so the grid is now coarser.",
+      disclaimer3: "Beta. Real 3D fluid dynamics on a small grid, at low speed. It shows well which shape drags more. It does not give certified numbers.",
+      msg3_wait: "Starting the 3D tunnel",
+      msg3_wait_text: "Checking how fast this device is.",
+      msg3_none: "This browser cannot run the 3D tunnel",
+      msg3_none_text: "It needs WebGPU: a current Chrome or Edge, Safari 26 or newer, or Firefox on Windows. The 2D tunnel works here as usual.",
+      msg3_fail: "The 3D tunnel has stopped",
+      msg3_load_text: "It could not be started. Check the connection and open the tab again.",
+      msg3_memory_text: "The graphics card is out of memory. Close other tabs and open this one again.",
+      msg3_lost_text: "The graphics card was taken away from the page. Open the tab again to start over.",
+      msg3_back: "Back to the 2D tunnel",
 
       hint_draw: "Draw a shape here or pick a ready-made one",
       grp_colour: "Colour",
@@ -116,7 +146,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       pb_text: "No personal data, no tracking. Your browser only remembers the language, theme, settings and progress, on your device.",
       pb_more: "Details",
       pb_ok: "Got it",
-      privacy_body: "<p><strong>This is a free, non-commercial educational app.</strong> No accounts, no forms, no sign-in, no payments.</p><ul><li><strong>No personal data.</strong> The site does not collect, store or share any personal data. No advertising, no analytics (e.g. Google Analytics), no tracking cookies, no third parties.</li><li><strong>Local storage.</strong> To make the game work, your browser stores only your chosen language, theme, settings and game progress. It stays on your device and is never sent anywhere. You can remove it anytime with the button below.</li><li><strong>Hosting.</strong> The site runs on Cloudflare Pages. Like any web host, Cloudflare processes technical connection data (e.g. your IP address) to deliver the page and protect against attacks. See the <a href='https://www.cloudflare.com/privacypolicy/' target='_blank' rel='noopener noreferrer'>Cloudflare privacy policy</a>.</li><li><strong>Your rights (GDPR / RODO).</strong> Because this site collects no personal data, there is nothing on our side to access, correct or delete. You keep your rights under the GDPR and may lodge a complaint with the Polish Data Protection Authority (<a href='https://uodo.gov.pl/' target='_blank' rel='noopener noreferrer'>PUODO</a>).</li><li><strong>Why there is no consent prompt.</strong> The local storage above is strictly necessary to provide the feature you asked for (remembering your settings and progress), so under the ePrivacy rules it needs no consent. This is just for your information, there is nothing to accept.</li></ul>",
+      privacy_body: "<p><strong>This is a free, non-commercial educational app.</strong> No accounts, no forms, no sign-in, no payments.</p><ul><li><strong>No personal data.</strong> The site does not collect, store or share any personal data. No advertising, no analytics (e.g. Google Analytics), no tracking cookies, no third parties.</li><li><strong>Local storage.</strong> To make the game work, your browser stores only your chosen language, theme, settings and game progress, and for the 3D tunnel the type and measured speed of your graphics card. It stays on your device and is never sent anywhere. You can remove it anytime with the button below.</li><li><strong>Hosting.</strong> The site runs on Cloudflare Pages. Like any web host, Cloudflare processes technical connection data (e.g. your IP address) to deliver the page and protect against attacks. See the <a href='https://www.cloudflare.com/privacypolicy/' target='_blank' rel='noopener noreferrer'>Cloudflare privacy policy</a>.</li><li><strong>Your rights (GDPR / RODO).</strong> Because this site collects no personal data, there is nothing on our side to access, correct or delete. You keep your rights under the GDPR and may lodge a complaint with the Polish Data Protection Authority (<a href='https://uodo.gov.pl/' target='_blank' rel='noopener noreferrer'>PUODO</a>).</li><li><strong>Why there is no consent prompt.</strong> The local storage above is strictly necessary to provide the feature you asked for (remembering your settings and progress), so under the ePrivacy rules it needs no consent. This is just for your information, there is nothing to accept.</li></ul>",
 
       aria_quiz: "Guess the flow",
       q_wake: "What will form behind this shape?",
@@ -338,6 +368,36 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       mode_sandbox: "Piaskownica",
       mode_quiz: "Zgadnij",
       mode_academy: "Akademia",
+      mode_3d_t: "Tunel 3D (beta)",
+      beta: "beta",
+
+      aria_sim3: "Tunel aerodynamiczny 3D. Przeciągnij, żeby się rozejrzeć. Strzałki obracają widok, plus i minus przybliżają i oddalają.",
+      hint3: "Przeciągnij, żeby obrócić. Dwa palce albo kółko myszy przybliżają",
+      sh3_ball: "Kula", sh3_cube: "Sześcian", sh3_wing: "Skrzydło", sh3_car: "Auto", sh3_racer: "Bolid", sh3_cow: "Krowa",
+      yaw3: "Obrót do wiatru",
+      hint3_free: "Wisi na środku tunelu. Możesz go pochylać w górę i w dół albo obracać na boki.",
+      hint3_road: "Stoi na drodze, która przesuwa się razem z wiatrem, jak pod jadącym autem. Dlatego tylko się obraca.",
+      grp3_cut: "Przekrój powietrza",
+      cut3_side: "Z boku", cut3_top: "Z góry", cut3_front: "Z przodu",
+      cut3_at: "Położenie",
+      grp3_level: "Dokładność: liczba komórek na wysokość tunelu",
+      level3_auto: "Auto",
+      info3: "Liczy: {card}, {grid} komórek. Więcej komórek pokazuje drobniejsze wiry, ale wiatr może zwolnić.",
+      reg3_creep: "przepływ pełzający",
+      reg3_attached: "opływ ustalony",
+      reg3_street: "zrywające się wiry",
+      reg3_turb: "ślad turbulentny",
+      a3_coarser: "Obraz był zbyt wolny, więc siatka jest teraz rzadsza.",
+      disclaimer3: "Beta. Prawdziwa dynamika płynów w 3D na małej siatce i przy małych prędkościach. Dobrze pokazuje, który kształt stawia większy opór. Nie podaje certyfikowanych liczb.",
+      msg3_wait: "Uruchamiam tunel 3D",
+      msg3_wait_text: "Sprawdzam, jak szybkie jest to urządzenie.",
+      msg3_none: "Ta przeglądarka nie uruchomi tunelu 3D",
+      msg3_none_text: "Potrzebny jest WebGPU: aktualny Chrome albo Edge, Safari 26 lub nowsze, albo Firefox na Windows. Tunel 2D działa tu jak zawsze.",
+      msg3_fail: "Tunel 3D się zatrzymał",
+      msg3_load_text: "Nie udało się go uruchomić. Sprawdź połączenie i otwórz zakładkę jeszcze raz.",
+      msg3_memory_text: "Karcie graficznej zabrakło pamięci. Zamknij inne karty przeglądarki i otwórz tę zakładkę jeszcze raz.",
+      msg3_lost_text: "Karta graficzna przestała odpowiadać. Otwórz zakładkę jeszcze raz, żeby zacząć od nowa.",
+      msg3_back: "Wróć do tunelu 2D",
 
       hint_draw: "Narysuj tu kształt albo wybierz gotowy",
       grp_colour: "Kolor",
@@ -413,7 +473,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       pb_text: "Bez danych osobowych i bez śledzenia. Przeglądarka zapamiętuje tylko język, motyw, ustawienia i postęp, na Twoim urządzeniu.",
       pb_more: "Szczegóły",
       pb_ok: "Rozumiem",
-      privacy_body: "<p><strong>To darmowa, niekomercyjna aplikacja edukacyjna.</strong> Bez kont, formularzy, logowania i płatności.</p><ul><li><strong>Brak danych osobowych.</strong> Serwis nie zbiera, nie przechowuje ani nie udostępnia żadnych danych osobowych. Bez reklam, bez analityki (np. Google Analytics), bez śledzących plików cookie, bez podmiotów trzecich.</li><li><strong>Pamięć lokalna.</strong> Aby gra działała, Twoja przeglądarka zapisuje jedynie wybrany język, motyw, ustawienia i postęp w grze. Zostają one na Twoim urządzeniu i nie są nigdzie wysyłane. Możesz je w każdej chwili usunąć przyciskiem poniżej.</li><li><strong>Hosting.</strong> Serwis działa na Cloudflare Pages. Jak każdy host, Cloudflare przetwarza techniczne dane połączenia (np. adres IP) w celu dostarczenia strony i ochrony przed atakami. Zobacz <a href='https://www.cloudflare.com/privacypolicy/' target='_blank' rel='noopener noreferrer'>politykę prywatności Cloudflare</a>.</li><li><strong>Twoje prawa (RODO).</strong> Ponieważ serwis nie zbiera danych osobowych, po naszej stronie nie ma czego udostępniać, poprawiać ani usuwać. Zachowujesz prawa wynikające z RODO i możesz wnieść skargę do <a href='https://uodo.gov.pl/' target='_blank' rel='noopener noreferrer'>PUODO</a>.</li><li><strong>Dlaczego nie ma pytania o zgodę.</strong> Powyższa pamięć lokalna jest niezbędna do świadczenia funkcji, o którą prosisz (zapamiętanie ustawień i postępów), więc zgodnie z przepisami ePrivacy nie wymaga zgody. To tylko informacja, niczego nie musisz akceptować.</li></ul>",
+      privacy_body: "<p><strong>To darmowa, niekomercyjna aplikacja edukacyjna.</strong> Bez kont, formularzy, logowania i płatności.</p><ul><li><strong>Brak danych osobowych.</strong> Serwis nie zbiera, nie przechowuje ani nie udostępnia żadnych danych osobowych. Bez reklam, bez analityki (np. Google Analytics), bez śledzących plików cookie, bez podmiotów trzecich.</li><li><strong>Pamięć lokalna.</strong> Aby gra działała, Twoja przeglądarka zapisuje jedynie wybrany język, motyw, ustawienia i postęp w grze, a dla tunelu 3D typ i zmierzoną szybkość karty graficznej. Zostają one na Twoim urządzeniu i nie są nigdzie wysyłane. Możesz je w każdej chwili usunąć przyciskiem poniżej.</li><li><strong>Hosting.</strong> Serwis działa na Cloudflare Pages. Jak każdy host, Cloudflare przetwarza techniczne dane połączenia (np. adres IP) w celu dostarczenia strony i ochrony przed atakami. Zobacz <a href='https://www.cloudflare.com/privacypolicy/' target='_blank' rel='noopener noreferrer'>politykę prywatności Cloudflare</a>.</li><li><strong>Twoje prawa (RODO).</strong> Ponieważ serwis nie zbiera danych osobowych, po naszej stronie nie ma czego udostępniać, poprawiać ani usuwać. Zachowujesz prawa wynikające z RODO i możesz wnieść skargę do <a href='https://uodo.gov.pl/' target='_blank' rel='noopener noreferrer'>PUODO</a>.</li><li><strong>Dlaczego nie ma pytania o zgodę.</strong> Powyższa pamięć lokalna jest niezbędna do świadczenia funkcji, o którą prosisz (zapamiętanie ustawień i postępów), więc zgodnie z przepisami ePrivacy nie wymaga zgody. To tylko informacja, niczego nie musisz akceptować.</li></ul>",
 
       aria_quiz: "Zgadnij",
       q_wake: "Co powstanie za tym kształtem?",
@@ -610,12 +670,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
   const HELP = {
     en: `
-      <p>This is a slice of air seen from the side. The wind blows from the left. Draw any 2D shape and watch the flow bend around it in real time, with a real wake, separation and swirling vortices.</p>
-      <h3>Three modes</h3>
+      <p>The 2D tunnel is a slice of air seen from the side. The wind blows from the left. Draw any 2D shape and watch the flow bend around it in real time, with a real wake, separation and swirling vortices.</p>
+      <h3>Four tabs</h3>
       <ul class="icon-list">
         <li>${ic("sandbox")}<span><strong>Sandbox</strong>: play freely with shapes and wind.</span></li>
         <li>${ic("quiz")}<span><strong>Guess the flow</strong>: predict what the air will do and score points.</span></li>
         <li>${ic("academy")}<span><strong>Academy</strong>: 15 short tasks in five chapters.</span></li>
+        <li>${ic("cube")}<span><strong>3D</strong> (beta): a ball, a wing, a car, a racing car or a cow in a whole tunnel of air.</span></li>
       </ul>
       <h3>What to do</h3>
       <ul class="icon-list">
@@ -626,6 +687,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <li>${ic("speed")}<span><strong>Colour</strong> shows air speed, vortices (rotation) or pressure. The scale under the tunnel explains it.</span></li>
       </ul>
       <p class="keys"><span><kbd>Space</kbd> pause</span><span><kbd>D</kbd> draw</span><span><kbd>E</kbd> erase</span><span><kbd>M</kbd> move, then <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></span><span><kbd>R</kbd> restart the flow</span></p>
+      <h3>The 3D tunnel</h3>
+      <ul class="icon-list">
+        <li>${ic("turn")}<span><strong>Look around</strong>: drag with one finger or the mouse. Two fingers or the wheel zoom, two fingers or the right button move the picture. A double click brings the view back.</span></li>
+        <li>${ic("speed")}<span><strong>Slice</strong>: a sheet of coloured air you can slide through the tunnel. With <strong>Pressure</strong> the shape itself is coloured too.</span></li>
+        <li>${ic("cube")}<span><strong>Accuracy</strong>: Auto picks what your graphics card can keep up with. On Windows with two cards the browser often takes the slower one. To change it, open the system settings: Display, Graphics, your browser, High performance.</span></li>
+      </ul>
+      <p class="keys"><span><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> look around</span><span><kbd>+</kbd> <kbd>-</kbd> zoom</span><span><kbd>0</kbd> view back</span></p>
       <h3>The numbers</h3>
       <ul>
         <li><strong>Reynolds number</strong>: the ratio of inertia to viscous "stickiness". Low gives a smooth, syrupy flow, high gives a wake full of vortices. The same Reynolds number gives the same pattern, whatever the real size or speed. This value is exact for the model.</li>
@@ -634,15 +702,17 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       </ul>
       <h3>The physics and its limits</h3>
       <p>Under the hood is a <strong>Lattice-Boltzmann</strong> solver (D2Q9, BGK). It approximates the <strong>incompressible Navier–Stokes equations</strong>, so the smoke lines, the wake and the vortex street are computed, not faked. Solid cells are no-slip <em>bounce-back</em> walls.</p>
-      <p class="muted">Honest limits: it is <strong>2D</strong> (no 3D effects such as wingtip vortices) and <strong>low-speed</strong> (no sound or shock waves), it has <strong>no turbulence model</strong> (very small eddies are not resolved) and <strong>no real stall</strong>, and the forces are <strong>estimates</strong> from surface pressure only, without skin friction. Read it for intuition, not for certification.</p>
+      <p>The 3D tunnel uses the same method in space (D3Q19) with a simple model of the smallest eddies (Smagorinsky). A coarse grid reads too much drag: for a ball at Reynolds number 100 about a quarter more than the textbook on 48 cells, and the error shrinks as the grid gets finer. Real cars move at Reynolds numbers in the millions, far beyond any browser, so compare shapes and do not read the drag as the drag of a real car.</p>
+      <p class="muted">Honest limits of the 2D tunnel: it has no 3D effects such as wingtip vortices, it is <strong>low-speed</strong> (no sound or shock waves), it has <strong>no turbulence model</strong> (very small eddies are not resolved) and <strong>no real stall</strong>, and the forces are <strong>estimates</strong> from surface pressure only, without skin friction. Read it for intuition, not for certification.</p>
     `,
     pl: `
-      <p>To wycinek powietrza widziany z boku. Wiatr wieje z lewej. Narysuj dowolny kształt 2D i patrz, jak przepływ układa się wokół niego na żywo: z prawdziwym śladem, oderwaniem i wirami.</p>
-      <h3>Trzy tryby</h3>
+      <p>Tunel 2D to wycinek powietrza widziany z boku. Wiatr wieje z lewej. Narysuj dowolny kształt 2D i patrz, jak przepływ układa się wokół niego na żywo: z prawdziwym śladem, oderwaniem i wirami.</p>
+      <h3>Cztery zakładki</h3>
       <ul class="icon-list">
         <li>${ic("sandbox")}<span><strong>Piaskownica</strong>: swobodna zabawa kształtem i wiatrem.</span></li>
         <li>${ic("quiz")}<span><strong>Zgadnij</strong>: przewiduj, co zrobi powietrze, i zdobywaj punkty.</span></li>
         <li>${ic("academy")}<span><strong>Akademia</strong>: 15 krótkich zadań w pięciu rozdziałach.</span></li>
+        <li>${ic("cube")}<span><strong>3D</strong> (beta): kula, skrzydło, auto, bolid albo krowa w całym tunelu powietrza.</span></li>
       </ul>
       <h3>Co robić</h3>
       <ul class="icon-list">
@@ -653,6 +723,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <li>${ic("speed")}<span><strong>Kolor</strong> pokazuje prędkość powietrza, wiry (obrót) albo ciśnienie. Objaśnia go skala pod tunelem.</span></li>
       </ul>
       <p class="keys"><span><kbd>Spacja</kbd> pauza</span><span><kbd>D</kbd> rysuj</span><span><kbd>E</kbd> gumka</span><span><kbd>M</kbd> przesuwaj, potem <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></span><span><kbd>R</kbd> przepływ od nowa</span></p>
+      <h3>Tunel 3D</h3>
+      <ul class="icon-list">
+        <li>${ic("turn")}<span><strong>Rozglądanie się</strong>: przeciągnij jednym palcem albo myszą. Dwa palce lub kółko myszy przybliżają, dwa palce lub prawy przycisk przesuwają obraz. Dwuklik przywraca widok.</span></li>
+        <li>${ic("speed")}<span><strong>Przekrój</strong>: arkusz kolorowego powietrza, który przesuniesz przez cały tunel. Przy <strong>ciśnieniu</strong> kolor dostaje też sam kształt.</span></li>
+        <li>${ic("cube")}<span><strong>Dokładność</strong>: Auto dobiera tyle, ile udźwignie karta graficzna. W Windows z dwiema kartami przeglądarka często bierze tę wolniejszą. Zmienisz to w ustawieniach systemu: Ekran, Grafika, Twoja przeglądarka, Wysoka wydajność.</span></li>
+      </ul>
+      <p class="keys"><span><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> obrót widoku</span><span><kbd>+</kbd> <kbd>-</kbd> zbliżenie</span><span><kbd>0</kbd> widok początkowy</span></p>
       <h3>Liczby</h3>
       <ul>
         <li><strong>Liczba Reynoldsa</strong>: stosunek bezwładności do lepkości. Mała daje gładki przepływ, duża ślad pełen wirów. Ta sama liczba Reynoldsa daje ten sam obraz, niezależnie od rzeczywistej wielkości i prędkości. Ta wartość jest dokładna dla modelu.</li>
@@ -661,7 +738,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       </ul>
       <h3>Fizyka i jej granice</h3>
       <p>Pod maską pracuje solver <strong>Lattice-Boltzmann</strong> (D2Q9, BGK). Przybliża <strong>nieściśliwe równania Naviera–Stokesa</strong>, więc smugi dymu, ślad i ścieżka wirowa są <em>liczone</em>, a nie udawane. Ściany kształtu to warunek <em>bounce-back</em> (brak poślizgu).</p>
-      <p class="muted">Uczciwie o granicach: to <strong>2D</strong> (bez efektów 3D, np. wirów na końcach skrzydeł) i <strong>małe prędkości</strong> (bez dźwięku i fal uderzeniowych), <strong>bez modelu turbulencji</strong> (najmniejsze wiry nie są liczone) i <strong>bez prawdziwego przeciągnięcia</strong>, a siły to <strong>szacunki</strong> z samego ciśnienia na powierzchni, bez tarcia. Czytaj to dla intuicji, nie do certyfikacji.</p>
+      <p>Tunel 3D używa tej samej metody w przestrzeni (D3Q19), z prostym modelem najmniejszych wirów (Smagorinsky). Rzadka siatka zawyża opór: dla kuli przy liczbie Reynoldsa 100 o około jedną czwartą względem tablic przy 48 komórkach, a błąd maleje, gdy siatka gęstnieje. Prawdziwe auta jeżdżą przy liczbach Reynoldsa liczonych w milionach, daleko poza zasięgiem przeglądarki, więc porównuj kształty, a oporu nie bierz za opór prawdziwego auta.</p>
+      <p class="muted">Uczciwie o granicach tunelu 2D: nie ma efektów 3D, na przykład wirów na końcach skrzydeł, pokazuje <strong>małe prędkości</strong> (bez dźwięku i fal uderzeniowych), <strong>bez modelu turbulencji</strong> (najmniejsze wiry nie są liczone) i <strong>bez prawdziwego przeciągnięcia</strong>, a siły to <strong>szacunki</strong> z samego ciśnienia na powierzchni, bez tarcia. Czytaj to dla intuicji, nie do certyfikacji.</p>
     `,
   };
 

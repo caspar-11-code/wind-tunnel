@@ -1,0 +1,97 @@
+/*!
+Required Notice: Copyright 2026 Kacper (KWH), https://tunnel.gamestheory.org/
+License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tunnel/blob/main/LICENSE
+*/
+/* Checks the core of the 3D tunnel (sim3d.js) on the processor: lattice, shapes, balance of mass, drag and lift.
+   Run: node tools/verify-3d.js      (needs Node, no packages; the heavy cases run side by side)
+   The graphics card is compared with these sums by tools/verify-3d.html in a browser. */
+"use strict";
+const { Worker, isMainThread, parentPort, workerData } = require("worker_threads");
+const T = require("../sim3d.js");
+const { C, OPP, W, Q, SHAPES } = T;
+
+const near = (a, b, tol) => Math.abs(a - b) <= tol;
+const clays = {};
+const clayOf = (k) => clays[k] || (clays[k] = T.compile(SHAPES[k]));
+function setup(name, n, pitch, yaw) {
+  const g = T.grid(n), shape = SHAPES[name], solid = T.voxelize(g, clayOf(name), T.pose(shape, pitch, yaw));
+  return { g, built: T.buildMask(g, solid, !!shape.floor), solid };
+}
+// drag and lift coefficients per frontal area, averaged over the last part of the run
+function coefficients(name, n, Re, heights, pitch) {
+  const { g, built } = setup(name, n, pitch || 0, 0), u0 = 0.08, nu = u0 * built.size * n / Re;
+  const S = T.createCpu(g, built, { u0, nu }), steps = Math.round(heights * n / u0), q = 0.5 * u0 * u0 * built.area * n * n;
+  let k = 0; const F = [0, 0, 0];
+  for (let s = 0; s < steps; s++) { S.step(); if (s > steps * 0.75 && s % 5 === 0) { const f = S.force(); k++; for (let a = 0; a < 3; a++) F[a] += f[a]; } }
+  return { name, n, Re, cd: F[0] / k / q, cl: F[1] / k / q, cz: F[2] / k / q, cells: built.size * n };
+}
+
+// Small grids, so the numbers are rough: about 8 cells across the ball read a third too much drag. How the error
+// shrinks on finer grids is checked on the graphics card (verify-3d-gpu.js).
+const HEAVY = {
+  "ball, Re 100: drag of a coarse ball (textbook 1.09)": () => { const r = coefficients("ball", 24, 100, 2); return [r.cd > 1.1 && r.cd < 1.9 && Math.abs(r.cl) < 0.03 && Math.abs(r.cz) < 0.03, r]; },
+  "ball: thicker air drags more": () => { const a = coefficients("ball", 20, 20, 1.5), b = coefficients("ball", 20, 100, 1.5); return [a.cd > 1.6 * b.cd, { Re20: a.cd, Re100: b.cd }]; },
+  "cube drags more than the ball": () => { const a = coefficients("cube", 20, 100, 1.5), b = coefficients("ball", 20, 100, 1.5); return [a.cd > b.cd * 1.05, { cube: a.cd, ball: b.cd }]; },
+  "wing, nose up: lifts": () => { const r = coefficients("wing", 24, 200, 1.6, 12); return [r.cl > 0.2, r]; },
+  "wing, nose down: pushes down": () => { const r = coefficients("wing", 24, 200, 1.6, -14); return [r.cl < -0.1, r]; },
+  "car on the road stays calm in thin air": () => { const r = coefficients("car", 24, 2000, 2); return [r.cd > 0.5 && r.cd < 2 && Math.abs(r.cz) < 0.1, r]; },
+};
+
+if (!isMainThread) {
+  const [ok, info] = HEAVY[workerData]();
+  parentPort.postMessage({ ok, info });
+} else {
+  let failed = 0;
+  const say = (ok, name, info) => { if (!ok) failed++; console.log((ok ? "PASS  " : "FAIL  ") + name + (info ? "   " + JSON.stringify(info, (k, v) => (typeof v === "number" ? +v.toPrecision(4) : v)) : "")); };
+  const t0 = Date.now();
+
+  // ---- lattice
+  let ok = near(W.reduce((s, w) => s + w, 0), 1, 1e-12) && C.every((c, d) => c.every((v, a) => v === -C[OPP[d]][a] || (v === 0 && C[OPP[d]][a] === 0)));
+  for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) ok = ok && near(C.reduce((s, c, d) => s + W[d] * c[a] * c[b], 0), a === b ? 1 / 3 : 0, 1e-12);
+  say(ok, "lattice: weights, opposite directions, isotropy");
+
+  // ---- every ready-made shape
+  for (const name of Object.keys(SHAPES)) {
+    const clay = clayOf(name), s = T.surface(clay, 0.009), { data, index } = s, edges = new Map();
+    let vol = 0, out = 0;
+    for (let i = 0; i < index.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => index[i + k]), P = (v) => [0, 1, 2].map((k) => data[9 * v + k]), A = P(a), B = P(b), D = P(c);
+      vol += (A[0] * (B[1] * D[2] - B[2] * D[1]) + A[1] * (B[2] * D[0] - B[0] * D[2]) + A[2] * (B[0] * D[1] - B[1] * D[0])) / 6;
+      for (const [p, q] of [[a, b], [b, c], [c, a]]) { const key = p < q ? p + "," + q : q + "," + p; edges.set(key, (edges.get(key) || 0) + (p < q ? 1 : -1)); }
+      const n = [0, 1, 2].map((k) => data[9 * a + 3 + k]), u = B.map((v, k) => v - A[k]), w = D.map((v, k) => v - A[k]);
+      if (n[0] * (u[1] * w[2] - u[2] * w[1]) + n[1] * (u[2] * w[0] - u[0] * w[2]) + n[2] * (u[0] * w[1] - u[1] * w[0]) < -1e-9) out++;
+    }
+    const closed = [...edges.values()].every((v) => v === 0), finite = data.every(Number.isFinite);
+    const { g, built } = setup(name, 64, SHAPES[name].pitch || 0, 0), cells = built.count / g.n ** 3, b = built.box;
+    const inside = b.x0 > 8 && b.x1 < g.nx * 0.55 && b.z0 > 4 && b.z1 < g.nz - 5 && b.y1 < g.ny - 8 && (SHAPES[name].floor ? b.y0 <= 2 : b.y0 > 4);
+    say(closed && finite && vol > 0 && out / (index.length / 3) < 0.02 && near(cells / vol, 1, 0.12) && inside && built.area < 0.11, "shape " + name + ": closed surface, matches the cells, fits the tunnel",
+      { triangles: index.length / 3, volume: vol, cells, frontal: built.area, size: built.size, turnedNormals: out });
+  }
+
+  // ---- still air in a closed box keeps its mass; an empty tunnel keeps an even wind
+  {
+    const g = T.grid(12), solid = new Uint8Array(g.N), built = T.buildMask(g, solid, false), { nx, ny, nz } = g;
+    const even = T.createCpu(g, built, { u0: 0.08, nu: 0.01 });
+    for (let s = 0; s < 200; s++) even.step();
+    let err = 0;
+    for (let i = 0; i < g.N; i++) { const v = even.at(i); err = Math.max(err, Math.abs(v[0] - 0.08), Math.abs(v[1]), Math.abs(v[2]), Math.abs(v[3])); }
+    say(err < 1e-5, "empty tunnel: the wind stays even", { err });
+    for (let z = 0; z < nz; z++) for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+      const i = x + nx * (y + ny * z), wall = (a, b, c) => a === 0 || b === 0 || c === 0 || a === nx - 1 || b === ny - 1 || c === nz - 1;
+      built.mask[i] = 0;
+      if (wall(x, y, z)) built.mask[i] = T.SOLID;
+      else for (let d = 1; d < Q; d++) if (wall(x - C[d][0], y - C[d][1], z - C[d][2])) built.mask[i] |= 1 << d;
+    }
+    const box = T.createCpu(g, built, { u0: 0.08, nu: 0.01 }), m0 = box.mass(), a = box.pops();
+    a[7 * g.N + 6 + nx * (6 + ny * 6)] += 0.01;                       // a puff in the middle
+    for (let s = 0; s < 300; s++) box.step();
+    say(near(box.mass(), m0 + 0.01, 2e-4), "closed box: no air is lost", { before: m0 + 0.01, after: box.mass() });
+  }
+
+  // ---- drag and lift
+  Promise.all(Object.keys(HEAVY).map((name) => new Promise((done) => {
+    const w = new Worker(__filename, { workerData: name });
+    w.on("message", (r) => { say(r.ok, name, r.info); done(); });
+    w.on("error", (e) => { say(false, name, { error: String(e) }); done(); });
+  }))).then(() => { console.log((failed ? failed + " FAILED" : "All checks passed") + ", " + ((Date.now() - t0) / 1000).toFixed(0) + " s"); process.exit(failed ? 1 : 0); });
+}

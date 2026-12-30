@@ -1,16 +1,29 @@
 # Stan projektu: Wind Tunnel
 
-Ostatnia zmiana: 2026-12-28. Repozytorium: `C:\Users\hkacp\dev\wind-tunnel` (kopia w OneDrive jest nieaktualna).
+Ostatnia zmiana: 2026-12-30. Repozytorium: `C:\Users\hkacp\dev\wind-tunnel` (kopia w OneDrive jest nieaktualna).
 
 ## Gdzie jesteśmy
 
 - DONE: wersja 2.2 opublikowana (commit 5fabaa8). Tryb „Zgadnij” ma 42 pytania zamiast 20, bez powtórek i z licznikiem poznanych pytań.
-- Następny krok: brak otwartych zadań.
+- REVIEW: transza 1, zakładka 3D (beta), wersja 2.3 na gałęzi `tunel-3d`. Gotowa i sprawdzona na komputerze, nieopublikowana. Czeka na próbę na telefonie Kacpra i jego zgodę na publikację.
+- Analiza, pomiary i lista zadań w transzach: `docs/analizy/2026-12-30-tunel-3d.md`.
+- Kolejność ustalona z Kacprem: 1 zakładka z kształtami, 2 glina jak w Spore, 2b kanciaste bryły, 3 pliki 3D, potem skany z gotowych aplikacji i realne warunki.
+- Następny krok: publikacja po słowie Kacpra (scalić `tunel-3d` do `main` jednym commitem, `git merge --squash`, push, potem drugi commit z podbitymi `?v=`, także `sim3d.js` i `view3d.js` w `open3d()` w `app.js`). Potem transza 2 (glina).
+- Na później (osobne zadanie): Akademia rozbudowana w prawdziwy kurs krok po kroku, najpierw 2D, potem 3D. Opis w tym samym pliku analizy.
 
 ## Publikacja
 
 - Push na `main` od razu publikuje stronę. Pliki rozchodzą się około minuty, każdy osobno, więc nowy `index.html` może przez chwilę dostać stary `i18n.js`, a przeglądarka pamięta go 4 godziny.
 - Dlatego po większej zmianie: poczekaj, aż pliki na stronie będą zgodne z repozytorium, i drugim commitem podbij same numery `?v=` w `index.html` i `404.html`.
+
+## Jak działa zakładka 3D
+
+- `sim3d.js` to solver (D3Q19, karta graficzna) i kształty z gliny, `view3d.js` to obraz, kamera, sterowanie i dobór siatki. `app.js` doczytuje oba dopiero po wejściu w zakładkę (`open3d`), a `host3d` to wszystko, co widok dostaje od strony.
+- Auto mierzy kartę raz (pamięć `gt.tunnel.3d`), a gdy obraz tnie przez pięć sekund, schodzi na rzadszą siatkę i to zapamiętuje.
+- Brak WebGPU, awaria karty i brak pamięci mają własne komunikaty (`msg3_…`). Po awarii ponowne kliknięcie zakładki uruchamia tunel od nowa.
+- Testy: `node tools/verify-3d.js` (18 s), `node tools/verify-ui.js` (41 s, prawdziwy Chrome), `tools/verify-3d.html` w przeglądarce (17 s na RTX, 71 s na Intelu).
+- Lokalnie nie używaj prostego serwera z Pythona: na Windows ucinał pliki powyżej 64 KB. `npx serve .` albo dowolny w Node.
+- Podłoga bez tarcia zastępuje ruchomą drogę. Ruchoma ściana wysadzała obliczenia pod autem.
 
 ## Jak działa „Zgadnij”
 

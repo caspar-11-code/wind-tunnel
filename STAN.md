@@ -6,11 +6,11 @@ Ostatnia zmiana: 2026-12-30. Repozytorium: `C:\Users\hkacp\dev\wind-tunnel` (kop
 
 - DONE: wersja 2.3 opublikowana 2026-12-30 (commit c6a91b7), a w niej transza 1, czyli zakładka 3D (beta). Kacper sprawdził ją na komputerze, telefonie i starszym iPadzie: działa płynnie, na telefonie nawet lepiej niż na komputerze.
 - DONE: wersja 2.4 opublikowana 2026-12-30 (commity 49c26ef i 9b401f4), sprawdzona na działającej stronie w Chrome na komputerze. W środku: krowa z niespodzianką (ogon, wymiona, język), klucz gęsi, prawdziwe jednostki przy procentach, tryb ekspert z wpisywaniem, 12 pytań 3D w „Zgadnij”, rozdział 6 Akademii w 3D. Czeka na próbę Kacpra na telefonie i iPadzie.
-- TODO, drobne: w zakładce 3D gęsi widać prawie z boku, więc zasłaniają je strzałki i przekrój. Pomysł: po wybraniu gęsi kamera z góry, jak w zadaniu 18.
+- REVIEW: wersja 2.5 gotowa na gałęzi `widok-gesi`, NIE opublikowana. Czeka na słowo Kacpra po obejrzeniu zdjęć. W środku: gęsi z góry i zmiany na prowadzeniu, duże zakresy w trybie ekspert (do 100 m/s), współczynnik i siła w nawiasach przy oporze i sile nośnej, m/s na skali kolorów, podpis krowy „szalona”, trzy poprawki pomiaru w 3D (niżej) i dwa wymienione pytania 3D.
 - Tryb „Zgadnij” ma 42 pytania 2D i 12 pytań 3D, bez powtórek i z licznikiem poznanych, osobnym dla każdej talii. Akademia ma 18 zadań w sześciu rozdziałach (bez WebGPU 15 w pięciu).
 - Analiza, pomiary i lista zadań w transzach: `docs/analizy/2026-12-30-tunel-3d.md`.
 - Kolejność ustalona z Kacprem: 1 zakładka z kształtami, 2 glina jak w Spore, 2b kanciaste bryły, 3 pliki 3D, potem skany z gotowych aplikacji i realne warunki.
-- Następny krok: uwagi Kacpra po próbie 2.4, potem transza 2 (glina jak w Spore).
+- Następny krok: zgoda Kacpra na publikację 2.5 (numery plików są już podbite: styles 19, i18n 11, sim 16, app 33, sim3d 5, loose3d 3, view3d 5; po publikacji podbić jeszcze raz drugim commitem), potem transza 2 (glina jak w Spore).
 - Na później (osobne zadanie): Akademia rozbudowana w prawdziwy kurs krok po kroku, najpierw 2D, potem 3D. Opis w tym samym pliku analizy.
 
 ## Publikacja
@@ -27,8 +27,11 @@ Ostatnia zmiana: 2026-12-30. Repozytorium: `C:\Users\hkacp\dev\wind-tunnel` (kop
 - Wybór siatki kliknięty w trakcie budowania innej czeka na swoją kolej (`wanted` w `view3d.js`). Gdy karta nie nadąża i werdykt w pytaniu 3D zapada po 20 s, liczb nie pokazujemy (`quiz.late`).
 - Kilka ciał naraz (gęsi, pary w pytaniach): kształt ma `apart`, czyli środki ciał, a `measure()` oddaje siły każdego osobno.
 - Sceny z pytań i zadań idą przez `three.show()`, a `three.back()` oddaje zwiedzającemu jego własne ustawienia.
-- Testy: `node tools/verify-3d.js` (około 20 s), `node tools/verify-loose.js` (8 s), `node tools/verify-ui.js` (około 70 s, a gdy inne programy zajmują kartę, do 150 s; prawdziwy Chrome; część osobno: `verify-ui.js tasks`), `tools/verify-3d.html` w przeglądarce (19 s na RTX, 52 s na Intelu), `tools/verify-3d.html#quiz` dla pytań i zadań 3D (16 s na RTX).
+- Testy: `node tools/verify-3d.js` (około 20 s), `node tools/verify-loose.js` (8 s), `node tools/verify-ui.js` (około 70 s, a gdy inne programy zajmują kartę, do 150 s; prawdziwy Chrome; część osobno: `verify-ui.js tasks`), `tools/verify-3d.html` w przeglądarce (19 s na RTX, 52 s na Intelu), `tools/verify-3d.html#quiz` dla pytań i zadań 3D (48, 64 i 96: 63 s na RTX, 48 i 64: 77 s na Intelu), `tools/verify-3d.html#limits` dla dużych zakresów (25 s na RTX, na Intelu `#limits,48` 30 s).
 - Lokalnie nie używaj prostego serwera z Pythona: na Windows ucinał pliki powyżej 64 KB. `npx serve .` albo dowolny w Node.
+- Siła w 3D to średnia z dwóch ostatnich kroków (`measure()` w `sim3d.js`). Przy rzadkim powietrzu siła skacze między krokiem parzystym i nieparzystym, na siatce 48 nawet o 44%. Wersja 2.4 mierzyła jeden krok, więc bywała przesunięta.
+- W szczelinie szerokiej na jedną komórkę (między kołem a nadwoziem bolidu) powietrze nie płynie w poprzek (`SLIT` w `sim3d.js`). Bez tego pęd odbijał się tam bez końca i przesuwał opór.
+- Gęsi: kształt ma `flock: true`, zmiany liczy `flock()` w `loose3d.js` (co 11 s, zmiana trwa 5 s). Tylko w zakładce 3D, nigdy w pytaniach i zadaniach. W czasie zmiany pomiar siły czeka.
 - Podłoga bez tarcia zastępuje ruchomą drogę. Ruchoma ściana wysadzała obliczenia pod autem.
 
 ## Jak działa „Zgadnij”
@@ -42,13 +45,18 @@ Ostatnia zmiana: 2026-12-30. Repozytorium: `C:\Users\hkacp\dev\wind-tunnel` (kop
 ## Pytania 3D i rozdział 6
 
 - Bank `QUIZ3_BANK` i typy `QTYPES3` są w `app.js`, zaraz za bankiem 2D. 12 pytań to dwie pełne rundy, przy dokładaniu trzymaj wielokrotność 6.
-- Po zmianie pytań, kształtów albo solvera otwórz `tools/verify-3d.html#quiz` (inne siatki: `#quiz,48,64,96`). Sprawdza odpowiedzi w tym samym oknie czasu co gra i progi zadań 16 i 17.
-- Odrzucone: auto kontra bolid, bo wyniki są za blisko siebie. Kropla kontra kula wymaga najmocniejszego wiatru i lepkości 0.
+- Po zmianie pytań, kształtów albo solvera otwórz `tools/verify-3d.html#quiz` (inne siatki: `#quiz,48,64,96,128`; strona może wybrać każdą z czterech). Siłę próbkuje tak często jak strona. Sprawdza odpowiedzi w tym samym oknie czasu co gra i progi zadań 16 i 17.
+- Odrzucone: auto kontra bolid, bo wyniki są za blisko siebie. Kropla kontra kula: na siatce 48 mają ten sam opór, więc od 2.5 jest kropla kontra cienka tarcza. Kula kontra sześcian: na siatce 48 był remis, pomogły bryły większe o 24% (wynik zależy od zaokrąglenia do komórek, więc po każdej zmianie rozmiaru sprawdź wszystkie siatki).
 
 ## Jednostki i tryb ekspert
 
 - Skala: najmocniejszy wiatr to 1 m/s, tunel ma 10 cm wysokości (tunel 2D na telefonie 7 cm). Z tego wynika lepkość w mm²/s, więc prędkość, lepkość i liczba Reynoldsa zgadzają się ze sobą. Stałe `MS`, `TUNNEL_MM` i `CELL_MM` są w `app.js`.
-- Zwykłe powietrze (15 mm²/s) mieści się w zakresie tunelu 3D, w 2D nie (tam od 115 mm²/s).
+- Zwykłe powietrze (15 mm²/s) mieści się w zakresie suwaków tunelu 3D, w 2D nie (tam od 115 mm²/s). W trybie ekspert mieści się w obu.
+- Duże zakresy (tylko piaskownica i zakładka 3D, `wide()` w `app.js`): wiatr 0,1–100 m/s, lepkość 1–10 000 mm²/s, kąty ±180°. Akademia i „Zgadnij” trzymają zakres suwaków, bo w nim sprawdzono progi. Po wyłączeniu trybu wartości wracają do suwaków (`tame()`).
+- Liczy się tylko liczba Reynoldsa, więc `lattice()` w `sim.js` zamienia mocny wiatr na wolniejszy w rzadszym powietrzu. Na suwakach nie zmienia nic, co do bitu. Granica 100 m/s jest uczciwa, bo szybsze powietrze się ściska, a tego metoda nie liczy.
+- 2D poniżej lepkości suwaków przechodzi na drugi krok obliczeń z modelem najmniejszych wirów (`collideFine()`), a wiatr na siatce ma tam najwyżej 0,06. Przy 0,09 kształty zasłaniające pół tunelu wysadzały obliczenia. Sprawdza to `node tools/verify-wide.js` (około 40 s).
+- Liczby w nawiasach (`paintForces()`): współczynnik od powierzchni, jaką ciało wystawia na wiatr, i siła w powietrzu 1,2 kg/m³. 2D liczy sam nacisk, bez tarcia (ciało szerokie na 10 cm), 3D całą siłę. Słowo, pasek i L/D biorą tę samą wygładzoną wartość co liczba.
+- Pomysł na później: tarcie także w 2D. Pełny opór profilu przy Re 35 wychodzi około trzech razy większy niż sam nacisk (2,2 zamiast 0,7). Wymaga nowych progów w Akademii i nowego sprawdzenia pytań.
 - Tryb ekspert włącza klasa `expert` na `<html>`, pamięć `gt.tunnel.expert`. Wartość spoza zakresu ustawia najbliższą możliwą i zaznacza pole na czerwono.
 
 ## Decyzje
@@ -58,4 +66,4 @@ Ostatnia zmiana: 2026-12-30. Repozytorium: `C:\Users\hkacp\dev\wind-tunnel` (kop
 - Poprawione: elipsa 75/8 miała wpisaną ścieżkę wirową, a jej ślad jest gładki. Usunięte: walec 85/12, bo na telefonie ledwo drgał.
 - Dwa walce różnej grubości muszą stać daleko od siebie (`off`), bo ślad grubego rozkołysuje cienki.
 - Fizyka ogona, wymion i języka to własny mały plik zamiast biblioteki (2026-12-30): około 40 punktów, ćwierć milisekundy na klatkę. Gotowe silniki są wielokrotnie większe, a strona obiecuje „bez zależności”.
-- Przy starcie zakładki 3D stoi auto, krowa jest niespodzianką z gwiazdką (Kacper, 2026-12-30).
+- Przy starcie zakładki 3D stoi auto, krowa z gwiazdką ma podpis „szalona”, po angielsku „crazy” (Kacper, 2026-12-30).

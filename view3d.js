@@ -298,10 +298,12 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       if (err) { s.destroy(); if (n === LEVELS[0]) throw Object.assign(new Error("memory"), { why: "memory" }); return build(LEVELS[LEVELS.indexOf(n) - 1]); }
       return s;
     }
+    let wanted = null;                               // picked while another grid was being built: its turn comes right after
+    const catchUp = () => { const level = wanted; wanted = null; return level === null ? undefined : setLevel(level); };
     async function setLevel(level) {
-      if (busy) return;
-      busy = true;
       ctl.level = saved.level = level; save(); syncUI();
+      if (busy) { wanted = level; return; }
+      busy = true;
       try {
         let n = level || (saved.mlups && saved.card === card ? bestFor(saved.mlups) : LEVELS[1]);
         if (level && !fits(n)) n = [...LEVELS].reverse().find(fits);
@@ -314,6 +316,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
         }
       } finally { busy = false; }
       slow = 0; syncUI();
+      await catchUp();
     }
     function use(next) {
       const before = sim;
@@ -572,7 +575,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       while (saved.mlups > 1 && bestFor(saved.mlups) >= g.n) saved.mlups = Math.round(saved.mlups * 0.7);     // remembered for the next visit
       save();
       busy = true;
-      build(LEVELS[k - 1]).then((s) => { use(s); host.announce(t("a3_coarser")); }).catch(() => die("memory")).finally(() => { busy = false; syncUI(); });
+      build(LEVELS[k - 1]).then((s) => { use(s); host.announce(t("a3_coarser")); }).finally(() => { busy = false; syncUI(); }).then(catchUp).catch(() => die("memory"));
     }
     function frame(now) {
       if (!active || lost || !sim || inflight > 1) return;

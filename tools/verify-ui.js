@@ -144,22 +144,35 @@ async function gestures({ send, run, size, open, enter3d, errors }) {
   check("gestures: no errors on the page", !errors.length, errors);
 }
 
-async function life({ run, size, open, enter3d, errors }) {
+// Remembers every call to the graphics card that has not answered yet, so a tunnel that stands still can say what it waits for.
+const WAITING = `window.__waits = new Map(); { let id = 0; const watch = (o, m) => { if (!o) return; const f = o.prototype[m]; o.prototype[m] = function (...a) { const k = ++id, r = f.apply(this, a), done = () => __waits.delete(k); __waits.set(k, [m, performance.now()]); r.then(done, done); return r; }; };
+  watch(self.GPU, "requestAdapter"); watch(self.GPUAdapter, "requestDevice"); watch(self.GPUQueue, "onSubmittedWorkDone"); watch(self.GPUBuffer, "mapAsync");
+  for (const m of ["createComputePipelineAsync", "createRenderPipelineAsync", "popErrorScope"]) watch(self.GPUDevice, m); }`;
+
+async function life({ before, run, size, open, enter3d, errors }) {
+  await before(WAITING);
   const click = (sel) => run(`document.querySelector('${sel}').click()`);
-  const state = () => run("const d = __wt.three.debug; return { n: d.stats.n, steps: d.sim.steps, force: d.force && [...d.force], complaint: d.stats.complaint, shape: d.ctl.shape }");
+  const state = () => run("const d = __wt.three.debug; return { n: d.stats.n, steps: d.sim.steps, force: d.force && [...d.force], complaint: d.stats.complaint, shape: d.ctl.shape, level: d.ctl.level, waits: [...__waits.values()].map(([m, t]) => m + ' ' + Math.round(performance.now() - t) + ' ms') }");
+  // Waits for the wind, not for the clock: other programs may keep the card busy. Twenty seconds without an answer is a fault.
+  const blows = async (from) => { for (let i = 0; i < 200; i++) { if ((await state()).steps !== from) return true; await sleep(100); } return false; };
   await size(1280, 860, false); await open("en");
   if (!(await enter3d())) { check("3D starts (this check needs a browser with WebGPU)", false); return; }
   for (const shape of ["ball", "cube", "wing", "car", "racer", "geese", "cow"]) {
-    await click(`[data-shape3=${shape}]`); await sleep(2600); const s = await state();
+    await click(`[data-shape3=${shape}]`); await sleep(300);    // then until the wind has really blown past it, however busy the computer is
+    await run("const t0 = performance.now(), d = __wt.three.debug; while (performance.now() - t0 < 20000 && !(d.stats.settled && d.force)) await new Promise((r) => setTimeout(r, 60))"); const s = await state();
     check(`${shape}: the wind blows and pushes it back`, s.shape === shape && s.steps > 50 && s.force && s.force[0] > 0.1 && s.force[0] < 5 && !s.complaint, s);
   }
-  await click('[data-level3="48"]'); await sleep(1500); check("accuracy: the grid changes", (await state()).n === 48);
+  const grid = (n) => run(`const t0 = performance.now(); while (performance.now() - t0 < 20000) { if (__wt.three.debug.stats.n === ${n}) return true; await new Promise((r) => setTimeout(r, 50)); } return false`);
+  await click('[data-level3="48"]'); check("accuracy: the grid changes", await grid(48), await state());
+  await run(`for (const n of [96, 48, 64]) document.querySelector('[data-level3="' + n + '"]').click()`); await sleep(100);
+  await run("const t0 = performance.now(); while (performance.now() - t0 < 20000 && __wt.three.state().busy) await new Promise((r) => setTimeout(r, 50))");
+  check("accuracy: of a few quick clicks the last one counts", await grid(64) && (await run("return document.querySelector('[data-level3][aria-pressed=true]').dataset.level3")) === "64", await state());
   await click("#btn-pause"); await sleep(400); const a = (await state()).steps; await sleep(500); check("pause stops the wind", (await state()).steps === a);
-  await click("#btn-pause"); await sleep(500); check("and starts it again", (await state()).steps > a);
+  await click("#btn-pause"); check("and starts it again", await blows(a), await state());
   await click("#mode-sandbox"); await sleep(300); const b = (await state()).steps; await sleep(500);
   check("outside the tab the 3D tunnel rests", (await state()).steps === b && (await run("return document.getElementById('view3d').hidden")));
   check("the shapes of the 3D tab leave the 2D shape alone", (await run("return __wt.sim.hasShape && __wt.sim.ctl.preset")) === "airfoil");
-  await click("#mode-3d"); await sleep(700); check("and goes on when you come back", (await state()).steps > b);
+  await click("#mode-3d"); check("and goes on when you come back", await blows(b), await state());
   await click("#btn-lang"); await click("#btn-theme"); await sleep(400);
   check("language and theme change inside the tab", (await run("return document.querySelector('[data-shape3=cow] span').textContent")) === "Krowa*" && /^Liczy/.test(await run("return document.getElementById('info3').textContent")));
   check("life: no errors on the page", !errors.length, errors);
@@ -185,7 +198,7 @@ async function expert({ send, run, size, open, enter3d, errors }) {
   a = await type("ty-in-aoa", "-12.5"); check("2D: a negative angle with a decimal turns the shape", a.v === "−12,5" && (await run("return __wt.sim.parts[0].aoa")) === -12.5, a);
   a = await type("ty-in-speed", "99"); check("too much: the nearest possible value and a red frame", a.v === "1,00" && a.bad, a);
   a = await type("ty-in-speed", "abc"); check("not a number: nothing changes", a.v === "1,00" && a.bad, a);
-  a = await type("ty-re", "50"); await sleep(300); check("2D: a Reynolds number sets the viscosity", !a.bad && near(+(await text("ro-re")), 50, 1.1), [a, await text("ro-re")]);
+  a = await type("ty-re", "50"); await run(`const t0 = performance.now(); while (performance.now() - t0 < 5000 && Math.abs(+document.getElementById("ro-re").textContent - 50) > 1) await new Promise((r) => setTimeout(r, 50))`); check("2D: a Reynolds number sets the viscosity", !a.bad && near(+(await text("ro-re")), 50, 1.1), [a, await text("ro-re")]);
   a = await run("const k = __wt.sim.ctl.preset; return [k, document.getElementById('tool-draw').getAttribute('aria-pressed')].join()");
   await run(`document.getElementById("ty-in-speed").focus()`); await send("Input.dispatchKeyEvent", { type: "keyDown", key: "e", code: "KeyE", text: "e" });
   check("letters typed into a field are not shortcuts", (await run("const k = __wt.sim.ctl.preset; return [k, document.getElementById('tool-draw').getAttribute('aria-pressed')].join()")) === a);
@@ -219,7 +232,7 @@ async function tasks({ run, size, open, errors }) {
     await run("const q = __wt.quiz; [...document.querySelectorAll('.q-opt')].find((b) => b.dataset.val === q.answer).click()");
     const done = await until('__wt.quiz.phase === "verdict"', 26000), r = await run(`const q = __wt.quiz, x = document.getElementById("q-explain").textContent, m = q.measured && q.measured.map((v) => v[1]);
       const top = q.measured && q.measured.find((v) => v[1] === 100)[0], want = { drag3: (k) => k !== "n3_" + q.answer, push3: (k) => k === "m3_side", lead3: (k) => k === "opt_leader" }[q.scenario.type];
-      return { type: q.scenario.type, ok: q.log.at(-1), text: x.length > 30 && !/^ex_/.test(x) && !document.querySelector("#quiz").innerText.match(/(^|\\s)(q|st|opt|n3|m3|ex)3?_/), measured: !want || (!!m && want(top)) }`);
+      return { type: q.scenario.type, ok: q.log.at(-1), text: x.length > 30 && !/^ex_/.test(x) && !document.querySelector("#quiz").innerText.match(/(^|\\s)(q|st|opt|n3|m3|ex)3?_/), measured: !want || (m ? want(top) : q.late), numbers: q.measured, late: q.late }`);     // late: the card was too busy, then no numbers are shown
     if (!done || !r.ok || !r.text || !r.measured) bad.push(r);
     await click("#q-next");
   }
@@ -241,6 +254,9 @@ async function tasks({ run, size, open, errors }) {
   await click("#mode-quiz"); await click('[data-deck="3d"]'); await until('__wt.quiz.phase === "question"', 5000); await run("__wt.three.debug.dev.destroy()"); await sleep(700);
   check("a lost card: the message, and a way back to the flat questions", (await run("const m = !document.getElementById('msg3').hidden; document.getElementById('msg3-back').click(); await new Promise((r) => setTimeout(r, 300)); return [m, __wt.space, __wt.quiz.phase, document.getElementById('quiz').inert].join()")) === "true,2d,question,false");
   await click('[data-deck="3d"]'); check("and the 3D tunnel starts again", await until('__wt.quiz.phase === "question" && __wt.space === "3d"', 25000));
+  // ---- twenty seconds are over before the air has settled
+  await run(`const q = __wt.quiz; q.order = [__wt.bank3.find((c) => c.type === "drag3")]; q.total = 1; q.round = 0; __wt.qNext(); await new Promise((r) => setTimeout(r, 200)); __wt.qAnswer(q.scenario.answer); q.revealAt -= 21000`);
+  check("a card that cannot keep up: a verdict with the explanation, without numbers", (await until('__wt.quiz.phase === "verdict"', 3000)) && (await run("return __wt.quiz.late && document.getElementById('q-measured').hidden && document.getElementById('q-explain').textContent.length > 30")));
   check("tasks: no errors on the page", !errors.length, errors);
 }
 

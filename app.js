@@ -1170,7 +1170,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   }
   function nextQuestion() {
     const sc = quiz.order[quiz.round++];
-    Object.assign(quiz, { scenario: sc, picked: null, phase: "question", measured: null });
+    Object.assign(quiz, { scenario: sc, picked: null, phase: "question", measured: null, late: false });
     if (sc.scene) { nextQuestion3(sc); return; }
     sim.setParams(u0Of(sc.speed), nuOf(sc.visc));
     sim.resetFlow();
@@ -1208,14 +1208,16 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   // The answer in the 3D tunnel: enough wind for the measurement, and for a scene that turns, the same once more.
   function watch3(now) {
     const sc = quiz.scenario, s = three.state(), slow = now - quiz.revealAt > 20000;       // whatever happens, nobody waits longer
-    if (!slow && (s.busy || s.blown < (sc.wait || WAIT3))) return;
+    const ready = !s.busy && s.blown >= (sc.wait || WAIT3);
+    if (!slow && !ready) return;
+    if (!ready) quiz.late = true;                          // the card could not keep up: the verdict stands, unfinished numbers are not shown
     if (sc.turn && !quiz.first) { quiz.first = s.push; quiz.revealAt = now; three.turnTo(sc.turn); return; }
     const top = (list) => { const m = Math.max(...list.map((x) => x[1])); return list.map(([k, v]) => [k, Math.round(100 * v / m)]); };
     let list = null;
     if (QTYPES3[sc.type].pair) list = window.WindTunnel3D.SHAPES[sc.scene].pair.map((k, i) => ["n3_" + k, s.each[i]]);
     else if (sc.type === "lead3") list = [["opt_leader", s.each[0]], ["opt_middle", (s.each[1] + s.each[2]) / 2], ["opt_last", (s.each[3] + s.each[4]) / 2]];
     else if (sc.turn) list = [["m3_nose", quiz.first], ["m3_side", s.push]];
-    quiz.measured = list && list.every(([, v]) => v > 0) ? top(list) : null;
+    quiz.measured = !quiz.late && list && list.every(([, v]) => v > 0) ? top(list) : null;
     showVerdict();
   }
   function buildOptions() {
@@ -1415,7 +1417,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       } },
     { ch: 6, d3: { shape: "wing", pitch: 0, speed: 88, visc: 60 }, setup: { field: "speed" },
       check() { const s = three.state(); return need3([...slice3(s, "wing", 43, 75, "l17_now_at"), [!Number.isNaN(s.lift), "l3_now_wait"], [s.lift >= 0.3, "l17_now_lift"]]); } },
-    { ch: 6, d3: { shape: "geese", speed: 88, visc: 40 }, setup: { field: "speed" }, view: { yaw: -40, pitch: 24, zoom: 1.75, to: [0.62, 0.47, 0.5] },
+    { ch: 6, d3: { shape: "geese", speed: 88, visc: 40 }, setup: { field: "speed" }, view: { yaw: -40, pitch: 24, zoom: 1.5, to: [0.68, 0.47, 0.5] },
       check() { return need3(slice3(three.state(), "geese", 22, 32, "l18_now_at")); } },
   );
   if (!navigator.gpu) while (ACADEMY[ACADEMY.length - 1].d3) ACADEMY.pop();     // no 3D in this browser: the course ends with chapter 5
@@ -1594,9 +1596,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       try {
         loading3d = loading3d || (async () => {
           if (!navigator.gpu) throw Object.assign(new Error("no WebGPU"), { why: "none" });
-          if (!window.WindTunnel3D) await load("sim3d.js?v=2");
+          if (!window.WindTunnel3D) await load("sim3d.js?v=3");
           if (!window.WindTunnelLoose) await load("loose3d.js?v=1");
-          if (!window.WindTunnel3DView) await load("view3d.js?v=2");
+          if (!window.WindTunnel3DView) await load("view3d.js?v=3");
           return window.WindTunnel3DView.create(host3d);
         })();
         three = await loading3d;

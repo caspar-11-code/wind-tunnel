@@ -144,6 +144,7 @@ async function life({ run, size, open, enter3d, errors }) {
   await click("#btn-pause"); await sleep(500); check("and starts it again", (await state()).steps > a);
   await click("#mode-sandbox"); await sleep(300); const b = (await state()).steps; await sleep(500);
   check("outside the tab the 3D tunnel rests", (await state()).steps === b && (await run("return document.getElementById('view3d').hidden")));
+  check("the shapes of the 3D tab leave the 2D shape alone", (await run("return __wt.sim.hasShape && __wt.sim.ctl.preset")) === "airfoil");
   await click("#mode-3d"); await sleep(700); check("and goes on when you come back", (await state()).steps > b);
   await click("#btn-lang"); await click("#btn-theme"); await sleep(400);
   check("language and theme change inside the tab", (await run("return document.querySelector('[data-shape3=cow] span').textContent")) === "Krowa" && /^Liczy/.test(await run("return document.getElementById('info3').textContent")));

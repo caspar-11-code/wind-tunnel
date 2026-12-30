@@ -547,7 +547,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   }
   function syncShapeUI() {
     const p = sim.ctl.preset, tilts = !!p && p !== "circle";
-    all(".preset").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.shape === p)));
+    all(".preset[data-shape]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.shape === p)));
     sliders.aoa.in.disabled = !tilts;
     el("aoa-row").classList.toggle("is-off", !tilts);
     el("flow-hint").textContent = t(tilts ? "flow_hint" : "aoa_off");
@@ -1416,7 +1416,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     on("tool-erase", () => setTool("erase"));
     on("btn-move", () => setTool(tool === "move" ? "draw" : "move"));
     on("move-home", () => { goHome(); el("btn-move").focus({ preventScroll: true }); });
-    all(".preset").forEach((b) => b.addEventListener("click", () => {
+    all(".preset[data-shape]").forEach((b) => b.addEventListener("click", () => {
       // in the academy a new shape starts from clean air, so no old vortices linger in the measurement
       if (mode === "academy") { sim.resetFlow(); wakeBuf = []; }
       settle();

@@ -15,9 +15,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 "use strict";
 
 (function (root) {
-  const T = root.WindTunnel3D, K = root.WindTunnelClay;
+  const T = root.WindTunnel3D, K = root.WindTunnelClay, P = root.WindTunnelPad;
   const KEY = "gt.tunnel.clay", MOST = 12;                    // own shapes in the browser's memory
   const KNOBS = [["x", 0, -1], ["x", 0, 1], ["y", 1, 1], ["y", 1, -1], ["z", 2, 1], ["z", 2, -1]];
+  const FORMAT = "wind-tunnel-clay";                          // the kind of file, written inside it
   const MM = 100;                                             // the tunnel is 100 mm high
   const NS = "http://www.w3.org/2000/svg";
 
@@ -25,7 +26,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const { host, alive } = env, { el, t, fill, num, clamp, announce, store } = host;
     const on = (id, what, fn) => el(id).addEventListener(what, fn, alive);
     let list = [], open = null, lump = null, log = null, born = null;       // open: the entry being worked on; born: it was made just now, from this shape
-    let sel = -1, side = 1, adding = false, grab = null, last = null, waiting = 0, sure = 0, hushed = false;
+    let sel = -1, side = 1, adding = false, body = "ball", grab = null, last = null, waiting = 0, sure = 0, hushed = false;       // body: what is added next
     const nameOf = (id) => "my" + id, title = (e) => fill("clay_name", { n: e.id });
     const entry = (key) => list.find((e) => nameOf(e.id) === key) || (guest && nameOf(guest.id) === key ? guest : null);
     let guest = null;                                         // a shape from a link that there was no room to keep
@@ -69,11 +70,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     }
     const pose = () => ({ pitch: env.ctl.pitch, yaw: env.ctl.yaw });
     function make(l, copy) {                                  // copy: of the shape in the tunnel, so it stays as it was turned
-      if (list.length >= MOST) { say(fill("clay_full", { n: MOST })); return; }
+      if (list.length >= MOST) { say(fill("clay_full", { n: MOST })); return false; }
       const e = { id: nextId(), code: K.encode(l) }, from = env.ctl.shape;
       list.push(e); register(e, l);
       env.pick(nameOf(e.id), copy ? pose() : null);
       begin(e, from);
+      if (!copy) choose(0);                                   // a new lump is one piece, so there is nothing to look for
+      return true;
     }
     function begin(e, from) {
       open = e; born = from; lump = K.decode(e.code); log = K.history(e.code); sel = -1; side = 1; adding = false; say("");
@@ -84,9 +87,11 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     }
     function stop(quiet) {
       if (!open) return;
+      const look = sheet.on ? { yaw: sketching.view.yaw, pitch: sketching.view.pitch } : null;
+      if (look) { sheet.close(); sketching = null; }
       flush(); cancel();
       const e = open, from = born, untouched = born && !log.back && !log.forth;
-      open = null; born = null; sel = -1; adding = false; el("knobs").hidden = true; env.glow(-1); env.focus(false); tip("");
+      open = null; born = null; sel = -1; adding = false; el("knobs").hidden = true; env.glow(-1); env.focus(false, look); tip("");
       if (untouched) { list = list.filter((o) => o !== e); env.pick(from, pose()); delete T.SHAPES[nameOf(e.id)]; }       // nothing was changed, so there is nothing to keep
       save(); ui(); tiles();
       if (!quiet) announce(t("a_clay_off"));
@@ -112,8 +117,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       if (sel >= lump.parts.length) sel = -1;
       env.reload(); choose(sel, side); save(); env.settled(); ui();
     }
-    function undo() { if (!open) return; flush(); cancel(); if (!log.back) return; travel(log.undo()); announce(t("a_clay_undo")); }
-    function redo() { if (!open) return; flush(); cancel(); if (!log.forth) return; travel(log.redo()); announce(t("a_clay_redo")); }
+    function undo() { if (!open) return; if (sheet.on) { sheet.undo(); return; } flush(); cancel(); if (!log.back) return; travel(log.undo()); announce(t("a_clay_undo")); }
+    function redo() { if (!open || sheet.on) return; flush(); cancel(); if (!log.forth) return; travel(log.redo()); announce(t("a_clay_redo")); }
     function choose(i, s = 1) { sel = i; side = i >= 0 && K.twinned(lump.parts[i]) ? s : 1; last = i >= 0 ? K.around(lump, i) : null; env.glow(i); ui(); }
     function removePart() {
       if (!open || sel < 0) return;
@@ -126,21 +131,70 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       flush(); K.mirror(lump, sel, yes, side); side = 1;
       register(open, lump); env.reload(); choose(sel); commit(); announce(t(yes ? "a_clay_twin" : "a_clay_alone"));
     }
-    // Armed, the next press on the clay grows a ball there. The knobs step aside, or a press on the middle of the chosen part would move it.
+    // Armed, the next press on the clay grows a new part there. The knobs step aside, or a press on the middle of the chosen part would move it.
     function arm(yes) {
       adding = yes && !!open;
       if (adding && lump.parts.length >= K.MOST) { adding = false; say(fill("clay_most", { n: K.MOST })); }
       tip(adding ? "clay_tip_add" : ""); ui();
     }
-    function grow(at, normal, from, s) {                      // a new ball in this place of part `from`
-      const i = K.add(lump, at, normal, from);
-      if (i < 0) return false;
+    function grow(at, normal, from, s) {                      // a new part in this place of part `from`
+      const i = K.add(lump, at, normal, from, body);
+      if (i < 0) { arm(false); say(fill("clay_most", { n: K.MOST })); return false; }
       arm(false); register(open, lump); choose(i, s); env.changed(last); return true;
     }
     // Without a finger to point with: on top of the chosen part, or of the first one.
     function growOnTop() {
       const from = Math.max(0, sel), p = lump.parts[from], r = K.reach(p);
       if (grow([p.at[0], p.at[1] + r[1], side * p.at[2]], [0, 1, 0], from, side)) { commit(); announce(t("a_clay_added")); toKnob(); }
+    }
+
+    let tried = null;                                         // the part as it was before its body was changed
+    // The row of bodies. A chosen part becomes the body that is pressed. While adding, or with nothing chosen, it is what grows next.
+    function pickBody(k, byKey) {
+      if (!open) return;
+      flush();
+      if (k === "draw") { const own = !adding && sel >= 0 && K.bodyOf(lump.parts[sel]) === "draw"; startSketch(own ? sel : -1); return; }
+      if (adding || sel < 0) { body = k; arm(true); if (byKey && adding) growOnTop(); return; }
+      if (K.bodyOf(lump.parts[sel]) === k) return;
+      // Trying one body after another starts from the same part each time, or a wing would leave a flat ball behind.
+      if (!tried || tried.i !== sel || tried.code !== log.now) tried = { i: sel, part: K.copy(lump.parts[sel]) };
+      lump.parts[sel] = K.copy(tried.part);
+      if (K.bodyOf(tried.part) !== k && !K.become(lump, sel, k)) { say(t("clay_heavy")); return; }
+      changed(); body = k; commit(); tried.code = log.now; announce(t("clay_b_" + k));
+    }
+
+    /* ---------------- drawing (pad3d.js) ---------------- */
+    let sketching = null;                                     // { i: the part drawn anew or -1, was: the part chosen before, fresh: the shape begins with this drawing, view: where the camera was }
+    const sheet = P.create(env, { done: endSketch, cancel: dropSketch, say });
+    function startSketch(i, fresh) {
+      if (!open || sheet.on) return;
+      if (i < 0 && lump.parts.length >= K.MOST) { say(fill("clay_most", { n: K.MOST })); return; }
+      flush(); cancel(); if (adding) arm(false);
+      const p = i >= 0 ? lump.parts[i] : null, R = K.room(lump.floor), room = { lo: [R.lo[0], Math.max(R.lo[1], lump.floor ? 0 : -9)], hi: R.hi.slice(0, 2) };
+      const frame = p ? { o: p.at.slice(), u: K.axisOf(p, 0), v: K.axisOf(p, 1), n: K.axisOf(p, 2), c: p.at.slice(0, 2) } : { o: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0], n: [0, 0, 1], c: [0, 0] };
+      sketching = { i, was: sel, fresh: !!fresh, view: env.view };
+      choose(-1); say(""); tip("");
+      env.go(env.facing(frame.n, [0, (room.lo[1] + room.hi[1]) / 2, p ? p.at[2] : 0], 1.06 * (room.hi[0] - room.lo[0]), 1.12 * (room.hi[1] - room.lo[1])));
+      sheet.open({ loops: p ? K.lines(p) : [], spin: !!p && p.k === "spin", frame, room });
+      ui(); announce(t("a_pad_on"));
+    }
+    // Back from the drawing: turned aside, so that one can see how deep it is and pull it.
+    function endSketch(loops, spin) {
+      const { i, view } = sketching, alone = i < 0 && [K.fresh(), K.seed()].some((l) => K.encode(l) === K.encode(lump)), side_ = env.view.yaw;
+      let n = K.sketch(lump, loops, spin, i);
+      if (n < 0) { say(t(K.flat(loops) ? "clay_heavy" : "pad_small")); return; }
+      if (alone) { K.remove(lump, 0); n = 0; lump.parts[0].soft = 0; }                       // the drawing takes the place of the lump nobody has touched
+      sheet.close(); sketching = null; register(open, lump); env.reload();
+      const off = ((view.yaw - side_) % 360 + 540) % 360 - 180, flat = Math.abs(off) < 25 || Math.abs(off) > 155;
+      env.go({ yaw: flat ? side_ + 38 : view.yaw, pitch: flat ? Math.max(18, view.pitch) : view.pitch, ...env.closeUp() });
+      choose(n); commit(); announce(t("a_clay_added"));
+      if (!spin) tip("clay_tip_pull");
+    }
+    function dropSketch() {
+      if (!sketching) return;
+      const { was, fresh, view } = sketching;
+      if (fresh) { stop(); return; }
+      sheet.close(); sketching = null; env.go(view); choose(was); announce(t("a_pad_off"));
     }
 
     /* ---------------- fingers on the clay ---------------- */
@@ -154,7 +208,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     function hold(e, ray, at, fresh) { const p = plane(ray, at); take(e, { what: "move", plane: p, from: at, home: middle(), fresh }); }
     // The finger came down on the canvas. True: it holds clay now, the camera should not move.
     function down(e) {
-      if (!open || grab) return false;
+      if (!open || grab || sheet.on) return false;
       flush();
       const ray = env.ray(e.clientX, e.clientY), hit = env.hit(ray);
       if (!hit) return false;
@@ -229,6 +283,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     }
     // Every frame: the knobs sit at the ends of the chosen part, but never closer to its middle than a finger needs.
     function place() {
+      sheet.follow();
       const box = el("knobs"), live = !!open && sel >= 0;
       if (box.hidden === live) box.hidden = !live;
       if (!live) return;
@@ -257,14 +312,28 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       if (!open || sel < 0) return;
       K.resize(lump, sel, a, v / 2 / MM); changed(); numbers(); later();
     }));
-    sizes.forEach((s) => s.in.addEventListener("input", () => s.use(+s.in.value), alive));
+    let tight = false;
+    // How the part is turned about the axes of the shape. Without expert mode only the one seen from the side.
+    const turns = [["roll", 0], ["swivel", 1], ["tilt", 2]].map(([k, a]) => ({ a, s: host.slider("in3-" + k, "out3-" + k, host.degrees, host.ANGLE, (v) => {
+      if (!open || sel < 0) return;
+      // near a wall a long part turns as far as it can
+      const p = lump.parts[sel], from = p.turn[a]; let k = 24;
+      while (k > 0 && !K.turn(lump, sel, a, from + (v - from) * k / 24)) k--;
+      const stuck = k < 24; if (stuck !== tight) { tight = stuck; say(stuck ? t("clay_tight") : ""); }
+      changed(); numbers(); later();
+    }) }));
+    const finish = [["edge", (p) => ["box", "disc", "cut"].includes(p.k)], ["soft", () => sel > 0]].map(([k, fits]) => ({ k, fits, s: host.slider("in3-" + k, "out3-" + k, mm, REAL, (v) => {
+      if (!open || sel < 0) return;
+      K.finish(lump, sel, { [k]: v / MM }); changed(); numbers(); later();
+    }) }));
+    const bars = [...sizes, ...turns.map((o) => o.s), ...finish.map((o) => o.s)];
+    bars.forEach((s) => s.in.addEventListener("input", () => s.use(s.read()), alive));
     function numbers() {
       const p = open && sel >= 0 ? lump.parts[sel] : null;
-      sizes.forEach((s, a) => {
-        s.in.disabled = !p; s.in.closest("label").classList.toggle("is-off", !p);
-        host.paintSlider(s, p ? 2 * MM * p.size[p.k === "disc" && a === 1 ? 0 : a] : 0);
-        if (!p) s.out.textContent = t("dash");
-      });
+      const show = (s, can, v) => { s.in.disabled = !can; s.in.closest("label").classList.toggle("is-off", !can); host.paintSlider(s, can ? v : 0); if (!can) s.out.textContent = t("dash"); };
+      sizes.forEach((s, a) => show(s, !!p, p && 2 * MM * p.size[a]));
+      turns.forEach(({ s, a }) => show(s, !!p, p && p.turn[a]));
+      finish.forEach(({ s, k, fits }) => show(s, !!p && fits(p), p && MM * (k === "edge" ? Math.min(p.edge, 0.98 * Math.min(...p.size)) : p.soft)));
       if (!p) return;
       for (const [id, o] of knobs) {
         if (o.axis < 0) { o.el.setAttribute("aria-label", t("clay_knob_c")); o.el.title = t("clay_knob_c"); continue; }
@@ -279,14 +348,17 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       const p = open && sel >= 0 ? lump.parts[sel] : null, mine = entry(env.ctl.shape), press = (id, v) => { el(id).setAttribute("aria-pressed", String(v)); el(id).classList.toggle("is-on", v); };
       document.getElementById("stage").toggleAttribute("data-build", !!open);
       el("knobs").classList.toggle("is-armed", adding);
-      el("claybar").hidden = !open; el("clay-panel").hidden = !open; el("clay-pick").hidden = !!open;
+      el("claybar").hidden = el("clay-bodies").hidden = !open || sheet.on; el("clay-panel").hidden = !open; el("clay-form").hidden = sheet.on; el("clay-whole").hidden = !open; el("clay-pick").hidden = !!open;
       el("grp3-shape").textContent = t(open ? "clay" : "grp_shape");
       el("clay-own").hidden = !mine || !!open;
       el("clay-edit").querySelector("span").textContent = t(mine && mine !== guest ? "clay_go_on" : "clay_edit");
       press("clay-add", adding); press("clay-mirror", !!(p && p.pair));
       el("clay-mirror").disabled = el("clay-del").disabled = !p; el("clay-del").disabled = !p || lump.parts.length < 2;
       el("clay-undo").disabled = !(open && (log.back || waiting)); el("clay-redo").disabled = !(open && log.forth);
-      el("clay-hint").textContent = t(p ? "clay_hint_part" : "clay_hint_none");
+      el("clay-hint").textContent = t(sheet.on ? (host.expert ? "pad_hint_expert" : "pad_hint") : p ? "clay_hint_part" : "clay_hint_none");
+      el("clay-body").textContent = t(adding ? "clay_body_add" : p ? "clay_body_part" : "clay_body_next");
+      const now = adding ? body : p ? K.bodyOf(p) : "";
+      document.querySelectorAll("[data-body]").forEach((b) => { const yes = b.dataset.body === now; b.setAttribute("aria-pressed", String(yes)); b.classList.toggle("is-on", yes); });
       numbers();
     }
     const svg = (tag, o) => { const n = document.createElementNS(NS, tag); for (const k in o) n.setAttribute(k, o[k]); return n; };
@@ -294,12 +366,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       const { list: figs, box } = K.outline(l), s = svg("svg", { class: "shape shape--clay", "aria-hidden": "true", focusable: "false", viewBox: box.map((v, i) => (i < 2 ? v - 0.01 : v + 0.02).toFixed(3)).join(" ") });
       for (const rim of [true, false]) for (const f of figs) {                  // first a pale rim around the whole, so that dark clay shows on a dark page
         const o = { ...(rim ? { class: "rim" } : { fill: f.color }), transform: "translate(" + f.x.toFixed(3) + " " + f.y.toFixed(3) + ") rotate(" + f.turn.toFixed(1) + ")" };
-        s.append(f.k === "box" ? svg("rect", { ...o, x: -f.a, y: -f.b, width: 2 * f.a, height: 2 * f.b, rx: Math.min(f.a, f.b) * 0.4 }) : svg("ellipse", { ...o, rx: f.a, ry: f.b }));
+        s.append(f.path ? svg("path", { ...o, "fill-rule": "evenodd", d: f.path.map((l) => "M" + l.map((q) => q.map((v) => v.toFixed(3)).join(" ")).join("L") + "Z").join("") }) : f.k === "box" ? svg("rect", { ...o, x: -f.a, y: -f.b, width: 2 * f.a, height: 2 * f.b, rx: Math.min(f.a, f.b) * 0.4 }) : svg("ellipse", { ...o, rx: f.a, ry: f.b }));
       }
       return s;
     }
     function tiles() {
       const box = el("mine3");
+      el("clay-all").hidden = list.length < 2;
       box.querySelectorAll("[data-shape3]").forEach((b) => b.remove());
       for (const e of guest ? [...list, guest] : list) {
         const b = document.createElement("button"), s = document.createElement("span"), l = K.decode(e.code);
@@ -316,6 +389,51 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       if (navigator.share && rough.matches) { navigator.share({ title: "Wind Tunnel", url }).catch(() => { /* closed by the visitor */ }); return; }
       try { await navigator.clipboard.writeText(url); say(t("clay_copied")); } catch { say(url); }           // no way to copy: the link itself, to be marked by hand
     }
+    /* ---------------- files ---------------- */
+    // A shape in a file is the same text as in a link, so a file from today will open in every later version too.
+    function download(which, name) {
+      const text = JSON.stringify({ app: "Wind Tunnel", page: "https://tunnel.gamestheory.org/", format: FORMAT, v: 1, shapes: which.map((e) => e.code) }, null, 1) + "\n";
+      const url = URL.createObjectURL(new Blob([text], { type: "application/json" })), a = document.createElement("a");
+      a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      say(fill("clay_saved", { name }));
+    }
+    // The texts of the shapes in a file: ours, a list copied out of the browser, or any text with links to shapes in it.
+    function codesIn(text) {
+      try {
+        const o = JSON.parse(text), rows = Array.isArray(o) ? o : o.shapes || o.list || [];
+        if (rows.length) return Array.from(rows, (r) => (r && typeof r === "object" ? r.code : r));
+      } catch { /* not JSON */ }
+      const links = [...text.matchAll(/#3d=([\w-]+)/g)].map((m) => m[1]);
+      return links.length ? links : /^\s*[\w-]{20,8000}\s*$/.test(text) ? [text.trim()] : [];
+    }
+    async function load(files) {
+      const seen = new Set();
+      let got = 0, same = 0, full = 0, bad = 0, show = null;
+      stop(true);
+      for (const f of [...files].slice(0, 20)) {
+        let codes = [];
+        try { if (f.size <= 1e6) codes = codesIn(await f.text()); } catch { /* the file cannot be read */ }
+        for (const c of codes.slice(0, 500)) {
+          const l = K.decode(c), code = l && K.encode(l);
+          if (!l) { bad++; continue; }
+          if (seen.has(code)) continue;
+          seen.add(code);
+          const old = list.find((e) => e.code === code);
+          if (old) { same++; show = show || old; continue; }
+          if (list.length >= MOST) { full++; continue; }
+          const e = { id: nextId(), code };
+          register(e, l); list.push(e); if (!got++) show = e;
+        }
+      }
+      if (got) save();
+      tiles();
+      if (show) env.pick(nameOf(show.id));
+      ui();
+      const words = [[got, "file_got"], [same, "file_same"], [full, "file_full"], [bad, "file_bad"]].filter(([n]) => n).map(([n, k]) => fill(k, { n, m: MOST }));
+      say(got || same || full ? words.join(" ") : t("file_none"));
+    }
+
     // Deleting asks once more on the same button.
     function calmDown() { clearTimeout(sure); sure = 0; el("clay-drop").querySelector("span").textContent = t("clay_drop"); el("clay-drop").classList.remove("is-sure"); }
     function dropShape() {
@@ -340,23 +458,34 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     }
 
     on("clay-new", "click", () => make(K.fresh(), null));
+    on("clay-sketch", "click", () => { if (make(K.seed(), null)) startSketch(-1, true); });
+    document.querySelectorAll("[data-body]").forEach((b) => b.addEventListener("click", (e) => pickBody(b.dataset.body, e.detail === 0), alive));
     on("clay-edit", "click", start);
     on("clay-done", "click", () => { stop(); el("clay-edit").focus({ preventScroll: true }); });
     on("clay-add", "click", (e) => { if (!open) return; flush(); if (e.detail === 0) { arm(true); if (adding) growOnTop(); } else arm(!adding); });       // detail 0: pressed with the keyboard
     on("clay-del", "click", removePart);
     on("clay-mirror", "click", () => { if (open && sel >= 0) setMirror(!lump.parts[sel].pair); });
     on("clay-undo", "click", undo); on("clay-redo", "click", redo);
+    on("clay-file", "click", () => { const e = entry(env.ctl.shape); if (e) download([e], "wind-tunnel-" + (host.lang === "pl" ? "ksztalt-" : "shape-") + e.id + ".json"); });
+    on("clay-all", "click", () => download(list, "wind-tunnel-" + (host.lang === "pl" ? "ksztalty" : "shapes") + ".json"));
+    on("clay-load", "click", () => el("clay-input").click());
+    on("clay-input", "change", (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) load(f); });
+    // or a file dropped on the picture
+    const wrap = el("view3d").parentNode, mayDrop = (e) => !el("view3d").hidden && (open || el("clay-load").offsetParent) && e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+    wrap.addEventListener("dragover", (e) => { if (mayDrop(e)) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } }, alive);
+    wrap.addEventListener("drop", (e) => { if (mayDrop(e)) { e.preventDefault(); load(e.dataTransfer.files); } }, alive);
     on("clay-share", "click", share); on("clay-drop", "click", dropShape);
     tiles(); ui();
 
     return {
-      get on() { return !!open; }, get busy() { return !!grab; }, get adding() { return adding; }, get sel() { return open ? sel : -1; }, get lump() { return lump; }, get list() { return list; },
+      get on() { return !!open; }, get busy() { return !!grab; }, get adding() { return adding; }, get sel() { return open ? sel : -1; }, get lump() { return lump; }, get list() { return list; }, get sheet() { return sheet; }, get body() { return body; },
       down, drag, drop, cancel, yields, place, start, stop, undo, redo, receive, ui, make: () => make(K.fresh(), null),
-      tapAway() { if (open && !adding && sel >= 0) { flush(); choose(-1); } },
+      tapAway() { if (open && !adding && !sheet.on && sel >= 0) { flush(); choose(-1); } },
       // is the pointer over clay? for the cursor
       over(e) { return !!open && !!env.hit(env.ray(e.clientX, e.clientY)); },
       key(k) {
         if (!open) return false;
+        if (sheet.on) return sheet.key(k);
         if (k === "delete" || k === "backspace") removePart();
         else if (k === "escape") { if (adding) arm(false); else if (sel >= 0) choose(-1); else stop(); }
         else if (k === "n") growOnTop();
@@ -364,7 +493,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         else return false;
         return true;
       },
-      refresh() { tiles(); ui(); calmDown(); if (!el("clay-tip").classList.contains("is-hidden")) tip(el("clay-tip").dataset.key); },
+      refresh() { tiles(); ui(); sheet.refresh(); calmDown(); if (!el("clay-tip").classList.contains("is-hidden")) tip(el("clay-tip").dataset.key); },
       // everything the browser remembered is being cleared
       forget() { stop(true); const shown = entry(env.ctl.shape); list = []; guest = null; if (shown) env.pick("car"); tiles(); ui(); },
       // how much of the tunnel the shape shuts, after the air has got it

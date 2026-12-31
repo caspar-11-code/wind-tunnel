@@ -77,6 +77,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   /* ---------------- making lumps ---------------- */
   const newPart = (o) => ({ k: "ball", at: [0, 0, 0], size: [0.1, 0.1, 0.1], turn: [0, 0, 0], edge: 0, soft: 0, pair: true, color: CLAY, ...o });
   const fresh = () => hang({ floor: false, parts: [newPart({ size: [0.14, 0.09, 0.09] })], air: [], marks: [], loose: [] });
+  // the grain a drawing starts from: the air hardly notices it, and the first drawing takes its place
+  const seed = () => { const l = fresh(); l.parts[0].size = [0.025, 0.025, 0.025]; return l; };
   const same = (a, b) => Math.abs(a - b) < 1e-9;
 
   // A ready-made shape opened for work. Of the skein only the leader, larger, so that its wings are not thinner than a cell.
@@ -251,17 +253,33 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     for (let k = 0, i = 0; k < count; k++) { const at = all * k / count; while (len[i + 1] < at) i++; const f = (at - len[i]) / (len[i + 1] - len[i] || 1), a = loop[i], b = loop[(i + 1) % n]; out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]); }
     return out.map((p, i) => [0, 1].map((c) => { let s = 0; for (let j = -2; j <= 2; j++) s += out[(i + j + count) % count][c] * (3 - Math.abs(j)); return s / 9; }));
   }
-  // Outlines in the measure of the tunnel become a drawing and the place and size it had: { draw, at: [x, y], size: [x, y] }. Null when it is too small.
-  function flat(loops) {
+  // Outlines cut down to what one drawing may hold, with as little change as possible.
+  function tidy(loops) {
     let list = loops.map((l) => thin(l, 0.0004)).filter((l) => l.length > 2).slice(0, LINES);
     const count = () => list.reduce((n, l) => n + l.length, 0);
     for (let tol = 0.0008; count() > DOTS && tol < 0.02; tol *= 1.3) list = list.map((l) => thin(l, tol)).filter((l) => l.length > 2);
     const over = Math.ceil(count() / (DOTS - LINES)); if (count() > DOTS) list = list.map((l) => l.filter((p, i) => i % over === 0)).filter((l) => l.length > 2);       // a scribble: every so many points
+    return list;
+  }
+  // Outlines in the measure of the tunnel become a drawing and the place and size it had: { draw, at: [x, y], size: [x, y] }. Null when it is too small.
+  function flat(loops) {
+    const list = loops.length <= LINES && loops.reduce((n, l) => n + l.length, 0) <= DOTS ? loops.filter((l) => l.length > 2) : tidy(loops);       // what fits stays as it is, point by point
+    if (!list.length) return null;
     if (!list.length) return null;
     const all = list.flat(), lo = [0, 1].map((c) => Math.min(...all.map((p) => p[c]))), hi = [0, 1].map((c) => Math.max(...all.map((p) => p[c]))), at = [0, 1].map((c) => (lo[c] + hi[c]) / 2), size = [0, 1].map((c) => (hi[c] - lo[c]) / 2);
     if (size.some((v) => v < MIN * 0.8)) return null;
     const grid = (v) => Math.round(clamp(v, -1, 1) * 2047) / 2047;
     return { draw: list.map((l) => l.map((p) => [0, 1].map((c) => grid((p[c] - at[c]) / size[c])))), at, size: size.map((v) => Math.min(MAX, Math.max(MIN, v))) };
+  }
+  // What is left when outlines are turned around the line y = mid: their upper half and its mirror image.
+  function turned(loops, mid = 0) {
+    const out = [];
+    for (const l of loops) {
+      const up = [];
+      l.forEach((a, i) => { const b = l[(i + 1) % l.length], p = a[1] - mid, q = b[1] - mid; if (p >= 0) up.push(a); if ((p < 0) !== (q < 0) && p && q) up.push([a[0] + (b[0] - a[0]) * p / (p - q), mid]); });
+      if (up.length > 2) out.push(up, up.map(([x, y]) => [x, 2 * mid - y]).reverse());
+    }
+    return out;
   }
   // Puts a drawing into the lump where it was drawn, or in place of the drawing of part i.
   function sketch(lump, loops, spin, i) {
@@ -270,13 +288,14 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const k = spin ? "spin" : "cut", deep = clamp(0.4 * Math.max(...f.size), 0.03, 0.12), first = lump.parts[0];
     const p = old || newPart({ color: first.color, soft: 0.006, turn: [0, 0, 0] });
     const depth = old && old.k === "cut" ? old.size[2] : deep;
-    Object.assign(p, { k, draw: f.draw, at: [f.at[0], f.at[1], old ? old.at[2] : 0], size: [f.size[0], f.size[1], spin ? f.size[1] : depth], edge: spin ? 0 : Math.min(SHARP, 0.5 * Math.min(...f.size)) });
+    const u = axisOf(p, 0), v = axisOf(p, 1), dx = old ? f.at[0] - p.at[0] : 0, dy = old ? f.at[1] - p.at[1] : 0;      // a turned part is drawn in its own plane
+    Object.assign(p, { k, draw: f.draw, at: old ? p.at.map((c, a) => c + u[a] * dx + v[a] * dy) : [f.at[0], f.at[1], 0], size: [f.size[0], f.size[1], spin ? f.size[1] : depth], edge: spin ? 0 : Math.min(SHARP, 0.5 * Math.min(...f.size)) });
     if (!old) lump.parts.push(p);
     const n = old ? i : lump.parts.length - 1;
     fit(lump, p); carry(lump, n);
     return n;
   }
-  // The outlines of a drawn part where they are in the shape, to go on drawing.
+  // The outlines of a drawn part in the plane it was drawn in, to go on drawing. Not turned, that is the plane of the shape.
   const lines = (p) => p.draw.map((l) => l.map(([x, y]) => [p.at[0] + x * p.size[0], p.at[1] + y * p.size[1]]));
 
   function remove(lump, i) {
@@ -504,14 +523,14 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   function outline(lump) {
     const list = lump.parts.map((p) => {
       const lean = !!(p.turn[0] || p.turn[1]), r = lean ? reach(p) : p.size;       // turned out of the picture: about as much as it covers
-      return { k: lean && p.k !== "ball" ? "box" : p.k, x: p.at[0], y: -p.at[1], a: r[0], b: r[1], turn: lean ? 0 : -p.turn[2], color: p.color, z: Math.abs(p.at[2]) + r[2], path: !lean && p.draw ? p.draw.map((l) => l.map(([x, y]) => [x * p.size[0], -y * p.size[1]])) : null };
+      return { k: lean && p.k !== "ball" ? "box" : p.k, x: p.at[0], y: -p.at[1], a: r[0], b: r[1], turn: lean ? 0 : -p.turn[2], color: p.color, z: Math.abs(p.at[2]) + r[2], path: !lean && p.draw ? (p.k === "spin" ? turned(p.draw) : p.draw).map((l) => l.map(([x, y]) => [x * p.size[0], -y * p.size[1]])) : null };
     }).sort((a, b) => a.z - b.z);
     const lo = [1, 1], hi = [-1, -1];
     for (const f of list) { const r = f.turn * Math.PI / 180, w = Math.hypot(f.a * Math.cos(r), f.b * Math.sin(r)), v = Math.hypot(f.a * Math.sin(r), f.b * Math.cos(r)); lo[0] = Math.min(lo[0], f.x - w); hi[0] = Math.max(hi[0], f.x + w); lo[1] = Math.min(lo[1], f.y - v); hi[1] = Math.max(hi[1], f.y + v); }
     return { list, box: [lo[0], lo[1], hi[0] - lo[0], hi[1] - lo[1]] };
   }
 
-  const api = { KINDS, MIN, MAX, MOST, SOFT, DOTS, LINES, FLAT, BODIES, bodyOf, become, turn, finish, flat, calm, sketch, lines, mate, magnet, room, reach, twinned, fresh, fromShape, single, toShape, copy, move, stretch, resize, add, remove, mirror, even, axisOf, around, join, encode, decode, history, skin, outline };
+  const api = { KINDS, MIN, MAX, MOST, SOFT, DOTS, LINES, FLAT, BODIES, bodyOf, become, turn, finish, tidy, flat, calm, turned, sketch, lines, mate, magnet, room, reach, twinned, fresh, seed, fromShape, single, toShape, copy, move, stretch, resize, add, remove, mirror, even, axisOf, around, join, encode, decode, history, skin, outline };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WindTunnelClay = api;
 })(typeof window !== "undefined" ? window : this);

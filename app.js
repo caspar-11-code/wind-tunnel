@@ -535,7 +535,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
      the slider itself only shows the nearest step. */
   const typed = new Map();                                    // the text field of a slider, made once
   function slider(id, out, fmt, real, use) {
-    const s = { in: el(id), out: el(out), fmt, real, use, v: +el(id).value };
+    const s = { in: el(id), out: el(out), fmt, real, use };
     let f = typed.get(id);
     if (!f) {
       const box = document.createElement("span"), field = document.createElement("input"), unit = document.createElement("i"), ends = document.createElement("small");
@@ -543,20 +543,35 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       Object.assign(field, { type: "text", id: "ty-" + id, autocomplete: "off", spellcheck: false, enterKeyHint: "done" });
       field.inputMode = +s.in.min < 0 ? "text" : "decimal";   // the number pad of a phone has no minus
       box.append(field, unit); s.out.after(box); s.in.after(ends);
-      typed.set(id, f = { field, unit, ends, owner: s });
+      typed.set(id, f = { field, unit, ends, owner: s, min: +s.in.min, max: +s.in.max, step: s.in.step, far: null });
       field.addEventListener("focus", () => { box.classList.remove("is-bad"); field.select(); });
       field.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); field.blur(); } else if (e.key === "Escape") { paintTyped(f.owner); field.blur(); } });
       field.addEventListener("change", () => commit(f.owner));
       for (const what of ["click", "pointerdown"]) box.addEventListener(what, (e) => e.stopPropagation());
     }
     f.owner = s; s.typed = f;
+    s.min = f.min; s.max = f.max;                             // the ends without expert mode, in the slider's own units
+    s.read = () => read(s); s.v = f.far ? s.min : +s.in.value;
     return s;
   }
+  // Where expert mode goes further, the slider itself goes as far as the typed value may. From 0.1 to 100 m/s every
+  // tenfold gets the same length of the track, so a light breeze is as easy to set as a storm.
+  const LONG = 1000, isLog = (w) => w[0] > 0;
+  function stretch(s) {
+    const far = (wide() && s.real.wide) || null, f = s.typed;
+    if (f.far === far) return;
+    f.far = far;
+    Object.assign(s.in, !far ? { min: f.min, max: f.max, step: f.step } : isLog(far) ? { min: 0, max: LONG, step: "any" } : { min: far[0], max: far[1], step: 1 });
+  }
+  const along = (w, r) => LONG * Math.log(clamp(r, w[0], w[1]) / w[0]) / Math.log(w[1] / w[0]);
+  const back = (w, x) => clamp(+(w[0] * Math.pow(w[1] / w[0], x / LONG)).toPrecision(3), w[0], w[1]);
+  const spot = (s, v) => { const w = s.typed.far; return w && isLog(w) ? along(w, s.real.get(v)) : v; };       // where the thumb is for this value
+  const read = (s) => { const w = s.typed.far, x = +s.in.value; return w ? s.real.set(isLog(w) ? back(w, x) : x) : x; };       // and the value for a place of the thumb
   // "10 000" is ten thousand, and so is "10,000" in English
   const readNumber = (text) => { const v = text.trim().replace(/[−–]/g, "-").replace(/(\d)\s+(?=\d)/g, "$1").replace(lang === "en" ? /,(?=\d{3}(\D|$))/g : /$^/, "").replace(",", ".").replace(/[^\d.+-].*$/, ""); return v === "" ? NaN : +v; };
   // Expert mode goes far beyond the sliders where the visitor is free. Tasks and questions keep the range they were checked in.
   const wide = () => expert && (mode === "sandbox" || mode === "3d");
-  const ends = (s) => (wide() && s.real.wide) || [s.real.get(+s.in.min), s.real.get(+s.in.max)];
+  const ends = (s) => (wide() && s.real.wide) || [s.real.get(s.min), s.real.get(s.max)];
   // as many digits as say something: 0,50 m/s, but 20° and 1456 mm²/s
   function show(s, r) {
     const v = Math.abs(r), d = s.real.unit === "m/s" && v < 9.995 ? 2 : v >= 999.5 || Math.abs(v - Math.round(v)) < 0.05 ? 0 : s.real.digits;
@@ -571,7 +586,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   }
   function commit(s) {
     const { field } = s.typed, r = readNumber(field.value), [a, b] = ends(s), slack = 0.5 * Math.pow(10, -s.real.digits), bad = !Number.isFinite(r) || r < a - slack || r > b + slack;
-    if (Number.isFinite(r)) { const v = s.real.set(clamp(r, a, b)); s.use(wide() && s.real.wide ? v : clamp(v, +s.in.min, +s.in.max)); }
+    if (Number.isFinite(r)) { const v = s.real.set(clamp(r, a, b)); s.use(wide() && s.real.wide ? v : clamp(v, s.min, s.max)); }
     paintTyped(s);
     field.parentNode.classList.remove("is-bad");
     if (bad) refuse(field, s.typed.ends.textContent);
@@ -587,13 +602,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     all("[data-expert]").forEach((b) => b.setAttribute("aria-pressed", String(on)));
     if (three) three.tame();
     tame();
-    for (const k in sliders) paintTyped(sliders[k]);
+    for (const k in sliders) paintSlider(sliders[k], sliders[k].v);
   }
-  // Without expert mode the sliders say everything there is, so what was typed beyond them comes back to the nearest end.
+  // Without expert mode the sliders are short again, so what was set beyond them comes back to the nearest end.
   function tame() {
     if (expert || mode !== "sandbox" || !sim) return;
     const c = sim.ctl, was = c.aoa, o = {};
-    for (const k of ["speed", "visc", "aoa"]) o[k] = clamp(c[k], +sliders[k].in.min, +sliders[k].in.max);
+    for (const k of ["speed", "visc", "aoa"]) o[k] = clamp(c[k], sliders[k].min, sliders[k].max);
     if (o.speed === c.speed && o.visc === c.visc && o.aoa === was) return;
     setFlow(o);
     if (o.aoa !== was && c.preset) stamp(c.preset, o.aoa);
@@ -604,15 +619,19 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     n.hidden = !on;
     n.textContent = on ? t("wide_hint") + (thin ? " " + t("wide_thin") : "") : "";
   }
-  // The Reynolds number typed in: the viscosity follows, for the shape and the wind that are there now.
+  // The Reynolds number set by hand, typed or on its slider: the viscosity follows, for the shape and the wind that are there now.
   function reynoldsField(id, o) {
-    const field = el(id), line = el(id + "-ends");
+    const field = el(id), line = el(id + "-ends"), bar = el(id + "-bar");
     const f = {
       paint() {
         const re = o.get(), [a, b] = re > 0 ? o.range() : [0, 0];
         field.disabled = !(re > 0);
         if (document.activeElement !== field) field.value = re > 0 ? (re < 99.5 ? num(re, 1) : reText(re)) : "";
         line.textContent = re > 0 ? range(a < 9.95 ? num(a, 1) : reText(a), reText(b), "") : "";
+        bar.disabled = field.disabled;
+        const x = re > 0 ? along([a, b], re) : 0;
+        if (Math.abs(+bar.value - x) > 0.05) bar.value = x;
+        fillTrack(bar, x / LONG, -1); bar.setAttribute("aria-valuetext", field.value);
       },
     };
     field.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); field.blur(); } else if (e.key === "Escape") { field.value = ""; field.blur(); } };
@@ -624,6 +643,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       if (!(re >= a * 0.995 && re <= b * 1.005)) refuse(field, line.textContent);
       field.blur(); f.paint();
     };
+    bar.oninput = () => { if (o.get() > 0) { o.set(back(o.range(), +bar.value)); f.paint(); } };
     return f;
   }
 
@@ -641,13 +661,20 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   });
   // v: the exact value, when it was typed in or set by the page
   function paintSlider(s, exact) {
-    if (exact !== undefined) s.in.value = exact;
-    const lo = +s.in.min, hi = +s.in.max, v = s.v = exact === undefined ? +s.in.value : exact, p = clamp((v - lo) / (hi - lo), 0, 1), zero = lo < 0 ? -lo / (hi - lo) : -1;
-    const at = (q) => "calc(" + (q * 100).toFixed(2) + "% + " + (9 - 18 * q).toFixed(2) + "px)";   // centre of the 18 px thumb
-    s.in.style.setProperty("--a", zero < 0 ? "0%" : at(Math.min(p, zero)));
-    s.in.style.setProperty("--b", at(Math.max(p, zero)));
+    const v = s.v = exact === undefined ? s.read() : exact;
+    stretch(s);
+    const x = spot(s, v), lo = +s.in.min, hi = +s.in.max;
+    if (exact !== undefined) s.in.value = x;
+    fillTrack(s.in, clamp((x - lo) / (hi - lo), 0, 1), lo < 0 ? -lo / (hi - lo) : -1);
     s.out.textContent = s.fmt(v);
+    s.in.setAttribute("aria-valuetext", s.typed.far ? show(s, s.real.get(v)) + " " + s.real.unit : s.fmt(v));
     paintTyped(s);
+  }
+  // The coloured part of a track, from its start or from the zero in the middle to the thumb.
+  function fillTrack(input, p, zero) {
+    const at = (q) => "calc(" + (q * 100).toFixed(2) + "% + " + (9 - 18 * q).toFixed(2) + "px)";   // centre of the 18 px thumb
+    input.style.setProperty("--a", zero < 0 ? "0%" : at(Math.min(p, zero)));
+    input.style.setProperty("--b", at(Math.max(p, zero)));
   }
   // Put a full set of flow settings on the sliders and into the solver on screen.
   function setFlow(c) {
@@ -1615,12 +1642,12 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   const host3d = {
     el, all, t, fill, num, clamp, store, press, paintSlider, percent, announce, icon,
     slider, reynoldsField, degrees, windText, viscText, viscosity, u0Of, WIND, PLAIN, ANGLE, TUNNEL_MM, AIR, ends, wideNote, paintForces, reText, legend: renderLegend, lattice: window.WindTunnelSim.lattice, get expert() { return expert; },
-    get theme() { return theme; }, get pal() { return PAL[theme]; }, lut: (f) => lutFor(theme, f),
+    get lang() { return lang; }, get theme() { return theme; }, get pal() { return PAL[theme]; }, lut: (f) => lutFor(theme, f),
     get field() { return field; }, get smoke() { return smokeOn; }, get forces() { return forcesOn; }, get paused() { return paused; }, get hold() { return hold; }, get quiet() { return mode === "quiz"; },
     touched() { el("hint3").classList.add("is-hidden"); store.set("gt.tunnel.3d.seen", "1"); },
     fail(why) { three = null; loading3d = null; opening++; clear3d(); tell3d(why); },
   };
-  const FILES3 = [["WindTunnel3D", "sim3d.js?v=7"], ["WindTunnelLoose", "loose3d.js?v=4"], ["WindTunnelClay", "clay3d.js?v=1"], ["WindTunnelBuild", "build3d.js?v=1"], ["WindTunnel3DView", "view3d.js?v=7"]];
+  const FILES3 = [["WindTunnel3D", "sim3d.js?v=7"], ["WindTunnelLoose", "loose3d.js?v=4"], ["WindTunnelClay", "clay3d.js?v=1"], ["WindTunnelPad", "pad3d.js?v=1"], ["WindTunnelBuild", "build3d.js?v=1"], ["WindTunnel3DView", "view3d.js?v=7"]];
   function load(src) {
     return new Promise((ok, no) => {
       const s = document.createElement("script");
@@ -1707,7 +1734,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     }));
     on("btn-clear", () => { wipe(); wakeBuf = []; showHint(true); });
 
-    for (const k in sliders) sliders[k].in.addEventListener("input", () => sliders[k].use(+sliders[k].in.value));
+    for (const k in sliders) sliders[k].in.addEventListener("input", () => sliders[k].use(sliders[k].read()));
     all("[data-expert]").forEach((b) => b.addEventListener("click", () => { setExpert(!expert); announce(t(expert ? "a_expert_on" : "a_expert_off")); }));
 
     all(".field-btn").forEach((b) => b.addEventListener("click", () => setField(b.dataset.field, true)));

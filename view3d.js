@@ -491,20 +491,26 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       freshAir = freshAir || (other && !stay); dirtyShape = true; syncUI();
     }
     const env = {
-      host, alive, ctl, ray, toScreen, pick, get size() { return [cssW, cssH]; },
+      host, alive, ctl, ray, toScreen, pick, closeUp, get size() { return [cssW, cssH]; },
+      get view() { return { yaw: cam.yaw, pitch: cam.pitch, zoom: cam.zoom, to: cam.to }; }, go: (o) => glideTo(o),
+      // a view straight along the direction n of the shape, at a place of the shape, with w by h around it in the picture
+      facing(n, at, w, h) {
+        const { m, at: o } = where(), out = (p) => [0, 1, 2].map((r) => m[3 * r] * p[0] + m[3 * r + 1] * p[1] + m[3 * r + 2] * p[2]), d = out(n), aspect = cssW / cssH, yaw = Math.atan2(d[0], d[2]) / RAD;
+        return { yaw: yaw + 360 * Math.round((cam.yaw - yaw) / 360), pitch: clamp(Math.asin(clamp(d[1], -1, 1)) / RAD, -89, 89), zoom: Math.min(Math.max(1.95, 0.95 * aspect) / w, Math.max(1.95 / aspect, 0.95) / h), to: out(at).map((v, i) => v + o[i]) };
+      },
       hit(r) { sculpt(); return mold.skin.hit(r.o, r.d); },
       reload() { mold.all = true; dirtyShape = dirtyView = true; },
       changed(box) { mold.todo = K.join(mold.todo, box); mold.rough = mold.late = true; dirtyView = true; },
       settled() { if (mold.rough) dirtyShape = true; },
       glow(i) { if (!mold.on) return; sculpt(); mold.chosen = i; mold.fine.choose(i); if (mold.left) mold.draft.choose(i); pour(); },
-      focus(on) {
+      focus(on, look) {                                          // look: the angles of the camera to go back to
         if (on === mold.on) return;
         if (on) { host.touched(); before = { zoom: cam.zoom, to: cam.to }; mold.on = mold.all = true; glideTo(closeUp()); return; }
         mold.rough = false; sculpt(); mold.chosen = -1; mold.fine.choose(-1); pour();
         const key = ctl.shape, m = mold.mesh, old = meshes[key];
         if (old) { if (mesh === old) { mesh = m; hangUp(); } scrap(old); }
         meshes[key] = m; m.of = T.SHAPES[key]; mold.mesh = null; mold.on = false; dirtyShape = true;
-        glideTo(before);
+        glideTo({ ...before, ...look });
       },
     };
 
@@ -562,7 +568,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       pitch: slider("pitch", host.degrees, host.ANGLE), yaw: slider("yaw", host.degrees, host.ANGLE),
       speed: slider("speed", host.windText, host.WIND), visc: slider("visc", host.viscText(VISC), VISC), at: slider("at", host.percent, host.PLAIN),
     };
-    for (const k in sl) sl[k].in.addEventListener("input", () => sl[k].use(+sl[k].in.value), alive);
+    for (const k in sl) sl[k].in.addEventListener("input", () => sl[k].use(sl[k].read()), alive);
     const reField = host.reynoldsField("ty3-re", {
       get: () => (body && !ctl.lock.includes("visc") ? reynolds() : 0),
       range: () => host.ends(sl.visc).map((r) => u0Of(ctl.speed) * body.size / nuOf(VISC.set(r))).reverse(),
@@ -801,7 +807,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     function tame() {
       if (!host.expert) {
         const o = own ? own.set : ctl, was = o.pitch;
-        for (const k of ["pitch", "yaw", "speed", "visc"]) o[k] = clamp(o[k], +sl[k].in.min, +sl[k].in.max);
+        for (const k of ["pitch", "yaw", "speed", "visc"]) o[k] = clamp(o[k], sl[k].min, sl[k].max);
         if (!own) { if (o.pitch !== was) dirtyShape = true; if (sim && !busy) { flow(); forget(); } dirtyView = true; }
       }
       if (active) syncUI();

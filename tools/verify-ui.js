@@ -7,7 +7,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
      node tools/verify-ui.js life tasks (only these parts)
    Up to four browsers at once. layout: many widths in both languages, without WebGPU. gestures: the 3D tab
    with mouse, touch and keyboard. life: the 3D tab from start to stop. expert: real units and typing by hand.
-   tasks: the questions and the chapter in the 3D tunnel. clay: building own shapes, the list, links. No packages needed, Node 22 or newer. */
+   tasks: the questions and the chapter in the 3D tunnel. clay: building own shapes, the list, links.
+   draw: boxes and other bodies, drawings pulled out or turned around, files. No packages needed, Node 22 or newer. */
 "use strict";
 const { spawn } = require("child_process"), fs = require("fs"), http = require("http"), os = require("os"), path = require("path");
 const ROOT = path.join(__dirname, ".."), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -171,8 +172,8 @@ async function clay({ send, run, size, open, enter3d, errors }) {
 
   // ---- a new lump, with the mouse
   await click("clay-new"); await sleep(600); let a = await now(), b;
-  check("clay: a new lump, the bar and a tip", a.on && a.parts.length === 1 && a.sel === -1 && !a.knobs && !a.undo && (await run(`return !document.getElementById("claybar").hidden && !document.getElementById("clay-tip").classList.contains("is-hidden") && document.getElementById("clay-pick").hidden`)), a);
-  let p = await at([0, 0, 0.09]); await mouse("mousePressed", p); await mouse("mouseReleased", p); await sleep(200); b = await now();
+  check("clay: a new lump, the bar and a tip", a.on && a.parts.length === 1 && a.sel === 0 && a.knobs >= 6 && !a.undo && (await run(`return !document.getElementById("claybar").hidden && !document.getElementById("clay-tip").classList.contains("is-hidden") && document.getElementById("clay-pick").hidden`)), a);
+  await key("Escape"); let p = await at([0, 0, 0.09]); await mouse("mousePressed", p); await mouse("mouseReleased", p); await sleep(200); b = await now();
   check("clay: a click chooses the part and shows its knobs, nothing to undo yet", b.sel === 0 && b.knobs >= 6 && !b.undo && same(b.parts, a.parts), b);
   p = await at([-0.08, 0.03, 0.07]); await drag(p, [p[0] - 70, p[1] - 40]); b = await now();
   check("clay: dragging moves the part in its plane, not the camera", b.parts[0].at[0] < -0.02 && b.parts[0].at[1] > 0.01 && b.parts[0].at[2] === 0 && same(b.cam, a.cam) && b.undo && b.saved.length === 1, b);
@@ -261,6 +262,96 @@ async function clay({ send, run, size, open, enter3d, errors }) {
   check("clay: no errors on the page or on the card", !errors.length && !a.bad, [errors, a.bad]);
 }
 
+// Boxes and other bodies, drawings, files.
+async function draw({ send, run, size, open, enter3d, errors }) {
+  const mouse = (type, [x, y], o = {}) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: 1, clickCount: 1, ...o });
+  const touch = (type, pts) => send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
+  const key = async (k, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: k, modifiers }); await sleep(60); };
+  const click = (sel, wait = 80) => run(`document.querySelector('${sel}').dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })); await new Promise((r) => setTimeout(r, ${wait}))`);
+  const at = (q) => run(`const r = document.getElementById("view3d").getBoundingClientRect(), s = __wt.three.debug.toScreen(${JSON.stringify(q)}); return [r.x + s[0], r.y + s[1]]`);
+  const on = (q) => run(`const r = document.getElementById("pad").getBoundingClientRect(), s = __wt.three.shop.sheet.toPage(${JSON.stringify(q)}); return [r.x + s[0], r.y + s[1]]`);
+  const stroke = async (pts) => { const p = []; for (const q of pts) p.push(await on(q)); await mouse("mousePressed", p[0]); for (const q of p.slice(1)) { await mouse("mouseMoved", q); await sleep(4); } await mouse("mouseReleased", p[p.length - 1], { buttons: 0 }); await sleep(60); };
+  const tap = async (q) => { const p = await on(q); await mouse("mousePressed", p); await mouse("mouseReleased", p, { buttons: 0 }); await sleep(50); };
+  const now = () => run(`const s = __wt.three.shop, id = (x) => document.getElementById(x), P = s.sheet; return { on: s.on, sel: s.sel, adding: s.adding, parts: s.lump ? s.lump.parts.map((p) => ({ k: p.k, at: [...p.at], size: [...p.size], turn: [...p.turn], edge: p.edge, soft: p.soft, points: p.draw ? p.draw.map((l) => l.length) : null })) : [],
+    body: (document.querySelector("[data-body].is-on") || { dataset: {} }).dataset.body || "", word: id("clay-body").textContent, bars: ["claybar", "clay-bodies", "padbar"].map((x) => (id(x).hidden ? 0 : 1)).join(""), pad: P.on && { loops: P.loops, corners: P.corners.length, spin: P.spin }, tip: id("pad-tip").textContent.trim(), note: id("clay-note").hidden ? "" : id("clay-note").textContent,
+    saved: (JSON.parse(localStorage.getItem("gt.tunnel.clay")) || { list: [] }).list, tiles: document.querySelectorAll("#mine3 [data-shape3]").length, shape: __wt.three.debug.ctl.shape, undo: !id("clay-undo").disabled, cam: [__wt.three.debug.cam.yaw, __wt.three.debug.cam.pitch], bad: __wt.three.debug.stats.complaint }`);
+  const near = (a, b, tol = 1e-3) => Math.abs(a - b) <= tol, slide = (id, v) => run(`const s = document.getElementById("${id}"); s.value = ${v}; s.dispatchEvent(new Event("input", { bubbles: true }))`);
+  const boxOf = (l) => [0, 1].map((a) => [Math.min(...l.map((q) => q[a])), Math.max(...l.map((q) => q[a]))]);
+  await size(1280, 860, false); await open("pl");
+  if (!(await enter3d())) { check("3D starts (this check needs a browser with WebGPU)", false); return; }
+
+  // ---- bodies
+  await click("#clay-new", 500); let a = await now(), b, p;
+  check("bodies: a new lump is a ball, already chosen", a.sel === 0 && a.body === "ball" && a.word === "Ta część" && a.bars === "110", a);
+  const seen = []; for (const k of ["box", "tube", "cone", "wedge", "wing", "ball", "box"]) { await click(`[data-body="${k}"]`); b = await now(); seen.push([k, b.body, b.parts[0].k, b.parts.length]); }
+  check("bodies: the chosen part becomes each of them", seen.every(([k, body, kind, n]) => k === body && n === 1 && kind === { ball: "ball", box: "box", tube: "disc", cone: "spin", wedge: "cut", wing: "wing" }[k]) && b.undo, seen);
+  await slide("in3-tilt", 30); a = await now(); check("bodies: turned by the slider", a.parts[0].turn[2] === 30 && (await run(`return document.getElementById("in3-swivel").offsetParent === null && document.getElementById("in3-edge").offsetParent === null`)), a.parts);
+  const cells = () => run(`await new Promise((r) => setTimeout(r, 300)); return __wt.three.debug.body.area`), area = await cells(); await slide("in3-tilt", 0); check("bodies: the air sees the turn", near(area, 4 * 0.09 * (0.09 * Math.cos(Math.PI / 6) + 0.14 * Math.sin(Math.PI / 6)), 0.006) && near(await cells(), 4 * 0.09 * 0.09, 0.004), area);
+  await click("#clay-add"); await click('[data-body="cone"]'); a = await now(); check("bodies: while adding, the row chooses what grows", a.adding && a.body === "cone" && a.word === "Dolepiasz" && a.parts.length === 1, a);
+  p = await at([0, 0.09, 0.03]); await mouse("mousePressed", p); await mouse("mouseReleased", p, { buttons: 0 }); await sleep(150); b = await now(); check("bodies: a cone grows on the box", b.parts.length === 2 && b.parts[1].k === "spin" && b.sel === 1 && !b.adding && b.parts[1].soft < 0.02, b.parts);
+  await click("#controls-3d [data-expert]"); await slide("in3-roll", 45); await slide("in3-swivel", -90); await slide("in3-soft", 3); await run(`const f = document.getElementById("ty-in3-tilt"); f.focus(); f.value = "-12,5"; f.dispatchEvent(new Event("change")); f.blur()`); await sleep(450); b = await now();
+  check("expert: all three turns and the joint, by slider and typed in", b.parts[1].turn.join() === "45,-90,-12.5" && near(b.parts[1].soft, 0.03) && (await run(`return document.getElementById("in3-edge").disabled`)), b.parts[1]);
+  await key("."); await slide("in3-edge", 5); b = await now(); check("expert: rounder edges of the box", b.sel === 0 && near(b.parts[0].edge, 0.05), b.parts[0]);
+  await click("#controls-3d [data-expert]"); await click("#clay-done", 300); a = await now(); check("bodies: saved with everything", a.saved.length === 1 && (await run(`const l = WindTunnelClay.decode(${JSON.stringify(a.saved[0].code)}); return l.parts.length === 2 && l.parts[1].turn[1] === -90 && Math.abs(l.parts[0].edge - 0.05) < 0.001`)), a.saved);
+
+  // ---- a drawing in one go, pulled out
+  await click("#clay-sketch", 600); a = await now(); check("drawing: the pad opens and the camera looks straight from the side", a.bars === "001" && a.pad && !a.pad.loops.length && near(a.cam[0], 0, 0.01) && near(a.cam[1], 0, 0.01) && (await run(`return document.getElementById("pad-done").disabled && document.getElementById("clay-form").hidden`)), a);
+  p = [[-0.2, 0.05], [0.1, -0.03]]; const q = []; for (const v of p) q.push([await on(v), await at([...v, 0])]); check("drawing: the glass lies exactly over the tunnel", q.every(([x, y]) => near(x[0], y[0], 0.6) && near(x[1], y[1], 0.6)), q);
+  const oval = (cx, cy, rx, ry, n = 48) => Array.from({ length: n }, (v, i) => { const t = 2 * Math.PI * i / n; return [cx + rx * Math.cos(t), cy + ry * Math.sin(t)]; });
+  await stroke(oval(-0.05, 0.04, 0.2, 0.1)); a = await now(); let r = a.pad.loops.length === 1 && boxOf(a.pad.loops[0]);
+  check("drawing: one stroke is a closed outline, its size is said", r && near(r[0][0], -0.25, 0.008) && near(r[0][1], 0.15, 0.008) && near(r[1][1], 0.14, 0.008) && /^\d+ × \d+ mm$/.test(a.tip), [r, a.tip]);
+  await stroke(oval(-0.05, 0.04, 0.08, 0.05)); b = await now(); check("drawing: without expert mode the next stroke takes its place", b.pad.loops.length === 1 && near(boxOf(b.pad.loops[0])[0][1], 0.03, 0.008), boxOf(b.pad.loops[0]));
+  await key("z", 2); b = await now(); check("drawing: one step back", b.pad.loops.length === 1 && near(boxOf(b.pad.loops[0])[0][0], r[0][0], 1e-6));
+  await click("#pad-done", 700); b = await now(); check("drawing: it becomes a body in the same place, the lump nobody touched is gone, the camera turns aside", b.bars === "110" && b.parts.length === 1 && b.parts[0].k === "cut" && b.body === "draw" && near(b.parts[0].at[0], -0.05, 0.006) && near(b.parts[0].size[0], 0.2, 0.008) && b.sel === 0 && Math.abs(b.cam[0]) > 20 && b.undo, b);
+  p = await run(`const k = document.querySelector('[data-knob="z+"]').getBoundingClientRect(), D = __wt.three.debug, c = D.toScreen([-0.05, 0.04, 0]), z = D.toScreen([-0.05, 0.04, 0.1]); return [[k.x + k.width / 2, k.y + k.height / 2], [z[0] - c[0], z[1] - c[1]]]`); await mouse("mousePressed", p[0]); for (let i = 1; i <= 8; i++) { await mouse("mouseMoved", [p[0][0] + p[1][0] * i / 8, p[0][1] + p[1][1] * i / 8]); await sleep(15); } await mouse("mouseReleased", [p[0][0] + p[1][0], p[0][1] + p[1][1]], { buttons: 0 }); await sleep(150); a = await now();
+  check("drawing: the knob pulls it into the third dimension", a.parts[0].size[2] > b.parts[0].size[2] + 0.06 && near(a.parts[0].size[0], b.parts[0].size[0], 1e-9), [b.parts[0].size, a.parts[0].size]);
+  // ---- opened again, turned around, a part of the shape
+  await click('[data-body="draw"]', 600); b = await now(); check("drawing: its button opens it again as it was", b.pad && b.pad.loops.length === 1 && !b.pad.spin && near(boxOf(b.pad.loops[0])[0][0], -0.25, 0.008), b.pad);
+  await click('[data-pad-way="spin"]'); await key("Enter"); await sleep(500); b = await now(); check("drawing: turned around its middle instead", !b.pad && b.parts.length === 1 && b.parts[0].k === "spin" && near(b.parts[0].size[1], b.parts[0].size[2], 1e-9), b.parts);
+  await click("#clay-add"); await click('[data-body="draw"]', 600); await click('[data-pad="star"]'); a = await now(); check("drawing: a ready-made outline lies in the middle at once", a.pad.loops.length === 1 && near(boxOf(a.pad.loops[0])[1][1], 0.14, 0.002), a.pad);
+  await stroke([[-0.3, -0.3], [-0.2, -0.2], [-0.1, -0.1]]); a = await now(); r = boxOf(a.pad.loops[0]); check("drawing: or stretched from corner to corner", a.pad.loops.length === 1 && near(r[0][0], -0.3, 0.004) && near(r[0][1], -0.1, 0.004) && near(r[1][0], -0.3, 0.004), r);
+  await stroke([[-0.2, -0.1], [-0.1, 0.05], [0, 0.2]]); b = await now(); check("drawing: taken by its line the outline moves", b.pad.loops.length === 1 && near(boxOf(b.pad.loops[0])[0][0], r[0][0] + 0.2, 0.01) && near(boxOf(b.pad.loops[0])[1][0], r[1][0] + 0.3, 0.01), [r, boxOf(b.pad.loops[0])]);
+  await click("#pad-cancel", 500); b = await now(); check("drawing: cancelled, everything is as before", !b.pad && b.sel === 0 && b.parts.length === 1 && b.bars === "110", b);
+
+  // ---- expert mode: corners, holes, several outlines
+  await click("#controls-3d [data-expert]"); await key("Escape"); await click('[data-body="draw"]', 600);
+  for (const c of [[-0.201, -0.099], [0.2, -0.1], [0.2, 0.1], [-0.2, 0.1]]) await tap(c); a = await now(); await tap([-0.2, -0.1]); b = await now();
+  check("expert: tapped corners sit on whole millimetres and close at the first one", a.pad.corners === 4 && !a.pad.loops.length && b.pad.corners === 0 && b.pad.loops.length === 1 && b.pad.loops[0].map((c) => c.map((v) => Math.round(v * 1e4) / 100).join()).join(" ") === "-20,-10 20,-10 20,10 -20,10", [a.pad, b.pad]);
+  await click('[data-pad="circle"]'); a = await now(); r = boxOf(a.pad.loops[1] || [[0, 0]]); check("expert: a ready-made outline goes inside the last one as a hole", a.pad.loops.length === 2 && near(r[1][1], 0.05, 0.002), r);
+  await click('[data-pad="pen"]'); await stroke([[0.2, 0.1], [0.25, 0.12], [0.3, 0.15]]); a = await now(); check("expert: a corner can be moved", near(a.pad.loops[0][2][0], 0.3, 1e-6) && near(a.pad.loops[0][2][1], 0.15, 1e-6), a.pad.loops[0]);
+  await stroke(oval(-0.3, 0.25, 0.06, 0.04)); a = await now(); check("expert: a stroke adds one more outline", a.pad.loops.length === 3, a.pad.loops.length);
+  await tap([0.1, -0.3]); await tap([0.2, -0.3]); await key("Escape"); a = await now(); check("expert: Escape drops corners that are not closed yet", a.pad && a.pad.corners === 0 && a.pad.loops.length === 3);
+  await click("#pad-done", 600); a = await now(); const solid = await run(`const s = __wt.three.shop, c = WindTunnel3D.compile(WindTunnelClay.toShape({ ...s.lump, parts: s.lump.parts.slice(-1) }), true); return [[0, 0], [0.12, 0], [-0.3, 0.25], [-0.3, 0], [0.05, 0.25]].map(([x, y]) => c.dist(x, y, 0) < 0).join()`);
+  check("expert: the body has the hole and the second island", a.parts.length === 2 && a.parts[1].points.length === 3 && solid === "false,true,true,false,false", [a.parts, solid]);
+  await slide("in3-tilt", 40); a = await now(); check("a part too long to stand up turns as far as it can and says so", a.parts[1].turn[2] > 25 && a.parts[1].turn[2] < 40 && /nie ma miejsca/.test(a.note), [a.parts[1].turn, a.note]);
+  await slide("in3-tilt", 20); await sleep(450); a = await now(); await click('[data-body="draw"]', 600); p = await run(`const P = __wt.three.shop.sheet, l = __wt.three.shop.lump, m = WindTunnel3D.rotation(l.parts[1].turn), q = P.loops[0][1], c = l.parts[1].at, d = [q[0] - c[0], q[1] - c[1]], w = [0, 1, 2].map((r) => c[r] + m[3 * r] * d[0] + m[3 * r + 1] * d[1]); return [P.toPage(q), __wt.three.debug.toScreen(w)]`);
+  await key("Enter"); await sleep(400); b = await now(); check("expert: a turned drawing is opened in its own plane and stays where it is", near(p[0][0], p[1][0], 0.6) && near(p[0][1], p[1][1], 0.6) && a.parts[1].at.every((v, i) => near(v, b.parts[1].at[i], 2e-3)) && b.parts[1].turn[2] === 20 && !a.note && b.parts[1].points.join() === a.parts[1].points.join(), [p, a.parts[1], b.parts[1]]);
+  await click('[data-body="draw"]', 500); await run(`document.getElementById("mode-quiz").click()`); await sleep(300); await run(`document.getElementById("mode-3d").click()`); await sleep(400); b = await now(); check("leaving the tab in the middle of a drawing closes the pad, the shape stays", !b.on && !b.pad && b.bars === "000" && b.tiles === 2, b);
+  await click("#controls-3d [data-expert]");
+
+  // ---- files
+  await run(`window.__files = []; URL.createObjectURL = (b) => { __files.push(b); return "blob:test"; }; HTMLAnchorElement.prototype.click = function () { __files[__files.length - 1].called = this.download; }`);
+  await run(`document.querySelectorAll("#mine3 [data-shape3]")[1].click()`); await click("#clay-file"); await click("#clay-all"); a = await now();
+  const files = await run("return Promise.all(__files.map(async (f) => [f.called, f.type, JSON.parse(await f.text())]))");
+  check("files: one shape and the whole list", files.length === 2 && files[0][0] === "wind-tunnel-ksztalt-2.json" && files[0][2].shapes.join() === a.saved[1].code && files[1][0] === "wind-tunnel-ksztalty.json" && files[1][2].shapes.join() === a.saved.map((e) => e.code).join() && files[0][2].format === "wind-tunnel-clay" && a.note.includes("wind-tunnel-ksztalty.json"), files.map((f) => f.slice(0, 2)));
+  const give = async (...texts) => { await run(`const d = new DataTransfer(); ${JSON.stringify(texts)}.forEach((t, i) => d.items.add(new File([t], "f" + i + ".json"))); const n = document.getElementById("clay-input"); n.files = d.files; n.dispatchEvent(new Event("change")); await new Promise((r) => setTimeout(r, 300))`); return now(); };
+  const both = JSON.stringify(files[1][2]); b = await give(both); check("files: what is already on the list is not doubled", b.tiles === 2 && /Już były na liście: 2/.test(b.note), b.note);
+  await click("#clay-drop"); await click("#clay-drop"); await run(`document.querySelector("#mine3 [data-shape3]").click()`); await click("#clay-drop"); await click("#clay-drop"); b = await now(); a = await give(both); check("files: an empty list gets them back", b.tiles === 0 && a.tiles === 2 && a.saved.map((e) => e.code).join() === files[1][2].shapes.join() && /Wczytane kształty: 2/.test(a.note) && a.shape === "my1", [b.tiles, a.tiles, a.note]);
+  b = await give("not a shape", "{}", "[1, null]", '{"shapes":["AQABbrokenbrokenbroken"]}'); check("files: nonsense is refused with a word", b.tiles === 2 && b.note.length > 10, b.note);
+  const old = require("./clay-links.json"); b = await give("see https://tunnel.gamestheory.org/#3d=" + old[0].code + " and more", JSON.stringify(old)); check("files: a text with links and a plain list of shapes open too", b.tiles === 2 + old.length, [b.tiles, b.note]);
+  b = await give(JSON.stringify({ shapes: await run(`const out = []; for (let i = 0; i < 9; i++) { const l = WindTunnelClay.fresh(); l.parts[0].at[0] = 0.01 * i; out.push(WindTunnelClay.encode(l)); } return out`) })); check("files: a full list says how many did not fit", b.tiles === 12 && /Nie zmieściły się: \d/.test(b.note), [b.tiles, b.note]);
+  await run(`localStorage.removeItem("gt.tunnel.clay"); window.dispatchEvent(new StorageEvent("storage", { key: "gt.tunnel.clay" }))`);
+  await run(`const d = new DataTransfer(); d.items.add(new File([${JSON.stringify(both)}], "x.json")); for (const type of ["dragover", "drop"]) document.getElementById("view3d").dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: d })); await new Promise((r) => setTimeout(r, 300))`); b = await now(); check("files: dropped on the picture", b.tiles === 2, b.note);
+
+  // ---- a finger, and the pad at every width
+  await size(375, 812, true); await run("scrollTo(0, 0)"); await click("#clay-sketch", 700); await run("scrollTo(0, 0)"); p = []; for (const c of oval(0, 0, 0.2, 0.15, 24)) p.push(await on(c));
+  await touch("touchStart", [p[0]]); for (const c of p.slice(1)) { await touch("touchMove", [c]); await sleep(6); } await touch("touchEnd", []); await sleep(100); a = await now(); check("touch: a finger draws, the page stays", a.pad.loops.length === 1 && near(boxOf(a.pad.loops[0])[0][1], 0.2, 0.015) && (await run("return scrollY")) === 0, a.pad);
+  await touch("touchStart", [p[3]]); await touch("touchMove", [[p[3][0] - 40, p[3][1] + 30]]); await touch("touchStart", [[p[3][0] - 40, p[3][1] + 30], [p[3][0] - 90, p[3][1] + 80]]); await touch("touchEnd", []); await sleep(100); b = await now(); check("touch: a second finger takes the stroke back", JSON.stringify(b.pad.loops) === JSON.stringify(a.pad.loops), [b.pad.loops.length, a.pad.loops[0].slice(0, 3), (b.pad.loops[0] || []).slice(0, 3)]);
+  const all = async (what) => { for (const lang of ["pl", "en"]) { const bad = []; if (lang === "en") await run(`document.getElementById("btn-lang").click()`); for (const [w, h] of SIZES) { await size(w, h, w < 1000); await sleep(50); const x = await run(LAYOUT); if (x) bad.push([w, h, x]); } check(`${lang}: ${what} fits at ${SIZES.length} screen sizes`, !bad.length, bad.slice(0, 4)); } await run(`document.getElementById("btn-lang").click()`); };
+  await all("the drawing pad"); await size(1280, 860, false); await sleep(100); await click("#pad-done", 500); await click("#controls-3d [data-expert]"); await all("the workshop in expert mode"); await size(1280, 860, false);
+  await click("#clay-done", 300); a = await now(); check("draw: no errors on the page or on the card", !errors.length && !a.bad, [errors, a.bad]);
+}
+
 // Remembers every call to the graphics card that has not answered yet, so a tunnel that stands still can say what it waits for.
 const WAITING = `window.__waits = new Map(); { let id = 0; const watch = (o, m) => { if (!o) return; const f = o.prototype[m]; o.prototype[m] = function (...a) { const k = ++id, r = f.apply(this, a), done = () => __waits.delete(k); __waits.set(k, [m, performance.now()]); r.then(done, done); return r; }; };
   watch(self.GPU, "requestAdapter"); watch(self.GPUAdapter, "requestDevice"); watch(self.GPUQueue, "onSubmittedWorkDone"); watch(self.GPUBuffer, "mapAsync");
@@ -326,6 +417,14 @@ async function expert({ send, run, size, open, enter3d, errors }) {
   const d = read(c.drag), l = read(c.lift), one = 0.5 * 1.2 * 1e4 * c.L * 0.1 / 116 * 0.1;
   check("2D: drag and lift as a coefficient and a force that belong together", near(d.f / (d.c * one), 1, 0.05) && near(l.f / (l.c * one), 1, 0.05) && d.c > 0.05 && !c.bad, [c, d, l]);
   check("2D: big numbers in groups, the wind on the colour scale", /^\d+ \d{3}$/.test(c.re) && c.legend === "wiatr (100 m/s)", c);
+  // the sliders reach as far as the typed values
+  const slide = (id, v) => run(`const s = document.getElementById("${id}"); s.value = ${v}; s.dispatchEvent(new Event("input", { bubbles: true })); await new Promise((r) => setTimeout(r, 60)); const f = document.getElementById("ty-${id}"); return [f ? f.value : "", +s.value, s.getAttribute("aria-valuetext")]`);
+  a = [await slide("in-speed", 1000), await slide("in-speed", 0), await slide("in-speed", 500)]; check("2D: the slider of the wind goes from 0.1 to 100 m/s, each tenfold as long as the next", a[0][0] === "100" && a[1][0] === "0,10" && a[2][0] === "3,16" && a[2][2] === "3,16 m/s", a);
+  a = [await slide("in-visc", 0), await slide("in-visc", 1000)]; check("2D: the slider of the viscosity goes from water to honey", a[0][0] === "1" && /^10.000$/.test(a[1][0]) && (await run("return __wt.sim.nu")) > 0, a);
+  a = await slide("in-aoa", -170); check("2D: the slider of the angle goes all the way round", a[0] === "−170" && (await run("return __wt.sim.parts[0].aoa")) === -170, a); await slide("in-aoa", 12);
+  await type("ty-in-visc", "15"); await type("ty-in-speed", "1"); a = [await run("return +document.getElementById('in-speed').value"), await slide("ty-re-bar", 700), await run("return document.getElementById('ty-re').value"), await run("return document.getElementById('ro-re').textContent")];
+  check("2D: a typed value moves the slider, and the Reynolds number has one too", near(a[0], 1000 / 3, 0.5) && parseFloat(a[2].replace(/\s/g, "").replace(",", ".")) > 10, a);
+  await type("ty-in-speed", "100"); await type("ty-in-visc", "15"); await type("ty-in-aoa", "12");
   // the wind behind a cylinder pushes it up and down in turns: the word and the number have to say the same at every moment
   c = await run(`document.querySelector('[data-shape="circle"]').click(); const seen = new Set(), wrong = [], g = (i) => document.getElementById(i).textContent;
     for (let i = 0; i < 160; i++) { await new Promise((r) => setTimeout(r, 40)); const n = g("ro-lift-num"), w = g("ro-lift-word"); if (!n) continue; const v = +n.replace("−", "-").replace(",", ".").replace(/^\\(Cl\\s*(-?[\\d.]+).*$/, "$1") * 3; seen.add(w); if ((w === "w górę" && !(v > 0.38)) || (w === "w dół" && !(v < -0.38))) wrong.push(w + " " + n); }
@@ -335,7 +434,7 @@ async function expert({ send, run, size, open, enter3d, errors }) {
   await run(`document.getElementById("mode-academy").click()`); a = await type("ty-in-speed", "99"); check("the academy keeps the range its tasks were checked in", a.v === "1,00" && a.bad && (await run("return document.getElementById('wide-note').hidden")), a);
   await run(`document.getElementById("mode-quiz").click()`); check("a question does not show the wind on the colour scale", !(await text("lg-mid") + await text("lg-hi")).includes("m/s"), await text("lg-mid"));
   await run(`document.getElementById("mode-sandbox").click()`); c = await run("return [document.getElementById('ty-in-speed').value, document.getElementById('ty-in-visc').value]"); check("back in the sandbox everything is as it was typed", c[0] === "100" && /^10.000$/.test(c[1]), c);
-  await run(`document.querySelector("#controls [data-expert]").click()`); c = await run("return { ...__wt.sim.ctl, u: __wt.sim.u0, out: document.getElementById('out-speed').textContent.replace(/\\u00a0/g, ' ') }"); check("without expert mode the sliders tell the truth again", c.speed === 100 && c.visc === 100 && c.u === 0.09 && c.out === "100% (1,00 m/s)", c);
+  await run(`document.querySelector("#controls [data-expert]").click()`); c = await run("return { ...__wt.sim.ctl, u: __wt.sim.u0, out: document.getElementById('out-speed').textContent.replace(/\\u00a0/g, ' ') }"); check("without expert mode the sliders tell the truth again, and are short", (await run("const s = document.getElementById('in-speed'); return [s.min, s.max, s.value, s.step].join()")) === "20,100,100,1" && c.speed === 100 && c.visc === 100 && c.u === 0.09 && c.out === "100% (1,00 m/s)", c);
   await run(`document.querySelector("#controls [data-expert]").click()`); await type("ty-in-visc", "300");
   a = await type("ty-re", "50"); await run(`const t0 = performance.now(); while (performance.now() - t0 < 5000 && Math.abs(+document.getElementById("ro-re").textContent - 50) > 1) await new Promise((r) => setTimeout(r, 50))`); check("2D: a Reynolds number sets the viscosity", !a.bad && near(+(await text("ro-re")), 50, 1.1), [a, await text("ro-re")]);
   a = await run("const k = __wt.sim.ctl.preset; return [k, document.getElementById('tool-draw').getAttribute('aria-pressed')].join()");
@@ -351,6 +450,7 @@ async function expert({ send, run, size, open, enter3d, errors }) {
   c = await run(`const g = (i) => document.getElementById(i).textContent.replace(/\\u00a0/g, " "), D = __wt.three.debug; return { drag: g("ro-drag-num"), area: D.body.area, Re: D.stats.Re, u: D.sim.u0, force: [...D.force], note: g("wide3-note"), hidden: document.getElementById("wide3-note").hidden }`);
   check("3D: 100 m/s in real air", a.every((x) => !x.bad) && near(c.u, 0.09, 1e-6) && c.Re > 1e5 && c.force.every(Number.isFinite) && !c.hidden && c.note.includes("szacuje"), [a, c]);
   const t3 = read(c.drag); check("3D: the drag as a coefficient and a force that belong together", near(t3.f / (t3.c * 0.5 * 1.2 * 1e4 * c.area * 0.01), 1, 0.05), [c, t3]);
+  a = [await slide("in3-speed", 0), await slide("in3-speed", 1000), await slide("in3-visc", 500), await slide("in3-yaw", 45)]; check("3D: the sliders go as far as the typed values", a[0][0] === "0,10" && a[1][0] === "100" && a[2][0] === "100" && a[3][0] === "45" && (await run("return document.getElementById('ty3-re-bar').value")) > 0, a);
   await run(`document.querySelector('[data-shape3="wing"]').click()`); a = await type("ty-in3-pitch", "−120"); check("3D: any tilt", a.v === "−120" && !a.bad && (await run("return __wt.three.debug.ctl.pitch")) === -120, a);
   await run(`document.querySelector("#controls3 [data-expert], .controls--3d [data-expert]").click()`); c = await run("const c = __wt.three.debug.ctl; return [c.speed, c.visc, c.pitch, document.getElementById('wide3-note').hidden]");
   check("3D: without expert mode everything comes back to the sliders", c[0] === 100 && c[1] >= 0 && c[2] === -25 && c[3], c);
@@ -416,7 +516,7 @@ async function tasks({ run, size, open, errors }) {
   const wanted = process.argv.slice(2), pick = (parts) => Object.entries(parts).filter(([k]) => !wanted.length || wanted.includes(k.split(" ")[0]));
   const one = ([name, job]) => browser(job).catch((e) => check(name + " ran to the end", false, String(e)));
   // The layout needs no graphics card, so both languages run beside the rest. The 3D parts go two at a time, or the pictures get too slow to measure.
-  const queue = pick({ tasks, life, clay, gestures, expert }), worker = async () => { while (queue.length) await one(queue.shift()); };
+  const queue = pick({ tasks, life, clay, draw, gestures, expert }), worker = async () => { while (queue.length) await one(queue.shift()); };
   await Promise.all([...pick({ "layout pl": layout("pl"), "layout en": layout("en") }).map(one), worker(), worker()]);
   server.close();
   console.log((failed ? failed + " checks failed, " : "All checks passed, ") + Math.round((Date.now() - t0) / 1000) + " s");

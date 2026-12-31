@@ -499,13 +499,16 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     const env = {
       host, alive, ctl, ray, toScreen, pick, closeUp, get size() { return [cssW, cssH]; },
       get view() { return { yaw: cam.yaw, pitch: cam.pitch, zoom: cam.zoom, to: cam.to }; }, go: (o) => glideTo(o),
-      // a view straight along the direction n of the shape, at a place of the shape, with w by h around it in the picture
-      facing(n, at, w, h) {
-        const { m, at: o } = where(), out = (p) => [0, 1, 2].map((r) => m[3 * r] * p[0] + m[3 * r + 1] * p[1] + m[3 * r + 2] * p[2]), d = out(n), aspect = cssW / cssH, yaw = Math.atan2(d[0], d[2]) / RAD;
+      // a view straight along the direction n of the shape, with u to the right, at a place of the shape, with w by h around it in the picture
+      facing(n, u, at, w, h) {
+        const { m, at: o } = where(), out = (p) => [0, 1, 2].map((r) => m[3 * r] * p[0] + m[3 * r + 1] * p[1] + m[3 * r + 2] * p[2]), d = out(n), r = out(u), aspect = cssW / cssH, yaw = (Math.abs(d[1]) > 0.94 ? Math.atan2(-r[2], r[0]) : Math.atan2(d[0], d[2])) / RAD;      // straight from above only the direction to the right tells how to stand
         return { yaw: yaw + 360 * Math.round((cam.yaw - yaw) / 360), pitch: clamp(Math.asin(clamp(d[1], -1, 1)) / RAD, -89, 89), zoom: Math.min(Math.max(1.95, 0.95 * aspect) / w, Math.max(1.95 / aspect, 0.95) / h), to: out(at).map((v, i) => v + o[i]) };
       },
       hit(r) { sculpt(); return mold.skin.hit(r.o, r.d); },
+      span() { sculpt(); return mold.skin.span(); },              // from the lowest to the highest point of the clay
       reload() { mold.all = true; dirtyShape = dirtyView = true; },
+      // the shape went from the road into the air or back: other air, another middle to look at
+      stands() { if (T.SHAPES[ctl.shape].floor) ctl.pitch = 0; if (before) before.to = null; freshAir = true; mold.all = dirtyShape = true; syncUI(); glideTo(closeUp()); },
       changed(box) { mold.todo = K.join(mold.todo, box); mold.rough = mold.late = true; dirtyView = true; },
       settled() { if (mold.rough) dirtyShape = true; },
       glow(i) { if (!mold.on) return; sculpt(); mold.chosen = i; mold.fine.choose(i); if (mold.left) mold.draft.choose(i); pour(); },
@@ -570,7 +573,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       if (k === "lines") { saved.lines = threads(); save(); owed = SMOKING.life; }
       if (k === "speed" || k === "visc") { if (sim && !busy) { flow(); forget(); } notes(); }
     });
-    function notes() { host.legend(); host.wideNote("wide3-note", nuOf(ctl.visc) * Math.min(1, 0.09 / u0Of(ctl.speed)) < 0.999e-5); }
+    function notes() { host.legend(); host.sameAir("same3-air", u0Of(ctl.speed), VISC.get(ctl.visc)); host.wideNote("wide3-note", nuOf(ctl.visc) * Math.min(1, 0.09 / u0Of(ctl.speed)) < 0.999e-5); }
     const sl = {
       pitch: slider("pitch", host.degrees, host.ANGLE), yaw: slider("yaw", host.degrees, host.ANGLE),
       speed: slider("speed", host.windText, host.WIND), visc: slider("visc", host.viscText(VISC), VISC), at: slider("at", host.percent, host.PLAIN),

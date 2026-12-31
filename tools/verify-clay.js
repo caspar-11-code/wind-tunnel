@@ -63,7 +63,7 @@ function series(name, seed, steps) {
   skin.update(compiled(lump), lump.floor);
   const times = [], done = {};
   for (let s = 0; s < steps; s++) {
-    const what = ["move", "move", "stretch", "stretch", "resize", "add", "add", "remove", "mirror", "become", "turn", "turn", "finish", "sketch"][pick(14)], i = pick(lump.parts.length);
+    const what = ["move", "move", "stretch", "stretch", "resize", "add", "add", "remove", "mirror", "become", "turn", "turn", "finish", "sketch", "stand"][pick(15)], i = pick(lump.parts.length);
     let box = null, whole = false;
     done[what] = (done[what] || 0) + 1;
     if (what === "add") {
@@ -78,8 +78,13 @@ function series(name, seed, steps) {
     else if (what === "mirror") { K.mirror(lump, i, !lump.parts[i].pair, r() < 0.5 ? 1 : -1); whole = true; }
     else if (what === "sketch") {
       const c = [some(0.25), lump.floor ? 0.3 + some(0.2) : some(0.2)], n = 3 + pick(30), w = 0.03 + 0.2 * r(), loop = (k) => Array.from({ length: n }, (v, j) => { const a = j / n * 2 * Math.PI, q = k * w * (0.6 + 0.4 * r()); return [c[0] + q * Math.cos(a), c[1] + q * Math.sin(a)]; });
-      const k = K.sketch(lump, r() < 0.3 ? [loop(1), loop(0.4)] : [loop(1)], r() < 0.4, r() < 0.2 && lump.parts[i].draw ? i : -1);
+      const k = K.sketch(lump, r() < 0.3 ? [loop(1), loop(0.4)] : [loop(1)], r() < 0.4, r() < 0.2 && lump.parts[i].draw ? i : -1, ["side", "top", "front"][pick(3)]);
       if (k < 0) continue;
+      whole = true;
+    } else if (what === "stand") {
+      const from = lump.parts.map((p) => p.at.slice()), on = !lump.floor, span = skin.span(); if (!K.stand(lump, on, span) || lump.floor !== on) notes.push("it would not change its ground");
+      const up = lump.parts.map((p, k) => p.at[1] - from[k][1]), want = on ? -span[0] : -(span[0] + span[1]) / 2;
+      if (lump.parts.some((p, k) => p.at[0] !== from[k][0] || p.at[2] !== from[k][2]) || up.some((v) => Math.abs(v - up[0]) > 0.0045) || Math.abs(up[0] - want) > 0.12) notes.push("the shape came apart on the way " + up.map((v) => v.toFixed(3)) + " instead of " + want.toFixed(3));
       whole = true;
     } else if (what === "become" || what === "turn" || what === "finish") {
       const before = K.around(lump, i), p = lump.parts[i];
@@ -139,9 +144,9 @@ else (async () => {
 
   // ---- links that are out there must work for ever: these were written by version 2.6
   const OLD = require("./clay-links.json");
-  for (const { name, code, parts, sum } of OLD) {
+  for (const { name, code, parts, sum, turns } of OLD) {
     const l = K.decode(code), all = l ? l.parts.reduce((s, p) => s + p.at.reduce((a, v) => a + v, 0) + 3 * p.size.reduce((a, v) => a + v, 0) + p.soft + p.edge + p.turn[2] / 100, 0) : NaN;
-    check("an old link still opens: " + name, !!l && l.parts.length === parts && near(all, sum, 1e-3), { parts: l && l.parts.length, sum: all });
+    check("an old link still opens: " + name, !!l && l.parts.length === parts && near(all, sum, 1e-3) && (!turns || l.parts.every((p, i) => p.turn.join() === turns[i])), { parts: l && l.parts.length, sum: all });
   }
 
   // ---- damaged links
@@ -185,6 +190,30 @@ else (async () => {
     check("a dot is no drawing, and neither is a line", K.sketch(l, [[[0, 0], [0.001, 0], [0, 0.001]]], false, -1) === -1 && K.sketch(l, [[[0, 0], [0.2, 0.0], [0.1, 0.0]]], false, -1) === -1 && K.sketch(l, [], false, -1) === -1);
     const wild = Array.from({ length: 400 }, (v, i) => [0.3 * Math.sin(i * 1.7), 0.3 * Math.cos(i * 2.9)]), w = K.sketch(l, [wild, wild.map(([x, y]) => [y, x])], false, -1); check("a scribble is cut down to what a link can carry", w > 0 && l.parts[w].draw.flat().length <= K.DOTS && K.encode(K.decode(K.encode(l))) === K.encode(l));
     let n = 0; while (K.sketch(l, [wild], false, -1) >= 0) n++; check("a lump takes drawings until its text would be too long, and it can still be read", n > 3 && K.encode(l).length < 8000 && !!K.decode(K.encode(l)), { n, text: K.encode(l).length }); }
+  // ---- drawings from above and from the front: each lands where it was drawn
+  for (const floor of [false, true]) for (const way of ["side", "top", "front"]) {
+    const l = K.fresh(); if (floor) K.stand(l, true, [-0.09, 0.09]);
+    const s = K.sheet(l, -1, way), mid = [0, 1].map((a) => (s.lo[a] + s.hi[a]) / 2), draw = [[-0.2, -0.1], [0.15, -0.1], [0.15, 0.05], [-0.05, 0.2]].map((q) => q.map((v, a) => v + mid[a])), i = K.sketch(l, [draw], false, -1, way), p = l.parts[i];
+    const place = ([x, y], n = 0) => s.o.map((c, a) => c + s.u[a] * (x - s.c[0]) + s.v[a] * (y - s.c[1]) + n * s.n[a]), c = T.compile({ parts: [{ ...K.toShape(l).parts[i], soft: 0 }] }, true), inside = (q, n) => c.dist(...place(q.map((v, a) => v + mid[a]), n)) < 0;
+    const back = K.lines(p)[0], at = place([0, 0]), eye = place([0, 0], 1).map((v, a) => v - at[a]);
+    check(`a drawing ${floor ? "on the road" : "in the air"} seen from the ${way}: in its place, as thick on both sides, and its lines come back`, inside([0, 0], 0) && inside([-0.05, 0.15], 0) && inside([0.13, -0.08], 0) && !inside([0.12, 0.12], 0) && !inside([-0.19, 0.05], 0) && inside([0, 0], 0.9 * p.size[2]) && inside([0, 0], -0.9 * p.size[2]) && !inside([0, 0], 1.1 * p.size[2])
+      && back.length === 4 && back.every((q) => draw.some((w) => near(q[0], w[0], 1e-4) && near(q[1], w[1], 1e-4))) && eye.map(Math.round).join() === { side: "0,0,1", top: "0,1,0", front: "-1,0,0" }[way] && !sound(l, K.MIN).length, { back, at: p.at, size: p.size, bad: sound(l, K.MIN) });
+    const j = K.sketch(l, [draw.map(([x, y]) => [x, y + 0.02])], false, i); check(`drawn again from the ${way} it keeps its plane and its thickness`, j === i && l.parts.length === 2 && p.turn.join() === K.WAYS[way].join() && near(K.lines(p)[0][0][1], back[0][1] + 0.02, 1e-9), p.at);
+    const k = K.sketch(l, [K.FLAT.square.map(([x, y]) => [mid[0] + 0.1 * x, mid[1] + 0.1 * y])], true, -1, way), w = T.compile({ parts: [{ ...K.toShape(l).parts[k], soft: 0 }] }, true), o = l.parts[k].at, ring = (a, b, r) => Array.from({ length: 12 }, (v, n) => { const q = o.slice(); q[a] += r * Math.cos(n * Math.PI / 6 + 0.2); q[b] += r * Math.sin(n * Math.PI / 6 + 0.2); return w.dist(...q) < 0; });
+    check(`turned around, seen from the ${way}: round about the line that lay across the sheet`, ring(...(way === "front" ? [0, 1] : [1, 2]), 0.096).every(Boolean) && !ring(...(way === "front" ? [0, 1] : [1, 2]), 0.104).some(Boolean), l.parts[k].turn);
+  }
+  { const l = K.fresh(); K.sketch(l, [K.FLAT.square.map(([x, y]) => [0.3 * x, 0.1 * y])], false, -1, "top"); const p = l.parts[1], [a, b, c] = K.lies(p); check("a drawing made from above: its length, height and width under their own names", near(p.size[a], 0.3, 1e-6) && near(p.size[c], 0.1, 1e-6) && p.size[b] === p.size[2] && p.size[b] < 0.06, p.size);
+    check("a leaning part keeps the names of its sides until it leans more than halfway", [[0, 0, 40], [30, 0, 0], [0, -44, 0]].every((t) => K.lies({ turn: t }).join() === "0,1,2") && K.lies({ turn: [0, 0, 50] }).join() === "1,0,2" && K.lies({ turn: [0, 90, 0] }).join() === "2,1,0"); }
+  // ---- on the road or in the air (a wing is thicker above than below, so the box it lives in keeps it 0.8 mm off the road)
+  for (const name of READY) {
+    const l = K.fromShape(name), one = K.skin(), was = l.floor; one.update(compiled(l), was); const span = one.span(), first = l.parts.map((p) => p.at.slice()), hung = [...l.air, ...l.marks, ...l.loose], gap = hung.map((h) => h.at.map((v, a) => v - l.parts[h.hold].at[a]));
+    const same = K.stand(l, was, span), went = K.stand(l, !was, span), two = K.skin(); two.update(compiled(l), l.floor); const then = two.span();
+    check(`${name}: ${was ? "lifted into the air it hangs in the middle" : "put on the road it stands on it"}, all in one piece`, !same && went && l.floor === !was && (was ? near(then[0] + then[1], 0, 0.004) : then[0] > -0.004 && then[0] < (name === "wing" ? 0.009 : 0.002)) && near(then[1] - then[0], span[1] - span[0], 0.004) && hung.every((h, k) => h.at.every((v, a) => near(v - l.parts[h.hold].at[a], gap[k][a], 1e-9))) && !sound(l, 0.004).length, { span, then, bad: sound(l, 0.004) });
+    K.stand(l, was, then); check(`${name}: and back again`, l.floor === was && l.parts.every((p, k) => near(p.at[0], first[k][0], 1e-9) && near(p.at[1] - first[k][1], l.parts[0].at[1] - first[0][1], 0.003)) && !sound(l, 0.004).length); }
+  { const l = K.seed(), m = K.fresh(); check("the lump nobody has touched is known, on the road too", K.blank(l) && K.blank(m) && (K.stand(m, true, [-0.09, 0.09]), K.blank(m)) && (K.move(m, 0, 1, [0.05, 0.2, 0]), !K.blank(m)) && !K.blank(K.fromShape("ball"))); }
+  // ---- names
+  { const C = K.called; check("a name: spaces in order, nothing hidden, at most " + K.NAME + " signs", C("  Moja\n\t rakieta  ") === "Moja rakieta" && C("a\u202Eb\u200Bc\u0007d") === "abcd" && C("Lo\u0301dz\u0301") === "L\u00f3d\u017a" && Array.from(C("x".repeat(5000))).length === K.NAME && Array.from(C("\u{1F680}".repeat(40))).length === K.NAME && C("<b>\"&'") === "<b>\"&'", [C("  Moja\n\t rakieta  "), C("a\u202Eb\u200Bc\u0007d")]);
+    check("what is no text is no name", [undefined, null, 5, {}, [], true, "", "   ", "\u200B"].every((v) => C(v) === "")); }
   // ---- turning and joints
   { const l = K.fresh(), p = l.parts[0]; K.become(l, 0, "box"); check("the lump becomes a box with sharp edges and stays as large", p.k === "box" && near(p.size[0], 0.14, 1e-9) && p.edge > 0 && p.edge < 0.01);
     K.turn(l, 0, 2, 30); check("turned by thirty degrees, seen from the side", near(p.turn[2], 30, 1e-9) && T.compile(K.toShape(l), true).dist(0.14 * Math.cos(Math.PI / 6), 0.14 * Math.sin(Math.PI / 6), 0) < 0.001);

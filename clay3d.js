@@ -34,6 +34,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   // Where clay may be, in the shape's own coordinates: far enough from the walls, however the shape is turned.
   const room = (floor) => ({ lo: [-0.42, floor ? -0.004 : -0.35, -0.4], hi: [0.42, floor ? 0.7 : 0.35, 0.4] });
 
+  // The name a visitor gives to a shape. It also comes with links and files from anywhere, so only a short plain line is left of it.
+  const NAME = 24;
+  const called = (text) => (typeof text !== "string" ? "" : Array.from(text.slice(0, 400).normalize("NFC").replace(/\s+/g, " ").replace(/\p{C}/gu, "").trim()).slice(0, NAME).join("").trim());
+
   const drawn = (k) => k === "cut" || k === "spin";
   const copy = (p) => ({ ...p, at: p.at.slice(), size: p.size && p.size.slice(), turn: p.turn && p.turn.slice() });
   const reach = (p) => { const m = T.rotation(p.turn); return [0, 1, 2].map((r) => Math.abs(m[3 * r]) * p.size[0] + Math.abs(m[3 * r + 1]) * p.size[1] + Math.abs(m[3 * r + 2]) * p.size[2]); };
@@ -79,6 +83,12 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   const fresh = () => hang({ floor: false, parts: [newPart({ size: [0.14, 0.09, 0.09] })], air: [], marks: [], loose: [] });
   // the grain a drawing starts from: the air hardly notices it, and the first drawing takes its place
   const seed = () => { const l = fresh(); l.parts[0].size = [0.025, 0.025, 0.025]; return l; };
+  // One of these two, and nobody has done anything to it but put it on the road.
+  const blank = (lump) => lump.parts.length === 1 && [fresh(), seed()].some((l) => {
+    const y = lump.parts[0].at[1]; l.floor = lump.floor;
+    if (lump.floor && Math.abs(y - lump.parts[0].size[1]) < 0.003) l.parts[0].at[1] = y;
+    return encode(l) === encode(lump);
+  });
   const same = (a, b) => Math.abs(a - b) < 1e-9;
 
   // A ready-made shape opened for work. Of the skein only the leader, larger, so that its wings are not thinner than a cell.
@@ -214,6 +224,15 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     carry(lump, i);
     return true;
   }
+  // On the road the shape stands on its lowest point, in the air its middle is the middle of the tunnel. span: where its skin begins and ends upwards.
+  function stand(lump, floor, span) {
+    if (!!floor === lump.floor) return false;
+    const R = room(!!floor), low = Math.min(...lump.parts.map((p) => p.at[1] - reach(p)[1])), top = Math.max(...lump.parts.map((p) => p.at[1] + reach(p)[1]));
+    const up = Math.max(Math.min(floor ? -span[0] : -(span[0] + span[1]) / 2, R.hi[1] - top), R.lo[1] - low);         // all parts by the same way, so the shape stays as it is
+    lump.floor = !!floor;
+    lump.parts.forEach((p, i) => { const r = reach(p)[1]; p.at[1] = clamp(p.at[1] + up, R.lo[1] + r, Math.max(R.lo[1] + r, R.hi[1] - r)); carry(lump, i); });
+    return true;
+  }
   // How sharp its edges are and how far it melts into the parts before it.
   function finish(lump, i, o) {
     const p = lump.parts[i];
@@ -281,22 +300,44 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     }
     return out;
   }
+  // Where one draws from, and how a new drawing is turned then: its own axes go to the right, up and towards the eye.
+  const WAYS = { side: [0, 0, 0], top: [-90, 0, 0], front: [0, -90, 0] };
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  // The sheet for a new drawing seen this way, or for the drawing of part i in its own plane. o: its middle, u, v, n: right, up and to the eye,
+  // c: the middle in the measure of the sheet, lo and hi: how far it goes without leaving the room.
+  function sheet(lump, i, way = "side") {
+    const p = i >= 0 ? lump.parts[i] : newPart({ turn: WAYS[way].slice() }), [u, v, n] = [0, 1, 2].map((a) => axisOf(p, a)), R = room(lump.floor), low = [R.lo[0], lump.floor ? 0 : R.lo[1], R.lo[2]];
+    let o = p.at.slice();
+    if (i < 0) {                                              // from the side in the middle of the tunnel, otherwise through the middle of what is there
+      const a = way === "top" ? 1 : way === "front" ? 0 : -1, ends = lump.parts.map((q) => [q.at[a] - reach(q)[a], q.at[a] + reach(q)[a]]);
+      o = [0, 0, 0]; if (a >= 0) o[a] = (Math.min(...ends.map((e) => e[0])) + Math.max(...ends.map((e) => e[1]))) / 2;
+    }
+    const far = (d, s) => s * Math.min(...[0, 1, 2].map((a) => (Math.abs(d[a]) < 1e-6 ? 9 : Math.max(0, ((s * d[a] > 0 ? R.hi[a] : low[a]) - o[a]) / (s * d[a]))))), c = [dot(o, u), dot(o, v)];
+    return { o, u, v, n, c, lo: [c[0] + far(u, -1), c[1] + far(v, -1)], hi: [c[0] + far(u, 1), c[1] + far(v, 1)] };
+  }
+  // Which of its own axes a part has along the length, the height and the width of the tunnel, as near as it can be said of a turned one.
+  const ORDERS = [[0, 1, 2], [0, 2, 1], [2, 1, 0], [1, 0, 2], [1, 2, 0], [2, 0, 1]];
+  function lies(p) {
+    const d = [0, 1, 2].map((a) => axisOf(p, a)), sum = (o) => Math.abs(d[o[0]][0]) + Math.abs(d[o[1]][1]) + Math.abs(d[o[2]][2]);
+    let best = ORDERS[0], most = sum(best) + 1e-6;
+    for (const o of ORDERS) if (sum(o) > most) { most = sum(o); best = o; }
+    return best;
+  }
   // Puts a drawing into the lump where it was drawn, or in place of the drawing of part i.
-  function sketch(lump, loops, spin, i) {
+  function sketch(lump, loops, spin, i, way = "side") {
     const f = flat(loops), old = i >= 0 ? lump.parts[i] : null;
     if (!f || (!old && lump.parts.length >= MOST) || heavy(lump, f.draw, old)) return -1;
-    const k = spin ? "spin" : "cut", deep = clamp(0.4 * Math.max(...f.size), 0.03, 0.12), first = lump.parts[0];
-    const p = old || newPart({ color: first.color, soft: 0.006, turn: [0, 0, 0] });
+    const s = sheet(lump, i, way), k = spin ? "spin" : "cut", deep = way === "top" ? clamp(0.12 * Math.max(...f.size), 0.03, 0.05) : clamp(0.4 * Math.max(...f.size), 0.03, 0.12), first = lump.parts[0];
+    const p = old || newPart({ color: first.color, soft: 0.006, turn: WAYS[way].slice(), pair: way === "side" });       // from above or from the front both halves are drawn, so there is no twin
     const depth = old && old.k === "cut" ? old.size[2] : deep;
-    const u = axisOf(p, 0), v = axisOf(p, 1), dx = old ? f.at[0] - p.at[0] : 0, dy = old ? f.at[1] - p.at[1] : 0;      // a turned part is drawn in its own plane
-    Object.assign(p, { k, draw: f.draw, at: old ? p.at.map((c, a) => c + u[a] * dx + v[a] * dy) : [f.at[0], f.at[1], 0], size: [f.size[0], f.size[1], spin ? f.size[1] : depth], edge: spin ? 0 : Math.min(SHARP, 0.5 * Math.min(...f.size)) });
+    Object.assign(p, { k, draw: f.draw, at: s.o.map((c, a) => c + s.u[a] * (f.at[0] - s.c[0]) + s.v[a] * (f.at[1] - s.c[1])), size: [f.size[0], f.size[1], spin ? f.size[1] : depth], edge: spin ? 0 : Math.min(SHARP, 0.5 * Math.min(...f.size)) });
     if (!old) lump.parts.push(p);
     const n = old ? i : lump.parts.length - 1;
     fit(lump, p); carry(lump, n);
     return n;
   }
-  // The outlines of a drawn part in the plane it was drawn in, to go on drawing. Not turned, that is the plane of the shape.
-  const lines = (p) => p.draw.map((l) => l.map(([x, y]) => [p.at[0] + x * p.size[0], p.at[1] + y * p.size[1]]));
+  // The outlines of a drawn part on its own sheet, to go on drawing.
+  const lines = (p) => { const c = [dot(p.at, axisOf(p, 0)), dot(p.at, axisOf(p, 1))]; return p.draw.map((l) => l.map(([x, y]) => [c[0] + x * p.size[0], c[1] + y * p.size[1]])); };
 
   function remove(lump, i) {
     if (lump.parts.length < 2) return false;
@@ -506,7 +547,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       }
       return null;
     }
-    return { h, update, choose, hit, get data() { return data; }, get index() { return index; }, get top() { return top; }, get used() { return used; }, get clay() { return clay; }, get who() { return who; }, get cell() { return cell; }, get points() { return top - free.length; } };
+    // from the lowest to the highest point
+    function span() { let a = 1, b = -1; for (let s = 0; s < top; s++) if (cell[s] >= 0) { const y = data[9 * s + 1]; if (y < a) a = y; if (y > b) b = y; } return [a, b]; }
+    return { h, update, choose, hit, span, get data() { return data; }, get index() { return index; }, get top() { return top; }, get used() { return used; }, get clay() { return clay; }, get who() { return who; }, get cell() { return cell; }, get points() { return top - free.length; } };
   }
   // Around part i as it is, twin and soft joint included: what has to be made again when it changes.
   function around(lump, i) {
@@ -522,7 +565,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   // Seen from the side, far parts first: simple figures the page turns into SVG. y points down, as on a page.
   function outline(lump) {
     const list = lump.parts.map((p) => {
-      const lean = !!(p.turn[0] || p.turn[1]), r = lean ? reach(p) : p.size;       // turned out of the picture: about as much as it covers
+      const across = p.k === "spin" && Math.abs(axisOf(p, 0)[2]) > 0.95;                // a body turned around a line that goes across the tunnel is round from the side
+      if (across) return { k: "ball", x: p.at[0], y: -p.at[1], a: p.size[1], b: p.size[1], turn: 0, color: p.color, z: Math.abs(p.at[2]) + p.size[0], path: null };
+      const lean = !!((p.turn[0] && p.k !== "spin") || p.turn[1]), r = lean ? reach(p) : p.size;       // turned out of the picture: about as much as it covers
       return { k: lean && p.k !== "ball" ? "box" : p.k, x: p.at[0], y: -p.at[1], a: r[0], b: r[1], turn: lean ? 0 : -p.turn[2], color: p.color, z: Math.abs(p.at[2]) + r[2], path: !lean && p.draw ? (p.k === "spin" ? turned(p.draw) : p.draw).map((l) => l.map(([x, y]) => [x * p.size[0], -y * p.size[1]])) : null };
     }).sort((a, b) => a.z - b.z);
     const lo = [1, 1], hi = [-1, -1];
@@ -530,7 +575,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     return { list, box: [lo[0], lo[1], hi[0] - lo[0], hi[1] - lo[1]] };
   }
 
-  const api = { KINDS, MIN, MAX, MOST, SOFT, DOTS, LINES, FLAT, BODIES, bodyOf, become, turn, finish, tidy, flat, calm, turned, sketch, lines, mate, magnet, room, reach, twinned, fresh, seed, fromShape, single, toShape, copy, move, stretch, resize, add, remove, mirror, even, axisOf, around, join, encode, decode, history, skin, outline };
+  const api = { KINDS, MIN, MAX, MOST, SOFT, DOTS, LINES, FLAT, BODIES, bodyOf, become, turn, finish, tidy, flat, calm, turned, sketch, lines, sheet, WAYS, lies, blank, stand, called, NAME, mate, magnet, room, reach, twinned, fresh, seed, fromShape, single, toShape, copy, move, stretch, resize, add, remove, mirror, even, axisOf, around, join, encode, decode, history, skin, outline };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WindTunnelClay = api;
 })(typeof window !== "undefined" ? window : this);

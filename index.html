@@ -111,6 +111,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     <symbol id="i-p-square" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx=".6"/></symbol>
     <symbol id="i-p-triangle" viewBox="0 0 24 24"><path d="M3.800 12 19.800 4.600v14.800L3.800 12Z"/></symbol>
     <symbol id="i-p-star" viewBox="0 0 24 24"><path d="m12 3.400 2.500 5.700 6.200.6-4.700 4.100 1.400 6.100-5.400-3.200-5.400 3.200 1.400-6.100-4.700-4.100 6.200-.6L12 3.400Z"/></symbol>
+    <symbol id="i-v-side" viewBox="0 0 24 24"><path d="M12 3.200 20 7.600v8.800l-8 4.400-8-4.400V7.600Z"/><path d="M4 7.600l8 4.400 8-4.400M12 12v8.800"/><path class="lit" d="m12 12 8-4.400v8.800l-8 4.400Z"/></symbol>
+    <symbol id="i-v-top" viewBox="0 0 24 24"><path d="M12 3.200 20 7.600v8.800l-8 4.400-8-4.400V7.600Z"/><path d="M4 7.600l8 4.400 8-4.400M12 12v8.800"/><path class="lit" d="m12 3.200 8 4.400-8 4.400-8-4.400Z"/></symbol>
+    <symbol id="i-v-front" viewBox="0 0 24 24"><path d="M12 3.200 20 7.600v8.800l-8 4.400-8-4.400V7.600Z"/><path d="M4 7.600l8 4.400 8-4.400M12 12v8.800"/><path class="lit" d="m4 7.600 8 4.400v8.800l-8-4.400Z"/></symbol>
     <symbol id="i-pull" viewBox="0 0 24 24"><path d="M4 10.200h9.600v9.600H4z"/><path d="m4 10.200 6.200-6h9.600l-6.200 6M19.800 4.200v9.600l-6.200 6"/></symbol>
     <symbol id="i-spin" viewBox="0 0 24 24"><path d="M2.800 12h4.400M16.800 12h4.400"/><path d="M13.800 18.700c-.5.500-1.100.700-1.800.700-2.600 0-4.600-3.300-4.600-7.400S9.400 4.600 12 4.600s4.600 3.300 4.600 7.400c0 1-.1 1.900-.3 2.700"/><path d="m13.400 13.600 2.900 1.500 1.900-2.800"/></symbol>
     <symbol id="i-file-out" viewBox="0 0 24 24"><path d="M12 4.200v10.600"/><path d="m8 11 4 4 4-4"/><path d="M4.800 15.200v3c0 .9.700 1.600 1.600 1.600h11.200c.9 0 1.600-.7 1.600-1.600v-3"/></symbol>
@@ -269,17 +272,24 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
             <button class="chip chip--icon" type="button" data-pad="airfoil" aria-pressed="false" title="Wing" data-i18n-title="pad_airfoil" aria-label="Wing" data-i18n-aria="pad_airfoil"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-b-wing"></use></svg></button>
             <button class="chip chip--icon" type="button" data-pad="star" aria-pressed="false" title="Star" data-i18n-title="pad_star" aria-label="Star" data-i18n-aria="pad_star"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-p-star"></use></svg></button>
           </div>
-          <div class="seg" role="group" aria-label="What becomes of the drawing" data-i18n-aria="aria_padway">
-            <button class="seg__btn is-active" type="button" data-pad-way="cut" aria-pressed="true" title="The outline gets a thickness" data-i18n-title="pad_cut_t"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-pull"></use></svg><span data-i18n="pad_cut">Pull out</span></button>
-            <button class="seg__btn" type="button" data-pad-way="spin" aria-pressed="false" title="The upper half goes around the middle line" data-i18n-title="pad_spin_t"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-spin"></use></svg><span data-i18n="pad_spin">Spin</span></button>
-          </div>
-          <div class="bar__grp">
+          <div class="bar__grp padbar__back">
             <button class="chip chip--icon" type="button" id="pad-undo" title="Undo (Ctrl+Z)" data-i18n-title="clay_undo_t" aria-label="Undo" data-i18n-aria="clay_undo"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-undo"></use></svg></button>
             <button class="chip chip--icon" type="button" id="pad-clear" title="Clear the drawing" data-i18n-title="pad_clear" aria-label="Clear the drawing" data-i18n-aria="pad_clear"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-trash"></use></svg></button>
           </div>
-          <div class="bar__grp padbar__end">
-            <button class="chip" type="button" id="pad-cancel" title="Cancel" data-i18n-title="pad_cancel"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-x"></use></svg><span data-i18n="pad_cancel">Cancel</span></button>
-            <button id="pad-done" class="btn btn--primary claybar__done" type="button"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg><span data-i18n="pad_done">Make it 3D</span></button>
+          <div class="padbar__how">
+            <div class="seg" id="pad-from" role="group" aria-label="Where you look from" data-i18n-aria="aria_padfrom">
+              <button class="seg__btn is-active" type="button" data-pad-from="side" aria-pressed="true" title="From the side" data-i18n-title="pad_side"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-v-side"></use></svg><span data-i18n="pad_side">From the side</span></button>
+              <button class="seg__btn" type="button" data-pad-from="top" aria-pressed="false" title="From above" data-i18n-title="pad_top"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-v-top"></use></svg><span data-i18n="pad_top">From above</span></button>
+              <button class="seg__btn" type="button" data-pad-from="front" aria-pressed="false" title="From the front" data-i18n-title="pad_front"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-v-front"></use></svg><span data-i18n="pad_front">From the front</span></button>
+            </div>
+            <div class="seg" role="group" aria-label="What becomes of the drawing" data-i18n-aria="aria_padway">
+              <button class="seg__btn is-active" type="button" data-pad-way="cut" aria-pressed="true" title="The outline gets a thickness" data-i18n-title="pad_cut_t"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-pull"></use></svg><span data-i18n="pad_cut">Pull out</span></button>
+              <button class="seg__btn" type="button" data-pad-way="spin" aria-pressed="false" title="The upper half goes around the middle line" data-i18n-title="pad_spin_t"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-spin"></use></svg><span data-i18n="pad_spin">Spin</span></button>
+            </div>
+            <div class="bar__grp padbar__end">
+              <button class="chip" type="button" id="pad-cancel" title="Cancel" data-i18n-title="pad_cancel"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-x"></use></svg><span data-i18n="pad_cancel">Cancel</span></button>
+              <button id="pad-done" class="btn btn--primary claybar__done" type="button"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg><span data-i18n="pad_done">Make it 3D</span></button>
+            </div>
           </div>
         </div>
 
@@ -380,6 +390,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
           <span class="slider__top"><span data-i18n="aoa">Angle of attack</span><output id="out-aoa" for="in-aoa">–</output></span>
           <input id="in-aoa" type="range" min="-25" max="25" step="1" value="20" />
         </label>
+        <p class="same-air" id="same-air"></p>
         <p class="panel__hint" id="wide-note" hidden></p>
         <p class="panel__hint"><span id="flow-hint">More wind and less viscosity mean more vortices.</span> <span data-units="2d">Real units, for a model tunnel 10 cm high. Viscosity in mm²/s at 20 °C: water 1, air 15, olive oil about 90, glycerine about 1100, thick honey about 10 000.</span></p>
       </div>
@@ -405,6 +416,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
           <div class="presets presets--3" id="mine3" role="group" aria-labelledby="lbl3-mine">
             <button class="preset preset--new" id="clay-new" type="button"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-plus"></use></svg><span data-i18n="clay_new">New from clay</span></button>
             <button class="preset preset--new" id="clay-sketch" type="button"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-draw"></use></svg><span data-i18n="clay_sketch">New from a drawing</span></button>
+          </div>
+          <div id="clay-named-slot">
+            <label class="named" id="clay-named" for="clay-name" hidden><span data-i18n="clay_named">Name</span><input id="clay-name" type="text" maxlength="24" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="done" /></label>
           </div>
           <div class="clay-acts">
             <button id="clay-edit" class="btn" type="button"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-clay"></use></svg><span data-i18n="clay_edit">Remodel</span></button>
@@ -461,6 +475,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <p class="panel__hint clay-note" id="clay-note" hidden></p>
         <p class="panel__hint" id="clay-big" data-i18n="clay_big" hidden></p>
         <p class="panel__sub" id="clay-whole" data-i18n="clay_whole" hidden>The whole shape</p>
+        <div class="seg seg--full" id="clay-ground" role="group" aria-label="Where the shape is" data-i18n-aria="aria_ground" hidden>
+          <button class="seg__btn" type="button" data-ground="road" aria-pressed="false"><span data-i18n="ground_road">On the road</span></button>
+          <button class="seg__btn" type="button" data-ground="air" aria-pressed="false"><span data-i18n="ground_air">In the air</span></button>
+        </div>
         <label class="slider" for="in3-yaw">
           <span class="slider__top"><span data-i18n="yaw3">Turn to the wind</span><output id="out3-yaw" for="in3-yaw">–</output></span>
           <input id="in3-yaw" type="range" min="-180" max="180" step="3" value="0" />
@@ -487,6 +505,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
           <input id="ty3-re-bar" type="range" min="0" max="1000" step="any" value="0" aria-label="Reynolds number" data-i18n-aria="ro_re" />
           <small class="type__ends" id="ty3-re-ends" aria-hidden="true"></small>
         </label>
+        <p class="same-air" id="same3-air"></p>
         <p class="panel__hint" id="wide3-note" hidden></p>
         <p class="panel__hint" data-units="3d">Real units, for a model tunnel 10 cm high. Viscosity in mm²/s at 20 °C: water 1, air 15, olive oil about 90, glycerine about 1100, thick honey about 10 000.</p>
       </div>

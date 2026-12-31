@@ -520,6 +520,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   const MS = 1 / 0.09, TUNNEL_MM = 100, CELL_MM = TUNNEL_MM / 116;
   const mm2 = (nu, mm) => nu * MS * mm * 1000;               // from the units of the solver; mm: the length its viscosity is counted in
   // from ten thousand up: three digits that count, in groups (190 000)
+  const AIR_NU = 15;                                          // mm²/s, air at 20 °C
   const reText = (re) => (re < 9999.5 ? num(re, 0) : Number(re.toPrecision(3)).toLocaleString(lang === "pl" ? "pl-PL" : "en-GB"));
   const brief = (v) => num(v, v < 9.95 ? 1 : 0);
   // What a slider means in real units, there (get) and back (set). The wind is the same in 2D and 3D.
@@ -628,6 +629,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     setFlow(o);
     if (o.aoa !== was && c.preset) stamp(c.preset, o.aoa);
   }
+  // The same Reynolds number in ordinary air: which wind it takes with this model, and which model with this wind. nu: mm²/s
+  function sameAir(id, u0, nu) {
+    const k = AIR_NU / nu, u = u0 * MS * k, times = (v) => (v < 9.95 ? num(v, 1).replace(/[.,]0$/, "") : reText(v)), size = times(k > 1 ? k : 1 / k);
+    const model = fill(k > 1 ? "same_larger" : "same_smaller", { k: size, times: t(/[.,]\d$/.test(size) ? "same_times_part" : "same_times") });
+    el(id).textContent = Math.abs(k - 1) < 0.05 ? t("same_is")
+      : fill("same_air", { what: (u >= 0.01 && u <= WIND.wide[1] ? fill("same_wind", { u: num(u, u < 0.995 ? 2 : u < 9.95 ? 1 : 0) }) + " " + t("same_or") + " " : "") + model });
+  }
   // What the wide ranges mean, under the sliders. thin: eddies smaller than a cell of the grid are at work.
   function wideNote(id, thin) {
     const n = el(id), on = wide();
@@ -697,6 +705,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     Object.assign(sim.ctl, c);
     for (const k of ["speed", "visc", "aoa"]) paintSlider(sliders[k], sim.ctl[k]);
     sim.setAir(u0Of(sim.ctl.speed), nuOf(sim.ctl.visc));
+    sameAir("same-air", u0Of(sim.ctl.speed), VISC.get(sim.ctl.visc));
     wideNote("wide-note", sim.nu < window.WindTunnelSim.FINE);
     renderLegend();
   }
@@ -1658,7 +1667,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   let three = null, loading3d = null;
   const host3d = {
     el, all, t, fill, num, clamp, store, press, paintSlider, percent, announce, icon,
-    slider, reynoldsField, degrees, windText, viscText, viscosity, u0Of, nu3Of, visc3Of, WIND, PLAIN, ANGLE, TUNNEL_MM, AIR, ends, wideNote, paintForces, reText, legend: renderLegend, lattice: window.WindTunnelSim.lattice, get expert() { return expert; },
+    slider, reynoldsField, degrees, windText, viscText, viscosity, u0Of, nu3Of, visc3Of, WIND, PLAIN, ANGLE, TUNNEL_MM, AIR, ends, sameAir, wideNote, paintForces, reText, legend: renderLegend, lattice: window.WindTunnelSim.lattice, get expert() { return expert; },
     get lang() { return lang; }, get theme() { return theme; }, get pal() { return PAL[theme]; }, lut: (f) => lutFor(theme, f),
     get field() { return field; }, get smoke() { return smokeOn; }, get forces() { return forcesOn; }, get paused() { return paused; }, get hold() { return hold; }, get quiet() { return mode === "quiz"; },
     touched() { el("hint3").classList.add("is-hidden"); store.set("gt.tunnel.3d.seen", "1"); },
@@ -1920,10 +1929,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
     // A link with a shape of clay: #3d=... Browsers do not send this part of an address anywhere.
     const linked = () => {
-      const code = /^#3d=([\w-]+)$/.exec(location.hash);
+      const code = /^#3d=([\w-]+)(?:&n=([^&]*))?/.exec(location.hash);          // n: the name its maker gave it
       if (!code) return false;
       enter("3d");
-      const take = () => { history.replaceState(history.state, "", location.pathname + location.search); three.shop.receive(code[1]); };
+      const take = () => { history.replaceState(history.state, "", location.pathname + location.search); three.shop.receive(code[1], code[2]); };
       if (three) take(); else open3d(take);
       return true;
     };

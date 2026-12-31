@@ -46,6 +46,20 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     function keep() { past.push({ loops: copy(loops), corners: corners.map((q) => q.slice()), placed }); if (past.length > 80) past.shift(); }
     function undo() { hand = null; const was = past.pop(); if (was) ({ loops, corners, placed } = was); paint(); }
     function clear() { if (!loops.length && !corners.length) return; keep(); loops = []; corners = []; placed = -1; hand = null; paint(); }
+    // Seen from another side now: the drawing goes along to the same place around the middle of the new sheet, smaller if it has to be. The steps back as well.
+    const home = (r) => [0, r.lo[1] < -0.1 ? 0 : 0.2];
+    function turn(o) {
+      const was = home(room), now = home(o.room), R = o.room;
+      const carried = (e) => {
+        const all = [...e.loops.flat(), ...e.corners];
+        if (!all.length) return e;
+        const b = boxOf([all]), mid = [0, 1].map((a) => (b.lo[a] + b.hi[a]) / 2), k = Math.min(1, ...[0, 1].map((a) => (R.hi[a] - R.lo[a]) / Math.max(1e-6, b.hi[a] - b.lo[a])));
+        const to = mid.map((v, a) => { const half = k * (b.hi[a] - b.lo[a]) / 2; return clamp(v - was[a] + now[a], R.lo[a] + half, R.hi[a] - half); }), put = (q) => q.map((v, a) => clamp(to[a] + k * (v - mid[a]), R.lo[a], R.hi[a]));
+        return { ...e, loops: e.loops.map((l) => l.map(put)), corners: e.corners.map(put) };
+      };
+      hand = null; ({ loops, corners } = carried({ loops, corners })); past = past.map(carried);
+      ({ frame, room } = o); seen = ""; follow(); paint();
+    }
     // A finished outline. Without expert mode it takes the place of the one before.
     function add(loop, over = -1) {
       if (!host.expert) loops = [loop];
@@ -57,7 +71,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     /* ---------------- ready-made outlines ---------------- */
     function ready(kind) {
       const flat = K.FLAT[kind], last = loops[loops.length - 1], b = last && boxOf([last]);
-      let c = [0, room.lo[1] < -0.1 ? 0 : 0.2], r = 0.14;
+      let c = hold(home(room)), r = 0.14;
       if (b) { c = [0, 1].map((a) => (b.lo[a] + b.hi[a]) / 2); r = Math.max(b.hi[0] - b.lo[0], b.hi[1] - b.lo[1]) / 2; if (host.expert && placed < 0) r = 0.5 * Math.min(b.hi[0] - b.lo[0], b.hi[1] - b.lo[1]) / 2; }      // the next one goes inside the last: a hole
       r = Math.max(r, 0.02);
       keep(); corners = [];
@@ -198,10 +212,11 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
     document.querySelectorAll("[data-pad]").forEach((b) => b.addEventListener("click", () => { if (!live) return; tool = b.dataset.pad; if (tool === "pen") { placed = -1; paint(); } else ready(tool); }, alive));
     document.querySelectorAll("[data-pad-way]").forEach((b) => b.addEventListener("click", () => { spin = b.dataset.padWay === "spin"; paint(); }, alive));
+    document.querySelectorAll("[data-pad-from]").forEach((b) => b.addEventListener("click", () => { if (live) hooks.from(b.dataset.padFrom); }, alive));
     on("pad-undo", "click", undo); on("pad-clear", "click", clear); on("pad-done", "click", done); on("pad-cancel", "click", () => hooks.cancel());
 
     return {
-      get on() { return live; }, get loops() { return copy(loops); }, get corners() { return corners.slice(); }, get spin() { return spin; }, get tool() { return tool; }, toPage,
+      get on() { return live; }, get loops() { return copy(loops); }, get corners() { return corners.slice(); }, get spin() { return spin; }, get tool() { return tool; }, toPage, turn, get room() { return room; },
       // o: { loops, spin, frame: { o, u, v, n, c }, room }
       open(o) { ({ frame, room, spin } = o); loops = copy(o.loops); corners = []; past = []; placed = -1; tool = "pen"; hand = null; seen = ""; shown(true); follow(); },
       close: close_, follow, undo, refresh: paint,

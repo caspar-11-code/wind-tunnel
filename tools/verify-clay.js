@@ -153,11 +153,12 @@ else (async () => {
   check("every shape opens inside the room, and no part of it jumps to the middle", READY.every((n) => { const l = K.fromShape(n), was = K.encode(l); l.parts.forEach((p, i) => K.move(l, i, 1, p.at.slice())); return K.encode(l) === was; }));
   check("the texts are short enough for a link", READY.every((n) => K.encode(K.fromShape(n)).length < 2600), READY.map((n) => n + " " + K.encode(K.fromShape(n)).length).join(", "));
 
-  // ---- links that are out there must work for ever: these were written by version 2.6
+  // ---- links that are out there must work for ever: these were written by version 2.6, the last three by 2.8
   const OLD = require("./clay-links.json");
-  for (const { name, code, parts, sum, turns } of OLD) {
+  for (const { name, code, parts, sum, turns, air, marks, keel } of OLD) {
     const l = K.decode(code), all = l ? l.parts.reduce((s, p) => s + p.at.reduce((a, v) => a + v, 0) + 3 * p.size.reduce((a, v) => a + v, 0) + p.soft + p.edge + p.turn[2] / 100, 0) : NaN;
-    check("an old link still opens: " + name, !!l && l.parts.length === parts && near(all, sum, 1e-3) && (!turns || l.parts.every((p, i) => p.turn.join() === turns[i])), { parts: l && l.parts.length, sum: all });
+    check("an old link still opens: " + name, !!l && l.parts.length === parts && near(all, sum, 1e-3) && (!turns || l.parts.every((p, i) => p.turn.join() === turns[i]))
+      && (!marks || (l.air.length === air && l.marks.map((m) => (m.k || "ball")[0] + (m.turn ? "t" : "") + (m.line ? "l" : "")).join() === marks && l.parts.map((p) => (p.keel === undefined ? "" : p.keel)).join() === keel && K.encode(l) === code)), { parts: l && l.parts.length, sum: all });
   }
 
   // ---- damaged links

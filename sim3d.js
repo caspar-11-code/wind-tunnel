@@ -215,9 +215,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   }
   function hullSafe(x, y, z, p) {
     const { bays, sx } = p.t, e = 0.3 * Math.max(p.e, p.keel);
-    let out = 9, deep = sx - Math.abs(x);
-    for (const c of bays) {
-      const X = Math.max(0, c.x0 - x, x - c.x1), Y = Math.max(0, c.out[0] - y, y - c.out[1]), Z = Math.max(0, c.out[2] - z, z - c.out[3]);
+    let out = 81, deep = sx - Math.abs(x);
+    // from the bay beside the point both ways, until the way to the next one is longer than what was found
+    const mid = Math.max(0, Math.min(BAYS - 1, Math.floor((x + sx) / (2 * sx) * BAYS)));
+    for (let way = -1; way < 2; way += 2) for (let k = way < 0 ? mid : mid + 1; k >= 0 && k < BAYS; k += way) {
+      const c = bays[k], X = Math.max(0, c.x0 - x, x - c.x1);
+      if (X * X >= out && X >= deep) break;
+      const Y = Math.max(0, c.out[0] - y, y - c.out[1]), Z = Math.max(0, c.out[2] - z, z - c.out[3]);
       out = Math.min(out, X * X + Y * Y + Z * Z);
       const D = Math.max(0, Math.min(y - c.in[0], c.in[1] - y, z - c.in[2], c.in[3] - z) - e);
       deep = Math.min(deep, Math.sqrt(X * X + D * D));
@@ -264,7 +268,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       const list = some || parts;
       let d = 1e3;
       for (let i = 0; i < list.length; i++) {
-        const p = list[i], v = local(p, x, y, z), h = p.soft - Math.abs(d - v);
+        const p = list[i], a = p.at, r = p.reach, gap = d + p.soft;       // a part whose box is further away than that changes nothing
+        if (Math.abs(x - a[0]) - r[0] > gap || Math.abs(y - a[1]) - r[1] > gap || Math.abs(z - a[2]) - r[2] > gap) continue;
+        const v = local(p, x, y, z), h = p.soft - Math.abs(d - v);
         d = Math.min(d, v) - (h > 0 ? h * h / (4 * p.soft) : 0);
       }
       return d;

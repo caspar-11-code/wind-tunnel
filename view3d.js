@@ -274,7 +274,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     let force = null, reading = false, warmFrom = 0, scale = 1, spoken = "", lastRo = 0, fps = 60, lastFrame = 0, lutKey = "";
     const meshes = {}, clays = {};
     let shop = null, cssW = 1, cssH = 1, glide = null, before = null;              // the clay workshop; the size on the page; the camera on its way, and where it was before the workshop
-    const mold = { on: false, skin: null, fine: null, draft: null, left: null, chosen: -1, pull: 0, limit: 20, mesh: null, all: false, todo: null, rough: false, late: false, cost: 0, air: null };        // the shape in the workshop
+    const mold = { on: false, skin: null, fine: null, draft: null, left: null, chosen: -1, pull: 0, limit: 20, mesh: null, all: false, todo: null, rough: false, late: false, heavy: false, cost: 0, air: null };        // the shape in the workshop
     let dangle = null, lastSway = 0;                 // the parts of the shape that flutter, if it has any
     let skein = null, places = null, lastTurn = 0, lastAir = 0, calmFrom = 0;                  // the geese, when they take turns in front
     let own = null, aim = null, mean = null;         // the visitor's settings while a question is shown; the angle a scene turns to; averaged forces
@@ -487,9 +487,11 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       }
       const t0 = performance.now();
       if (mold.rough && !whole && (mold.left || mold.pull > mold.limit)) {        // a big part takes too long: a draft of larger cells follows the finger, the fine skin is back when it lets go
-        if (!mold.draft) mold.draft = K.skin(1.6 * mold.fine.h);
+        const rough = mold.heavy ? 2.2 : 1.6;                    // still too slow the last time: larger cells from the next pull on
+        if (!mold.draft || (!mold.left && mold.draft.h < 0.99 * rough * mold.fine.h)) mold.draft = K.skin(rough * mold.fine.h);
         if (!mold.left) mold.draft.choose(mold.chosen);
         mold.draft.update(c, !!s.floor, mold.left ? mold.todo : null);
+        if (mold.left && performance.now() - t0 > 50) mold.heavy = true;
         mold.left = K.join(mold.left, mold.todo); mold.skin = mold.draft;
       } else {
         mold.fine.update(c, !!s.floor, whole ? null : K.join(mold.left, mold.todo));

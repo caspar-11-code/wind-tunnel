@@ -33,8 +33,8 @@ theme. Part of [gamestheory.org](https://gamestheory.org).
   3D tunnel, and the tunnel shows the measured drag beside the answer.
 - **Academy**: 18 short tasks in six chapters, from the Reynolds number to a
   wing of your own design. The last chapter is in 3D and needs WebGPU.
-- **3D** (beta): a ball, a cube, a wing, a car, a racing car, a skein of geese or a
-  cow (a crazy one) in a whole tunnel of air. Look around with a finger or the mouse, slide a coloured slice
+- **3D** (beta): a ball, a cube, a wing, a car, a racing car, a truck, a skein of geese, a small
+  plane, an airliner or a cow (a crazy one) in a whole tunnel of air. Look around with a finger or the mouse, slide a coloured slice
   through the air, turn the shape to the wind, set how many lines of smoke there are. The geese take turns in front, because the leader gets
   tired. It runs on the graphics card and
   needs a browser with WebGPU. Without it the other tabs work as usual.
@@ -109,10 +109,14 @@ the smallest eddies (Smagorinsky, constant 0.14). The tunnel is twice as long as
 is high. The grid has 48, 64, 96 or 128 cells per height: Auto measures the card
 once, picks a grid and drops to a coarser one when the picture is not smooth.
 
-- Cars and the cow stand on a road without friction, which stands in for a road
+- Cars, the truck and the cow stand on a road without friction, which stands in for a road
   that moves with the wind.
 - Shapes are built from soft parts that melt into each other, like clay. The grid
   and the picture come from the same description.
+- Wings and tail planes are thinner than a cell of the grid, so the air sees a thicker stand-in.
+  The planes show which way the lift points, not how well a real one flies.
+- The picture is made twice: a plain mesh at once, then a fine one with sharp edges between
+  colours, in a web worker, so the wind does not stop for it.
 - Your own shapes are made of the same clay, up to 48 parts. The picture follows the finger
   in every frame and only the part of the skin that changed is made again. The air gets the
   new shape a few times a second, and the exact one when you let go.
@@ -148,8 +152,10 @@ compares shapes and does not predict the drag of a real car.
 | --- | --- |
 | `sim.js` | the solver and the ready-made shapes, no drawing |
 | `app.js` | the picture (colour, smoke, arrows), controls, quiz and academy |
-| `sim3d.js` | the 3D solver (WebGPU, with a small twin on the processor for tests) and the 3D shapes |
-| `view3d.js` | the 3D picture, camera, controls and choice of the grid; loaded with `sim3d.js` when the tab is opened |
+| `sim3d.js` | the 3D solver (WebGPU, with a small twin on the processor for tests) and what 3D shapes are made of |
+| `shapes3d.js` | the ready-made 3D shapes, only descriptions |
+| `mesh3d.js` | a web worker that makes the fine picture of a shape |
+| `view3d.js` | the 3D picture, camera, controls and choice of the grid; loaded with the other 3D files when the tab is opened |
 | `loose3d.js` | what moves by itself: the cow's tail, udder and tongue (about 40 points on strings, a quarter of a millisecond per frame) and the geese taking turns |
 | `clay3d.js` | clay as numbers: parts, limits, mirror, the text of a shape, the skin that is made again piece by piece. No page needed, so Node tests it |
 | `build3d.js` | the clay workshop: gestures, knobs, keys, bodies, the list of your own shapes, links and files |

@@ -455,7 +455,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         if (rows.length) return Array.from(rows, (r) => (r && typeof r === "object" ? { code: r.code, name: K.called(r.name) } : { code: r, name: "" }));
       } catch { /* not JSON */ }
       const links = [...text.matchAll(/#3d=([\w-]+)(?:&(?:amp;)?n=([\w%]*))?/g)].map((m) => ({ code: m[1], name: unpacked(m[2]) }));
-      return links.length ? links : /^\s*[\w-]{20,8000}\s*$/.test(text) ? [{ code: text.trim(), name: "" }] : [];
+      return links.length ? links : /^\s*[\w-]{20,12000}\s*$/.test(text) ? [{ code: text.trim(), name: "" }] : [];
     }
     async function load(files) {
       const seen = new Set();

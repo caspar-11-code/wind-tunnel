@@ -60,7 +60,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   //   draw   for those three: closed outlines [[x, y], ...] within -1..1; one inside another is a hole. A hull has just two.
   //   at     centre; size: half sizes along x, y, z; turn: degrees about x, y, z
   //   keel   the same for the lower edges of a hull, when they are to differ from the upper ones
-  //   edge   radius of the rounded edges (box, disc, cut, hull); soft: how far it melts into the parts before it
+  //   edge   radius of the rounded edges (box, disc, wing tips, cut, hull); soft: how far it melts into the parts before it
+  //   rims   single edges with a radius of their own, { number: radius }. A box: 4 * a + (1 on the far side along the next axis) + (2 on the
+  //          far side along the one after it) for the edges along axis a. The others: 0 and 1 are the rims of the flat sides at -z and +z,
+  //          from 2 on the points of the drawing, where its corners are.
   //   twin   the same part once more, mirrored to the other side (z -> -z)
   // paint: { k, at, size, turn, draw, line, twin, color }: everything inside gets the colour, the first in the list lies on top.
   //   k      "ball" when it is left out, "box" or "cut"; line: only the outline, this far to both sides
@@ -87,28 +90,106 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const p = Math.max(a, 0), q = Math.max(b, 0), r = Math.max(c, 0);
     return Math.sqrt(p * p + q * q + r * r) + Math.min(Math.max(a, b, c), 0) - e;
   }
+  // A box whose twelve edges are rounded each in its own way: what is common to three beams with rounded corners.
+  const corner2 = (a, b, r) => (a > -r && b > -r ? Math.sqrt((a + r) * (a + r) + (b + r) * (b + r)) - r : Math.max(a, b));
+  function brickDist(x, y, z, s, r) {
+    const rx = r[(y > 0 ? 1 : 0) + (z > 0 ? 2 : 0)], ry = r[4 + (z > 0 ? 1 : 0) + (x > 0 ? 2 : 0)], rz = r[8 + (x > 0 ? 1 : 0) + (y > 0 ? 2 : 0)];
+    const a = Math.abs(x) - s[0], b = Math.abs(y) - s[1], c = Math.abs(z) - s[2];
+    return Math.max(corner2(b, c, rx), corner2(c, a, ry), corner2(a, b, rz), boxDist(x, y, z, s, Math.min(rx, ry, rz)));       // the last one rounds the tip where three round edges meet
+  }
   function discDist(x, y, z, s, e) {
     const a = Math.sqrt(x * x + y * y) - s[0] + e, c = Math.abs(z) - s[2] + e;
     const p = Math.max(a, 0), r = Math.max(c, 0);
     return Math.sqrt(p * p + r * r) + Math.min(Math.max(a, c), 0) - e;
   }
-  function wingDist(x, y, z, s) {                               // NACA-like, camber 3%, thickness from size
+  function wingDist(x, y, z, s, e) {                            // NACA-like, camber 3%, thickness from size; e: how round its two ends are
     const L = 2 * s[0], xc = Math.min(1, Math.max(0, (x + s[0]) / L)), q = 1 - xc;
     const half = 10 * s[1] * (0.2969 * Math.sqrt(xc) - 0.1260 * xc - 0.3516 * xc * xc + 0.2843 * xc * xc * xc - 0.1015 * xc * xc * xc * xc);
     const mid = L * 0.03 * (xc < 0.4 ? (0.8 * xc - xc * xc) / 0.16 : (0.2 + 0.8 * xc - xc * xc) / 0.36);
     const out = Math.max(Math.abs(x) - s[0], 0), dy = Math.abs(y - mid) - Math.max(half, 0.0045 * Math.min(1, 6 * q + 0.6));
     const flat = out > 0 ? Math.sqrt(out * out + (dy > 0 ? dy * dy : 0)) : dy * 0.92;
-    return Math.max(flat, Math.abs(z) - s[2]);
+    if (!e) return Math.max(flat, Math.abs(z) - s[2]);
+    const a = flat + e, c = Math.abs(z) - s[2] + e, u = Math.max(a, 0), v = Math.max(c, 0);
+    return Math.sqrt(u * u + v * v) + Math.min(Math.max(a, c), 0) - e;
   }
+
+  // the middle and the half thickness of that wing at this part of its length, for the line along its end
+  const foil = (xc, s) => { const L = 2 * s[0]; return [L * 0.03 * (xc < 0.4 ? (0.8 * xc - xc * xc) / 0.16 : (0.2 + 0.8 * xc - xc * xc) / 0.36), Math.max(0.0045, 10 * s[1] * (0.2969 * Math.sqrt(xc) - 0.1260 * xc - 0.3516 * xc * xc + 0.2843 * xc * xc * xc - 0.1015 * xc * xc * xc * xc))]; };
+
+  /* ---------------- round corners in a drawing ---------------- */
+  // A corner of a drawing is an edge of the body made of it. Rounded it becomes a curve that leaves both lines without a kink, also where
+  // they are bent. `rims`: how round the points are, by their number (NOOK + how many points come before). Measured in the tunnel, not in the
+  // drawing. spin: only the half above the axis counts, and a point on the axis is the tip of the body.
+  // loops: the outlines with these curves. spots: the corners there are: { id, at, a, b: outwards from the two lines that meet, r, most }.
+  const NOOK = 2, SHARP = 35 * RAD, BLUNT = 20 * RAD, BEND = 60 * RAD, NEAR = 0.012;
+  function corners(draw, sx, sy, spin, rims) {
+    const loops = [], spots = [], own = rims || {}, all = draw.map((l) => l.map(([x, y]) => [x * sx, y * sy]));
+    const inside = (p, l) => l.reduce((odd, a, i) => { const b = l[(i + 1) % l.length]; return (a[1] <= p[1]) !== (b[1] <= p[1]) && a[0] + (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) > p[0] ? !odd : odd; }, false);
+    let number = NOOK;
+    all.forEach((loop, which) => {
+      const first = number, raw = [];
+      number += loop.length;
+      loop.forEach((p, i) => {
+        const q = loop[(i + 1) % loop.length];
+        if (!spin || p[1] >= 0) raw.push({ p, id: first + i });
+        if (spin && (p[1] < 0) !== (q[1] < 0) && p[1] !== 0 && q[1] !== 0) raw.push({ p: [p[0] + (q[0] - p[0]) * p[1] / (p[1] - q[1]), 0], id: -1 });
+      });
+      const pts = raw.filter((o, i) => { const q = raw[(i + 1) % raw.length].p; return Math.hypot(q[0] - o.p[0], q[1] - o.p[1]) > 1e-7; }), n = pts.length;
+      if (n < 3) { if (raw.length > 2) loops.push(raw.map((o) => o.p)); return; }
+      const s = [0], dir = pts.map((o, i) => { const q = pts[(i + 1) % n].p, dx = q[0] - o.p[0], dy = q[1] - o.p[1], l = Math.hypot(dx, dy); s.push(s[i] + l); return [dx / l, dy / l]; }), L = s[n];
+      const angle = (a, b) => Math.atan2(a[0] * b[1] - a[1] * b[0], a[0] * b[0] + a[1] * b[1]), turn = [], tip = [];
+      for (let i = 0; i < n; i++) {
+        const a = dir[(i + n - 1) % n], b = dir[i], flatA = Math.abs(a[1]) < 1e-9, flatB = Math.abs(b[1]) < 1e-9, axis = spin && Math.abs(pts[i].p[1]) < 1e-9;
+        tip[i] = !axis || flatA === flatB ? 0 : flatA ? 1 : -1;        // 1: the skin begins here, -1: it ends here
+        turn[i] = tip[i] > 0 ? angle([-b[0], b[1]], b) : tip[i] < 0 ? angle(a, [-a[0], a[1]]) : axis ? 0 : angle(a, b);
+      }
+      const gap = (i, j) => { const d = Math.abs(s[i] - s[j]); return Math.min(d, L - d); }, sharp = (i) => {
+        const v = Math.abs(turn[i]);
+        if (v >= SHARP) return true;
+        if (v < BLUNT || tip[i]) return false;
+        let sum = 0;
+        for (let j = 0; j < n; j++) if (!tip[j] && gap(i, j) < NEAR) { sum += turn[j]; if (Math.abs(turn[j]) > v + 1e-9 || (j < i && Math.abs(Math.abs(turn[j]) - v) < 1e-9)) return false; }
+        return Math.abs(sum) >= BEND;                          // drawn by hand a corner is often two or three points
+      };
+      const list = pts.map((o, i) => i).filter((i) => pts[i].id >= 0 && (own[pts[i].id] > 0 || sharp(i))), ends = pts.map((o, i) => i).filter((i) => tip[i] || list.includes(i));
+      const area = pts.reduce((v, o, i) => { const q = pts[(i + 1) % n].p; return v + o.p[0] * q[1] - q[0] * o.p[1]; }, 0), way = (area > 0 ? 1 : -1) * (all.filter((l, k) => k !== which && inside(loop[0], l)).length % 2 ? -1 : 1), out = (d) => [way * d[1], -way * d[0]];
+      // The place at this distance along the outline, and which way it goes there. after: just behind a point, not before it.
+      const at = (v, after) => { const u = ((v % L) + L) % L; let k = 0; while (k < n - 1 && (after ? s[k + 1] <= u + 1e-12 : s[k + 1] < u - 1e-12)) k++; return { p: [pts[k].p[0] + dir[k][0] * (u - s[k]), pts[k].p[1] + dir[k][1] * (u - s[k])], d: dir[k] }; };
+      const cuts = [];
+      for (const i of list) {
+        const room = (to) => { if (tip[i] === -to) return 9; let best = 0.9 * L; for (const j of ends) { if (j === i) continue; const d = ((to * (s[j] - s[i])) % L + L) % L; best = Math.min(best, d * (own[pts[j].id] > 0 ? 0.5 : 0.98)); } return best; };       // half of the way to a corner that is round too
+        const far = Math.min(room(-1), room(1)), id = pts[i].id, want = own[id] || 0;
+        const legs = (t) => { const B = tip[i] < 0 ? null : at(s[i] + t, false), A = tip[i] > 0 ? null : at(s[i] - t, true), over = (o) => ({ p: [o.p[0], -o.p[1]], d: [-o.d[0], o.d[1]] }), a = A || over(B), b = B || over(A); return { a, b, phi: Math.min(170 * RAD, Math.max(1 * RAD, Math.abs(angle(a.d, b.d)))) }; };
+        const full = legs(far), most = far / Math.tan(full.phi / 2);
+        let t = 0, now = null;
+        if (want > 0) { t = Math.min(far, want * Math.tan(Math.min(170 * RAD, Math.abs(turn[i])) / 2)); for (let k = 0; k < 5; k++) { now = legs(t); t = Math.min(far, want * Math.tan(now.phi / 2)); } now = legs(t); }
+        const before = tip[i] > 0 ? [-dir[i][0], dir[i][1]] : dir[(i + n - 1) % n], next = tip[i] < 0 ? [-before[0], before[1]] : dir[i];
+        const spot = { id, at: pts[i].p.slice(), a: out(before), b: out(next), r: 0, most };
+        spots.push(spot);
+        if (!(t > 1e-6)) continue;
+        const { a, b, phi } = now, R = t / Math.tan(phi / 2), h = 4 / 3 * Math.tan(phi / 4) * R, half = Math.max(2, Math.min(9, Math.ceil(phi / (18 * RAD)))), line = [];
+        const P = a.p, Q = [P[0] + h * a.d[0], P[1] + h * a.d[1]], U = b.p, T3 = [U[0] - h * b.d[0], U[1] - h * b.d[1]];
+        for (let k = 0; k <= 2 * half; k++) { const f = k / half / 2, g = 1 - f, w = [g * g * g, 3 * g * g * f, 3 * g * f * f, f * f * f]; line.push([0, 1].map((c) => w[0] * P[c] + w[1] * Q[c] + w[2] * T3[c] + w[3] * U[c])); }
+        if (tip[i]) line[half][1] = 0;
+        Object.assign(spot, { at: line[half].slice(), a: out(a.d), b: out(b.d), r: R });
+        cuts.push({ from: tip[i] > 0 ? s[i] : s[i] - t, to: tip[i] < 0 ? s[i] : s[i] + t, line: tip[i] > 0 ? line.slice(half) : tip[i] < 0 ? line.slice(0, half + 1) : line });
+      }
+      if (!cuts.length) { loops.push(pts.map((o) => o.p)); return; }
+      const gone = (v) => cuts.some((c) => [v - L, v, v + L].some((u) => u >= c.from - 1e-9 && u <= c.to + 1e-9));
+      loops.push([...pts.map((o, i) => ({ s: s[i], line: [o.p] })).filter((o) => !gone(o.s)), ...cuts.map((c) => ({ s: ((c.from % L) + L) % L, line: c.line }))].sort((a, b) => a.s - b.s).flatMap((o) => o.line));
+    });
+    return { loops, spots };
+  }
+  const nooks = (rims) => !!rims && Object.keys(rims).some((id) => id >= NOOK && rims[id] > 0);
   // A drawing becomes a table of distances once, and then a body with sixty corners costs as much as a ball.
   const RIM = 0.08, STEP = 0.0065, tables = new WeakMap();    // how far around the drawing the table goes, and its step; a small drawing gets a finer one
-  function table(draw, sx, sy, spin, paint) {
-    const made = tables.get(draw) || [], key = sx + " " + sy + " " + spin + (paint ? " paint" : ""), old = made.find((t) => t.key === key);
+  function table(draw, sx, sy, spin, paint, rims) {
+    const round = nooks(rims), made = tables.get(draw) || [], key = sx + " " + sy + " " + spin + (paint ? " paint" : "") + (round ? " " + JSON.stringify(rims) : ""), old = made.find((t) => t.key === key);
     if (old) return old;
     const rim = paint ? 0.02 : RIM, CELL = Math.min(paint ? 0.003 : STEP, Math.max(0.0022, Math.max(sx, sy) / 18)), walls = [], x0 = -sx - rim, y0 = spin ? 0 : -sy - rim, nx = Math.ceil(2 * (sx + rim) / CELL) + 2, ny = Math.ceil((spin ? sy + rim : 2 * (sy + rim)) / CELL) + 2;
-    for (const loop of draw) {
-      let pts = loop.map(([x, y]) => [x * sx, y * sy]);
-      if (spin) {                                              // only what is above the axis
+    for (const loop of round ? corners(draw, sx, sy, spin, rims).loops : draw) {
+      let pts = round ? loop : loop.map(([x, y]) => [x * sx, y * sy]);
+      if (spin && !round) {                                              // only what is above the axis
         const cut = [];
         pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length]; if (a[1] >= 0) cut.push(a); if ((a[1] < 0) !== (b[1] < 0) && a[1] !== 0 && b[1] !== 0) cut.push([a[0] + (b[0] - a[0]) * a[1] / (a[1] - b[1]), 0]); });
         pts = cut;
@@ -140,7 +221,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     return Math.sqrt(X * X + Y * Y);
   }
   function cutDist(x, y, z, p) {
-    const e = p.e, a = flatDist(p.t, x, y) + e, c = Math.abs(z) - p.s[2] + e, u = Math.max(a, 0), v = Math.max(c, 0);
+    const e = p.r ? p.r[z > 0 ? 1 : 0] : p.e, a = flatDist(p.t, x, y) + e, c = Math.abs(z) - p.s[2] + e, u = Math.max(a, 0), v = Math.max(c, 0);
     return Math.sqrt(u * u + v * v) + Math.min(Math.max(a, c), 0) - e;
   }
   // A smooth line through the points [x, y], sorted by x. It never swings beyond them, and where the drawing turns by more
@@ -231,13 +312,24 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   // The twin of a hull is its mirror image, so there its drawing from above is read the other way round.
   const drawnDist = (x, y, z, p) => (p.kind === 4 ? cutDist(x, y, z, p) : p.kind === 5 ? flatDist(p.t, x, Math.sqrt(y * y + z * z)) : hullDist(x, y, p.side < 0 ? -z : z, p));
   const KIND = { ball: 0, box: 1, disc: 2, wing: 3, cut: 4, spin: 5, hull: 6 };
-  const tableOf = (p, paint) => (!p.draw ? null : p.k === "hull" ? ribs(p.draw, ...p.size) : table(p.draw, p.size[0], p.size[1], p.k === "spin", paint));
+  const tableOf = (p, paint) => (!p.draw ? null : p.k === "hull" ? ribs(p.draw, ...p.size) : table(p.draw, p.size[0], p.size[1], p.k === "spin", paint, p.rims));
+  // The edges that are rounded in their own way: twelve numbers for a box, two for the flat sides of the others.
+  function rimsOf(p) {
+    if (!p.rims) return null;
+    if (p.k === "box") { const r = new Float64Array(12).fill(p.edge || 0); for (const id in p.rims) r[id] = Math.min(p.rims[id], 0.98 * Math.min(p.size[((id >> 2) + 1) % 3], p.size[((id >> 2) + 2) % 3])); return r; }
+    if (!"disc wing cut".includes(p.k) || (p.rims[0] === undefined && p.rims[1] === undefined)) return null;
+    return Float64Array.from([0, 1], (id) => (p.rims[id] === undefined ? p.edge || 0 : Math.min(p.rims[id], 0.98 * Math.min(...p.size))));
+  }
   // The distance from one part, in its own axes. One plain function instead of a table of them: twice as fast.
   function local(p, x, y, z) {
     const at = p.at, m = p.m, X = x - at[0], Y = y - at[1], Z = z - at[2];
-    if (p.even) return p.kind === 0 ? ballDist(X, Y, Z, p.s) : p.kind === 3 ? wingDist(X, Y, Z, p.s) : p.kind === 1 ? boxDist(X, Y, Z, p.s, p.e) : p.kind === 2 ? discDist(X, Y, Z, p.s, p.e) : drawnDist(X, Y, Z, p);
+    if (p.r) {                                                  // single edges: the twin is a mirror image, so there they change places
+      const c = p.side * (p.even ? Z : m[2] * X + m[5] * Y + m[8] * Z), a = p.even ? X : m[0] * X + m[3] * Y + m[6] * Z, b = p.even ? Y : m[1] * X + m[4] * Y + m[7] * Z;
+      return p.kind === 1 ? brickDist(a, b, c, p.s, p.r) : p.kind === 2 ? discDist(a, b, c, p.s, p.r[c > 0 ? 1 : 0]) : p.kind === 3 ? wingDist(a, b, c, p.s, p.r[c > 0 ? 1 : 0]) : cutDist(a, b, c, p);
+    }
+    if (p.even) return p.kind === 0 ? ballDist(X, Y, Z, p.s) : p.kind === 3 ? wingDist(X, Y, Z, p.s, p.e) : p.kind === 1 ? boxDist(X, Y, Z, p.s, p.e) : p.kind === 2 ? discDist(X, Y, Z, p.s, p.e) : drawnDist(X, Y, Z, p);
     const a = m[0] * X + m[3] * Y + m[6] * Z, b = m[1] * X + m[4] * Y + m[7] * Z, c = m[2] * X + m[5] * Y + m[8] * Z;
-    return p.kind === 0 ? ballDist(a, b, c, p.s) : p.kind === 1 ? boxDist(a, b, c, p.s, p.e) : p.kind === 2 ? discDist(a, b, c, p.s, p.e) : p.kind === 3 ? wingDist(a, b, c, p.s) : drawnDist(a, b, c, p);
+    return p.kind === 0 ? ballDist(a, b, c, p.s) : p.kind === 1 ? boxDist(a, b, c, p.s, p.e) : p.kind === 2 ? discDist(a, b, c, p.s, p.e) : p.kind === 3 ? wingDist(a, b, c, p.s, p.e) : drawnDist(a, b, c, p);
   }
 
   // `skin`: the shape for the picture. Parts marked `flow` are only in the air (a thick stand-in for something thin or
@@ -253,7 +345,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         const m = rotation(turn), soft = p.soft || 0;
         const reach = [0, 1, 2].map((r) => Math.abs(m[3 * r]) * p.size[0] + Math.abs(m[3 * r + 1]) * p.size[1] + Math.abs(m[3 * r + 2]) * p.size[2]
           + (p.k === "wing" ? 0.08 * p.size[0] : 0) + soft * 0.5);
-        parts.push({ id, side, even: !turn[0] && !turn[1] && !turn[2], bird: p.bird || 0, home: at.slice(), kind: KIND[p.k], s: Float64Array.from(p.size), e: p.edge || 0, keel: p.keel === undefined ? p.edge || 0 : p.keel, t: tableOf(p), soft, at: Float64Array.from(at), m: Float64Array.from(m), reach, color: shade(p.color || shape.color) });
+        parts.push({ id, side, even: !turn[0] && !turn[1] && !turn[2], bird: p.bird || 0, home: at.slice(), kind: KIND[p.k], s: Float64Array.from(p.size), e: p.edge || 0, r: rimsOf(p), keel: p.keel === undefined ? p.edge || 0 : p.keel, t: tableOf(p), soft, at: Float64Array.from(at), m: Float64Array.from(m), reach, color: shade(p.color || shape.color) });
       }
     }
     const lo = [0, 0, 0], hi = [0, 0, 0];
@@ -314,7 +406,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       const turn = (p.turn || [0, 0, 0]).slice(), k = p.k || "ball";
       if (side < 0) { turn[0] = -turn[0]; turn[1] = -turn[1]; }
       const m = rotation(turn), far = [0, 1, 2].map((r) => Math.abs(m[3 * r]) * p.size[0] + Math.abs(m[3 * r + 1]) * p.size[1] + Math.abs(m[3 * r + 2]) * p.size[2] + 0.012);
-      return { at: [p.at[0], p.at[1], p.at[2] * side], m, even: !turn[0] && !turn[1] && !turn[2], kind: KIND[k], s: p.size, e: k === "box" ? 0.5 * Math.min(...p.size) : 0, t: tableOf({ ...p, k }, true), line: p.line || 0, far, color: shade(p.color) };
+      return { at: [p.at[0], p.at[1], p.at[2] * side], m, even: !turn[0] && !turn[1] && !turn[2], kind: KIND[k], s: p.size, e: k === "box" ? 0.5 * Math.min(...p.size) : 0, t: tableOf({ ...p, k }, true), r: null, side: 1, line: p.line || 0, far, color: shade(p.color) };
     }));
     const blend = (a, b, k) => (k <= 0 ? a : k >= 1 ? b : [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]);
     let who = null, brink = 9;
@@ -846,7 +938,7 @@ ${C.map((c, d) => (d ? `    if ((k & ${1 << d}u) != 0u${c[1] === 1 ? " && !up" :
     return { data, index, count: m.count * all, who };
   }
 
-  const api = { C, OPP, W, Q, SOLID, EDGE, OUT, FLOOR, WALLS, SLIT, grid, rotation, compile, SHAPES, pose, middles, groundOf, voxelize, buildMask, createCpu, createGpu, wgsl, surface, portrait, mirrored, SCALE };
+  const api = { C, OPP, W, Q, SOLID, EDGE, OUT, FLOOR, WALLS, SLIT, grid, rotation, compile, SHAPES, pose, middles, groundOf, voxelize, buildMask, createCpu, createGpu, wgsl, surface, portrait, mirrored, corners, nooks, ribs, foil, NOOK, SCALE };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WindTunnel3D = api;
 })(typeof window !== "undefined" ? window : this);

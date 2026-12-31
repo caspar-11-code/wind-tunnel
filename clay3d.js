@@ -41,7 +41,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   const called = (text) => (typeof text !== "string" ? "" : Array.from(text.slice(0, 400).normalize("NFC").replace(/\s+/g, " ").replace(/\p{C}/gu, "").trim()).slice(0, NAME).join("").trim());
 
   const drawn = (k) => k === "cut" || k === "spin" || k === "hull";
-  const copy = (p) => ({ ...p, at: p.at.slice(), size: p.size && p.size.slice(), turn: p.turn && p.turn.slice() });
+  const copy = (p) => ({ ...p, at: p.at.slice(), size: p.size && p.size.slice(), turn: p.turn && p.turn.slice(), ...(p.rims ? { rims: { ...p.rims } } : {}) });
   const reach = (p) => { const m = T.rotation(p.turn); return [0, 1, 2].map((r) => Math.abs(m[3 * r]) * p.size[0] + Math.abs(m[3 * r + 1]) * p.size[1] + Math.abs(m[3 * r + 2]) * p.size[2]); };
   const twinned = (p) => p.pair && (Math.abs(p.at[2]) > 1e-4 || !!p.turn[0] || !!p.turn[1]);
 
@@ -132,7 +132,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
   // The lump as a shape for sim3d.js, loose3d.js and the picture.
   function toShape(lump) {
-    const part = (p) => ({ k: p.k, at: p.at, size: p.size, turn: p.turn, edge: p.k === "hull" ? p.edge : Math.min(p.edge, 0.98 * Math.min(...p.size)), soft: p.soft, color: p.color, draw: p.draw, twin: twinned(p), ...(p.k === "hull" ? { keel: p.keel } : {}), ...(p.skin ? { skin: true } : {}) });
+    const part = (p) => ({ k: p.k, at: p.at, size: p.size, turn: p.turn, edge: p.k === "hull" ? p.edge : Math.min(p.edge, 0.98 * Math.min(...p.size)), soft: p.soft, color: p.color, draw: p.draw, twin: twinned(p), ...(p.rims ? { rims: { ...p.rims } } : {}), ...(p.k === "hull" ? { keel: p.keel } : {}), ...(p.skin ? { skin: true } : {}) });
     return {
       mine: true, floor: lump.floor, color: lump.parts[0].color, view: null,
       parts: [...lump.parts.map(part), ...lump.air.map((p) => ({ ...part(p), twin: !!p.twin && twinned(lump.parts[p.hold]), flow: true }))],
@@ -212,7 +212,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   function become(lump, i, body, draw) {
     const p = lump.parts[i], o = body === "draw" || body === "spin" ? { k: body === "spin" ? "spin" : "cut", draw } : BODIES[body], was = p.k;
     if (heavy(lump, o.draw, p)) return false;
-    p.k = o.k; p.draw = o.draw; delete p.keel;
+    p.k = o.k; p.draw = o.draw; delete p.keel; delete p.rims;
     if (p.skin) { delete p.skin; p.size = p.size.map((v) => Math.max(MIN, v)); lump.air = lump.air.filter((h) => h.hold !== i); }       // a new body is thick enough for the air, so its stand-in goes
     if (p.k === "disc") p.size[0] = p.size[1] = Math.sqrt(p.size[0] * p.size[1]);
     if (p.k === "spin") p.size[1] = p.size[2] = Math.sqrt(p.size[1] * p.size[2]);
@@ -253,12 +253,107 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     lump.parts.forEach((p, i) => { if (2 * reach(p)[1] > R.hi[1] - R.lo[1]) fit(lump, p); const r = reach(p)[1]; p.at[1] = clamp(p.at[1] + up, R.lo[1] + r, Math.max(R.lo[1] + r, R.hi[1] - r)); carry(lump, i); });
     return true;
   }
-  // How sharp its edges are and how far it melts into the parts before it.
+  // How round all its edges are and how far it melts into the parts before it.
   function finish(lump, i, o) {
     const p = lump.parts[i];
-    if (o.edge !== undefined) { p.edge = clamp(o.edge, 0, Math.min(0.1, 0.98 * Math.min(...p.size))); if (p.k === "hull") p.keel = p.edge; }
+    if (o.edge !== undefined) {
+      delete p.rims;
+      p.edge = p.k === "spin" || p.k === "ball" ? 0 : clamp(o.edge, 0, Math.min(ROUND, 0.98 * Math.min(...p.size)));
+      if (p.k === "hull") p.keel = p.edge;
+      else if (drawn(p.k)) for (const s of nooks(p)) rim(lump, i, s.id, o.edge);
+    }
     if (o.soft !== undefined) p.soft = clamp(o.soft, 0, SOFT);
   }
+
+  /* ---------------- single edges ---------------- */
+  // Every edge has a number, the same as in `rims` of sim3d.js; a hull has two, 0 for its lower edges and 1 for the upper ones.
+  const ROUND = 0.1, HALF = 1 - Math.SQRT1_2;                 // the widest rounding of all edges at once; how much nearer the middle of a round edge is than the corner was
+  const nooks = (p) => T.corners(p.draw, p.size[0], p.size[1], p.k === "spin", p.rims).spots;
+  const flatSides = (p) => p.k === "disc" || p.k === "wing" || p.k === "cut";
+  // The numbers of the edges a part has.
+  const rimIds = (p) => (p.k === "box" ? Array.from({ length: 12 }, (v, i) => i) : p.k === "hull" ? [0, 1] : [...(flatSides(p) ? [0, 1] : []), ...(p.k === "cut" || p.k === "spin" ? nooks(p).map((s) => s.id) : [])]);
+  // How round edge `id` is, and how round it can get.
+  function rimOf(p, id) {
+    if (p.k === "hull") return { r: Math.min(id ? p.edge : p.keel, ROUND), most: ROUND };
+    if (id >= T.NOOK && drawn(p.k)) { const s = nooks(p).find((o) => o.id === id); return s ? { r: s.r, most: Math.min(MAX, 0.999 * s.most) } : { r: 0, most: 0 }; }
+    const a = id >> 2, most = 0.98 * (p.k === "box" ? Math.min(p.size[(a + 1) % 3], p.size[(a + 2) % 3]) : Math.min(...p.size));
+    return { r: Math.min(most, p.rims && p.rims[id] !== undefined ? p.rims[id] : Math.min(p.edge, 0.98 * Math.min(...p.size))), most };
+  }
+  // The edge on the other side of the shape's middle plane: the one that has to change too when both sides are to stay alike. The edge itself when there is none.
+  function partner(p, id) {
+    if (p.k === "hull") return id;                            // always both sides at once
+    const m = T.rotation(p.turn), n = [m[6], m[7], m[8]], a = n.findIndex((v) => Math.abs(v) > 0.985);       // the axis of the part that goes across the tunnel
+    if (p.k === "box") {
+      const own = id >> 2, u = (own + 1) % 3, v = (own + 2) % 3, e = [0, 0, 0], axis = [0, 0, 0]; e[u] = id & 1 ? 1 : -1; e[v] = id & 2 ? 1 : -1; axis[own] = 1;
+      const over = (w) => { const d = 2 * dot(w, n); return w.map((x, k) => x - d * n[k]); }, f = over(e), g = over(axis), to = g.findIndex((x) => Math.abs(x) > 0.985);
+      if (to < 0 || f.some((x, k) => Math.abs(Math.abs(x) - (k === to ? 0 : 1)) > 0.1)) return id;
+      if (p.size.some((s, k) => { const w = over([0, 1, 2].map((c) => (c === k ? 1 : 0))), j = w.findIndex((x) => Math.abs(x) > 0.985); return j < 0 || Math.abs(p.size[j] - s) > 0.02 * s; })) return id;       // standing on its edge, but not as wide as it is high
+      return 4 * to + (f[(to + 1) % 3] > 0 ? 1 : 0) + (f[(to + 2) % 3] > 0 ? 2 : 0);
+    }
+    if (a < 0) return id;
+    if (id < T.NOOK) return a === 2 ? 1 - id : id;
+    if (a === 2 || (p.k === "spin" && a === 1)) return id;
+    const flat = p.draw.flat(), q = flat[id - T.NOOK].slice(); q[a] = -q[a];
+    let best = id, least = 0.05;                              // drawn by hand, both sides are never quite the same
+    for (const s of nooks(p)) { const o = flat[s.id - T.NOOK], d = Math.hypot(o[0] - q[0], o[1] - q[1]); if (d < least) { least = d; best = s.id; } }
+    return best;
+  }
+  // Makes edge `id` of part i this round. Returns what it has become.
+  function rim(lump, i, id, r) {
+    const p = lump.parts[i], v = clamp(r, 0, rimOf(p, id).most);
+    if (p.k === "hull") { if (id) p.edge = v; else p.keel = v; return v; }
+    const rims = { ...p.rims }, plain = id >= T.NOOK && drawn(p.k) ? 0 : p.edge;
+    if (Math.abs(v - plain) < 1e-6) delete rims[id]; else rims[id] = v;
+    if (Object.keys(rims).length) p.rims = rims; else delete p.rims;
+    return v;
+  }
+  // The lines of the edges as they run over the skin, in the measure of the shape: { id, segs: [from, to, a, b] }, a and b point outwards
+  // from the two faces that meet there.
+  function rimLines(p) {
+    const m = T.rotation(p.turn), dir = (v) => [0, 1, 2].map((r) => m[3 * r] * v[0] + m[3 * r + 1] * v[1] + m[3 * r + 2] * v[2]), spot = (v) => dir(v).map((x, a) => x + p.at[a]), [sx, sy, sz] = p.size;
+    const seg = (a, b, u, v) => [spot(a), spot(b), dir(u), dir(v)], r = (id) => rimOf(p, id).r, out = [];
+    if (p.k === "box") for (let id = 0; id < 12; id++) {
+      const a = id >> 2, u = (a + 1) % 3, v = (a + 2) % 3, su = id & 1 ? 1 : -1, sv = id & 2 ? 1 : -1, q = HALF * r(id), e = [0, 0, 0], f = [0, 0, 0]; e[u] = su; f[v] = sv;
+      // it ends where the edges begin that go across it
+      const end = (s) => { const o = [0, 0, 0]; o[a] = s; o[u] = su; o[v] = sv; const at = (b) => 4 * b + (o[(b + 1) % 3] > 0 ? 1 : 0) + (o[(b + 2) % 3] > 0 ? 2 : 0), c = [0, 0, 0]; c[a] = s * (p.size[a] - 0.5 * Math.max(r(at(u)), r(at(v)))); c[u] = su * (p.size[u] - q); c[v] = sv * (p.size[v] - q); return c; };
+      out.push({ id, segs: [seg(end(-1), end(1), e, f)] });
+    }
+    if (p.k === "disc") for (const id of [0, 1]) {
+      const s = id ? 1 : -1, q = HALF * r(id), at = (k) => { const w = k / 24 * PI; return [(sx - q) * Math.cos(w), (sx - q) * Math.sin(w), s * (sz - q)]; };
+      out.push({ id, segs: Array.from({ length: 48 }, (v, k) => seg(at(k), at(k + 1), [Math.cos((k + 0.5) / 24 * PI), Math.sin((k + 0.5) / 24 * PI), 0], [0, 0, s])) });
+    }
+    if (p.k === "wing") for (const id of [0, 1]) {
+      const s = id ? 1 : -1, q = HALF * r(id), n = 16, x = (k) => (1 - Math.cos(PI * k / n)) / 2, at = (k, up) => { const [mid, half] = T.foil(x(k), p.size); return [2 * sx * x(k) - sx, mid + up * Math.max(0, half - q), s * (sz - q)]; };
+      out.push({ id, segs: [1, -1].flatMap((up) => Array.from({ length: n }, (v, k) => seg(at(k, up), at(k + 1, up), [0, up, 0], [0, 0, s]))) });
+    }
+    if (p.k === "cut" || p.k === "spin") {
+      const { loops, spots } = T.corners(p.draw, sx, sy, p.k === "spin", p.rims);
+      if (p.k === "cut") for (const id of [0, 1]) {
+        const s = id ? 1 : -1, q = HALF * r(id), segs = [];
+        loops.forEach((l, k) => {
+          const area = l.reduce((v, a, i) => { const b = l[(i + 1) % l.length]; return v + a[0] * b[1] - b[0] * a[1]; }, 0), hole = loops.filter((o, j) => j !== k && within(l[0], o)).length % 2, way = (area > 0 ? 1 : -1) * (hole ? -1 : 1);
+          l.forEach((a, i) => { const b = l[(i + 1) % l.length], w = Math.hypot(b[0] - a[0], b[1] - a[1]); if (w < 1e-9) return; const o = [way * (b[1] - a[1]) / w, -way * (b[0] - a[0]) / w]; segs.push(seg([a[0] - q * o[0], a[1] - q * o[1], s * (sz - q)], [b[0] - q * o[0], b[1] - q * o[1], s * (sz - q)], [o[0], o[1], 0], [0, 0, s])); });
+        });
+        out.push({ id, segs });
+      }
+      for (const { id, at, a, b } of spots) {
+        if (p.k === "cut") { out.push({ id, segs: [seg([at[0], at[1], -sz + HALF * r(0)], [at[0], at[1], sz - HALF * r(1)], [a[0], a[1], 0], [b[0], b[1], 0])] }); continue; }
+        if (at[1] < 1e-6) { const n = [Math.sign(a[0] + b[0]) || 1, 0, 0]; out.push({ id, segs: [seg([at[0], 0, 0], [at[0], 0, 0], n, n)] }); continue; }       // the tip of a body that was turned around
+        const ring = (k) => [at[0], at[1] * Math.cos(k / 18 * PI), at[1] * Math.sin(k / 18 * PI)], round = (n, k) => [n[0], n[1] * Math.cos(k / 18 * PI), n[1] * Math.sin(k / 18 * PI)];
+        out.push({ id, segs: Array.from({ length: 36 }, (v, k) => seg(ring(k), ring(k + 1), round(a, k + 0.5), round(b, k + 0.5))) });
+      }
+    }
+    if (p.k === "hull") {
+      const { val, n, dx } = T.ribs(p.draw, sx, sy, sz), step = Math.max(1, Math.floor(n / 40));
+      for (const id of [0, 1]) {
+        const up = id ? 1 : -1, segs = [];
+        for (const s of [1, -1]) { const at = (k) => { const o = 7 * Math.min(k, n - 1), hy = val[o + 1], hz = val[o + 3], e = r(id); return [-sx + Math.min(k, n - 1) * dx, val[o] + up * (hy - HALF * Math.min(e, hy)), val[o + 2] + s * (hz - HALF * Math.min(e, hz))]; }; for (let k = 0; k < n - 1; k += step) segs.push(seg(at(k), at(k + step), [0, up, 0], [0, 0, s])); }
+        out.push({ id, segs });
+      }
+    }
+    return out;
+  }
+  const within = (p, l) => l.reduce((odd, a, i) => { const b = l[(i + 1) % l.length]; return (a[1] <= p[1]) !== (b[1] <= p[1]) && a[0] + (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]) > p[0] ? !odd : odd; }, false);
 
   /* ---------------- drawings ---------------- */
   const PI = Math.PI, ring = (n, f) => Array.from({ length: n }, (v, i) => f(i / n * 2 * PI));
@@ -349,8 +444,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     if (!f || (!old && lump.parts.length >= MOST) || heavy(lump, f.draw, old)) return -1;
     const s = sheet(lump, i, way), k = spin ? "spin" : "cut", deep = way === "top" ? clamp(0.12 * Math.max(...f.size), 0.03, 0.05) : clamp(0.4 * Math.max(...f.size), 0.03, 0.12), first = lump.parts[0];
     const p = old || newPart({ color: first.color, soft: 0.006, turn: WAYS[way].slice(), pair: way === "side" });       // from above or from the front both halves are drawn, so there is no twin
-    const depth = old && old.k === "cut" ? old.size[2] : deep;
-    Object.assign(p, { k, draw: f.draw, at: s.o.map((c, a) => c + s.u[a] * (f.at[0] - s.c[0]) + s.v[a] * (f.at[1] - s.c[1])), size: [f.size[0], f.size[1], spin ? f.size[1] : depth], edge: spin ? 0 : Math.min(SHARP, 0.5 * Math.min(...f.size)) });
+    const pulled = old && old.k === "cut", depth = pulled ? old.size[2] : deep, soon = pulled ? old.edge : clamp(0.25 * depth, SHARP, 0.016);       // what is new gets soft sides, not a cookie cutter's
+    if (old && old.rims && !(old.k === k && alike(old.draw, f.draw))) { const kept = Object.fromEntries(Object.entries(old.rims).filter(([id]) => pulled && !spin && id < T.NOOK)); if (Object.keys(kept).length) old.rims = kept; else delete old.rims; }       // the corners are others now
+    Object.assign(p, { k, draw: f.draw, at: s.o.map((c, a) => c + s.u[a] * (f.at[0] - s.c[0]) + s.v[a] * (f.at[1] - s.c[1])), size: [f.size[0], f.size[1], spin ? f.size[1] : depth], edge: spin ? 0 : Math.min(soon, 0.5 * Math.min(...f.size)) });
     if (!old) lump.parts.push(p);
     const n = old ? i : lump.parts.length - 1;
     fit(lump, p); carry(lump, n);
@@ -375,12 +471,16 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     p.pair = on;
     carry(lump, i);
   }
-  function flip(p) { p.at[2] = -p.at[2]; p.turn[0] = -p.turn[0]; p.turn[1] = -p.turn[1]; if (p.k === "hull") p.draw = T.mirrored(p.draw); }
+  function flip(p) { p.at[2] = -p.at[2]; p.turn[0] = -p.turn[0]; p.turn[1] = -p.turn[1]; if (p.k === "hull") p.draw = T.mirrored(p.draw); if (p.rims) p.rims = Object.fromEntries(Object.entries(p.rims).map(([id, r]) => [overZ(p, +id), r])); }
+  // the number of the same edge in the mirror that turns z around
+  const overZ = (p, id) => (p.k === "box" ? (id < 4 ? id ^ 2 : id < 8 ? id ^ 1 : id) : id < T.NOOK ? 1 - id : id);
 
   /* ---------------- a lump as text ---------------- */
   // What came later uses bits that were always zero before, so the oldest texts are still read the same way:
   // the second byte of a part: 16 skin (or, for a stand-in, twin), 32 to 128 the higher half of the colour's number;
   // the first byte of a mark: 32, then another byte follows with its kind, 4 turned, 8 to 64 the higher half of the colour's number.
+  // After everything else, only when there is any: 1, how many parts have edges with a rounding of their own, and for each of them its number,
+  // how many edges, and for each edge its number and its radius.
   const UNIT = 20000, FINE = 2000, PAINTS = ["ball", "box", "cut"];       // steps in one height of the tunnel: places and sizes; edges and joints
   function encode(lump) {
     const b = [], n8 = (v) => b.push(clamp(Math.round(v), 0, 255)), n16 = (v) => { const x = clamp(Math.round(v), -32768, 32767) & 0xffff; b.push(x >> 8, x & 255); };
@@ -412,6 +512,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       hold(m);
     });
     n8(lump.loose.length); lump.loose.forEach((l) => { n8(l.id); spot(l.at); hold(l); });
+    const rimmed = lump.parts.map((p, i) => [i, Object.entries(p.rims || {})]).filter(([, e]) => e.length);
+    if (rimmed.length) { n8(1); n8(rimmed.length); for (const [i, e] of rimmed) { n8(i); n8(e.length); for (const [id, r] of e) { n8(id); n16(r * UNIT); } } }
     let text = "";
     for (const v of b) text += String.fromCharCode(v);
     return btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -420,7 +522,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   // Back from text. A link may come from anywhere, so nothing in it is trusted: null when it is not a sound lump.
   function decode(code) {
     try {
-      if (typeof code !== "string" || !/^[\w-]{20,8000}$/.test(code)) return null;
+      if (typeof code !== "string" || !/^[\w-]{20,12000}$/.test(code)) return null;
       const raw = atob(code.replace(/-/g, "+").replace(/_/g, "/")), bad = () => { throw new Error("not a shape"); };
       let i = 0;
       const n8 = () => (i < raw.length ? raw.charCodeAt(i++) : bad()), n16 = () => { const v = n8() << 8 | n8(); return v > 32767 ? v - 65536 : v; };
@@ -454,6 +556,14 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         return { ...m, ...hold() };
       });
       const loose = Array.from({ length: upTo(8) }, () => ({ id: upTo(T.SHAPES.cow.loose.length - 1), at: near(spot()), ...hold() }));
+      if (i < raw.length) {                                   // single edges
+        if (n8() !== 1) bad();
+        for (let k = upTo(parts.length, 1), last = -1; k > 0; k--) {
+          const at = upTo(parts.length - 1, last + 1), p = parts[at], n = p.k === "box" ? 12 : p.k === "disc" || p.k === "wing" ? 2 : p.k === "cut" || p.k === "spin" ? T.NOOK + p.draw.flat().length : 0;
+          last = at; p.rims = {};
+          for (let e = upTo(n, 1), was = -1; e > 0; e--) { const id = upTo(n - 1, was + 1), r = n16() / UNIT; if (r < 0 || r > MAX + 1e-6 || (p.k === "spin" && id < T.NOOK)) bad(); was = id; p.rims[id] = r; }
+        }
+      }
       if (i !== raw.length || dots({ parts }) > ALL || dots({ parts: marks }) > ALL || !parts.every((p) => inside(p, floor, 0.03))) return null;
       return hang({ floor, parts, air, marks, loose });
     } catch { return null; }
@@ -611,20 +721,25 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   const join = (a, b) => (!a ? b : !b ? a : { lo: a.lo.map((v, k) => Math.min(v, b.lo[k])), hi: a.hi.map((v, k) => Math.max(v, b.hi[k])) });
 
   /* ---------------- a small picture for the list ---------------- */
+  // the outlines of a drawn part as they look from the side
+  function shadow(p) {
+    if (T.nooks(p.rims)) { const { loops } = T.corners(p.draw, p.size[0], p.size[1], p.k === "spin", p.rims); return p.k === "spin" ? loops.flatMap((l) => [l, l.map(([x, y]) => [x, -y]).reverse()]) : loops; }
+    return (p.k === "spin" ? turned(p.draw) : p.k === "hull" ? p.draw.slice(0, 1) : p.draw).map((l) => l.map(([x, y]) => [x * p.size[0], y * p.size[1]]));
+  }
   // Seen from the side, far parts first: simple figures the page turns into SVG. y points down, as on a page.
   function outline(lump) {
     const list = lump.parts.map((p) => {
       const across = p.k === "spin" && Math.abs(axisOf(p, 0)[2]) > 0.95;                // a body turned around a line that goes across the tunnel is round from the side
       if (across) return { k: "ball", x: p.at[0], y: -p.at[1], a: p.size[1], b: p.size[1], turn: 0, color: p.color, z: Math.abs(p.at[2]) + p.size[0], path: null };
       const lean = !!((p.turn[0] && p.k !== "spin") || p.turn[1]), r = lean ? reach(p) : p.size;       // turned out of the picture: about as much as it covers
-      return { k: lean && p.k !== "ball" ? "box" : p.k, x: p.at[0], y: -p.at[1], a: r[0], b: r[1], turn: lean ? 0 : -p.turn[2], color: p.color, z: Math.abs(p.at[2]) + r[2], path: !lean && p.draw ? (p.k === "spin" ? turned(p.draw) : p.k === "hull" ? p.draw.slice(0, 1) : p.draw).map((l) => l.map(([x, y]) => [x * p.size[0], -y * p.size[1]])) : null };
+      return { k: lean && p.k !== "ball" ? "box" : p.k, x: p.at[0], y: -p.at[1], a: r[0], b: r[1], turn: lean ? 0 : -p.turn[2], color: p.color, z: Math.abs(p.at[2]) + r[2], path: !lean && p.draw ? shadow(p).map((l) => l.map(([x, y]) => [x, -y])) : null };
     }).sort((a, b) => a.z - b.z);
     const lo = [1, 1], hi = [-1, -1];
     for (const f of list) { const r = f.turn * Math.PI / 180, w = Math.hypot(f.a * Math.cos(r), f.b * Math.sin(r)), v = Math.hypot(f.a * Math.sin(r), f.b * Math.cos(r)); lo[0] = Math.min(lo[0], f.x - w); hi[0] = Math.max(hi[0], f.x + w); lo[1] = Math.min(lo[1], f.y - v); hi[1] = Math.max(hi[1], f.y + v); }
     return { list, box: [lo[0], lo[1], hi[0] - lo[0], hi[1] - lo[1]] };
   }
 
-  const api = { KINDS, MIN, MAX, MOST, SOFT, DOTS, LINES, FLAT, BODIES, bodyOf, become, turn, finish, tidy, flat, calm, turned, sketch, lines, sheet, WAYS, lies, blank, stand, called, NAME, mate, magnet, room, reach, twinned, fresh, seed, fromShape, single, toShape, copy, move, stretch, resize, add, remove, mirror, even, axisOf, around, join, encode, decode, history, skin, outline };
+  const api = { KINDS, MIN, MAX, MOST, SOFT, DOTS, LINES, FLAT, BODIES, bodyOf, become, turn, finish, ROUND, rimIds, rimOf, rim, rimLines, partner, tidy, flat, calm, turned, sketch, lines, sheet, WAYS, lies, blank, stand, called, NAME, mate, magnet, room, reach, twinned, fresh, seed, fromShape, single, toShape, copy, move, stretch, resize, add, remove, mirror, even, axisOf, around, join, encode, decode, history, skin, outline };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WindTunnelClay = api;
 })(typeof window !== "undefined" ? window : this);

@@ -1613,16 +1613,18 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   /* ---------------- the 3D tab (sim3d.js + view3d.js, loaded when first opened) ---------------- */
   let three = null, loading3d = null;
   const host3d = {
-    el, all, t, fill, num, clamp, store, press, paintSlider, percent, announce,
+    el, all, t, fill, num, clamp, store, press, paintSlider, percent, announce, icon,
     slider, reynoldsField, degrees, windText, viscText, viscosity, u0Of, WIND, PLAIN, ANGLE, TUNNEL_MM, AIR, ends, wideNote, paintForces, reText, legend: renderLegend, lattice: window.WindTunnelSim.lattice, get expert() { return expert; },
     get theme() { return theme; }, get pal() { return PAL[theme]; }, lut: (f) => lutFor(theme, f),
     get field() { return field; }, get smoke() { return smokeOn; }, get forces() { return forcesOn; }, get paused() { return paused; }, get hold() { return hold; }, get quiet() { return mode === "quiz"; },
     touched() { el("hint3").classList.add("is-hidden"); store.set("gt.tunnel.3d.seen", "1"); },
     fail(why) { three = null; loading3d = null; opening++; clear3d(); tell3d(why); },
   };
+  const FILES3 = [["WindTunnel3D", "sim3d.js?v=6"], ["WindTunnelLoose", "loose3d.js?v=4"], ["WindTunnelClay", "clay3d.js?v=1"], ["WindTunnelBuild", "build3d.js?v=1"], ["WindTunnel3DView", "view3d.js?v=6"]];
   function load(src) {
     return new Promise((ok, no) => {
       const s = document.createElement("script");
+      s.async = false;                         // several at once arrive in any order, but run in this one
       s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(Object.assign(new Error(src), { why: "load" })); };
       document.head.appendChild(s);
     });
@@ -1654,9 +1656,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       try {
         loading3d = loading3d || (async () => {
           if (!navigator.gpu) throw Object.assign(new Error("no WebGPU"), { why: "none" });
-          if (!window.WindTunnel3D) await load("sim3d.js?v=6");
-          if (!window.WindTunnelLoose) await load("loose3d.js?v=4");
-          if (!window.WindTunnel3DView) await load("view3d.js?v=6");
+          if (!window.WindTunnel3DView) {
+            for (const [name] of FILES3) delete window[name];             // what is left of an attempt that failed half-way
+            await Promise.all(FILES3.map(([, src]) => load(src)));
+          }
           return window.WindTunnel3DView.create(host3d);
         })();
         three = await loading3d;
@@ -1725,11 +1728,14 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     window.addEventListener("pointercancel", onUp);
 
     document.addEventListener("keydown", (e) => {
-      if (mode === "quiz" || e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
+      if (mode === "quiz" || document.querySelector("dialog[open]")) return;
       const k = e.key.toLowerCase(), tag = e.target.tagName;
       if (tag === "INPUT" && e.target.type === "text") return;                 // a value is being typed in
+      const shop = space === "3d" && three && three.shop.on ? three.shop : null;
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && shop && (k === "z" || k === "y")) { e.preventDefault(); if (k === "y" || e.shiftKey) shop.redo(); else shop.undo(); return; }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (space === "3d") {
-        if (tag !== "INPUT" && three && three.key(k, e.shiftKey)) { e.preventDefault(); host3d.touched(); return; }
+        if (tag === "INPUT" ? shop && /^(delete|escape|n)$/.test(k) && shop.key(k) : three && three.key(k, e.shiftKey)) { e.preventDefault(); host3d.touched(); return; }
         if ("dem".includes(k)) return;         // the drawing tools belong to the 2D tunnel
       }
       const way = tool === "move" && tag !== "INPUT" && { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, 1], arrowdown: [0, -1] }[k];
@@ -1755,7 +1761,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     on("btn-privacy-footer", () => openDialog("modal-privacy"));
     on("pb-more", () => openDialog("modal-privacy"));
     on("pb-ok", () => { el("privacy-banner").hidden = true; store.set("gt.tunnel.privacyAck", "1"); });
-    on("privacy-clear", () => { try { localStorage.clear(); } catch { /**/ } el("privacy-cleared").hidden = false; });
+    on("privacy-clear", () => { if (three) three.shop.forget(); try { localStorage.clear(); } catch { /**/ } el("privacy-cleared").hidden = false; });
 
     // a deeper walk-through of the current chapter
     on("ah-guide", () => {
@@ -1868,8 +1874,19 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       qAnswer: answerQuiz, qReveal: showVerdict, qNext: onQuizNext, startLevel,
     };
 
-    // first-time visitors get the instructions automatically (once) and a small privacy note
-    if (!store.get("gt.tunnel.seen")) {
+    // A link with a shape of clay: #3d=... Browsers do not send this part of an address anywhere.
+    const linked = () => {
+      const code = /^#3d=([\w-]+)$/.exec(location.hash);
+      if (!code) return false;
+      enter("3d");
+      const take = () => { history.replaceState(history.state, "", location.pathname + location.search); three.shop.receive(code[1]); };
+      if (three) take(); else open3d(take);
+      return true;
+    };
+    window.addEventListener("hashchange", linked);
+
+    // first-time visitors get the instructions automatically (once) and a small privacy note; who follows a link sees the shape first
+    if (!linked() && !store.get("gt.tunnel.seen")) {
       store.set("gt.tunnel.seen", "1");
       setTimeout(() => { const d = el("modal-help"); if (typeof d.showModal === "function" && !d.open) d.showModal(); }, 400);
     }

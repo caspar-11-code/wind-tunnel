@@ -62,6 +62,25 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       reg3_street: "shedding vortices",
       reg3_turb: "turbulent wake",
       a3_coarser: "The picture was too slow, so the grid is now coarser.",
+      clay: "Clay", clay_name: "Shape {n}", clay_mine: "My shapes", clay_new: "New from clay",
+      clay_edit: "Remodel in clay", clay_go_on: "Keep shaping", clay_share: "Link", clay_drop: "Delete", clay_sure: "Really delete?",
+      clay_add: "Add", clay_add_t: "Add a ball of clay (N)", clay_mirror: "Mirror", clay_mirror_t: "The same piece on the other side",
+      clay_del: "Remove", clay_del_t: "Remove this piece (Delete)", clay_undo: "Undo", clay_undo_t: "Undo (Ctrl+Z)", clay_redo: "Redo", clay_redo_t: "Redo (Ctrl+Y)", clay_done: "Done",
+      aria_claybar: "Clay tools",
+      clay_tip: "Grab the clay and move it", clay_tip_add: "Touch the clay where the new ball should grow",
+      clay_hint_none: "Touch any piece to choose it, then move it or pull the blue knobs. Drag beside the clay to look around.",
+      clay_hint_part: "The chosen piece. The blue knobs stretch it, the white one moves it. To push it deeper, look at the clay from above or from the front.",
+      clay_len: "Length", clay_hgt: "Height", clay_wid: "Width",
+      clay_knob_c: "Move this piece (arrows, Page Up, Page Down)", clay_knob_x1: "Stretch to the front", clay_knob_x2: "Stretch to the back", clay_knob_y1: "Stretch down", clay_knob_y2: "Stretch up", clay_knob_z1: "Stretch to the far side", clay_knob_z2: "Stretch to the near side",
+      clay_full: "There is room for {n} shapes. Delete one to make another.", clay_most: "A shape can have up to {n} pieces.",
+      clay_big: "This shape shuts a large part of the tunnel. The walls squeeze the air, so the drag reads too high.",
+      clay_copied: "Link copied. It holds the whole shape, so anyone who opens it can remodel it.",
+      clay_got: "A shape from the link. It is now among your shapes, so you can remodel it.",
+      clay_guest: "A shape from the link. Your list is full, so it will be gone when you close the page.",
+      clay_bad: "This link is damaged. There is no shape in it.",
+      clay_nosave: "This browser does not let the page save anything. Copy the link to keep your shape.",
+      a_clay_on: "Clay. Choose pieces with the comma and full stop keys, move them with the arrows.", a_clay_off: "Shape ready.", a_clay_undo: "Undone.", a_clay_redo: "Done again.",
+      a_clay_last: "This is the last piece, so it stays.", a_clay_gone: "Piece removed.", a_clay_added: "A new ball of clay.", a_clay_twin: "Mirrored on the other side.", a_clay_alone: "Only on this side.", a_clay_dropped: "Shape deleted.",
       disclaimer3: "Beta. Real 3D fluid dynamics on a small grid, for air that does not compress. It shows well which shape drags more. It does not give certified numbers.",
       msg3_wait: "Starting the 3D tunnel",
       msg3_wait_text: "Checking how fast this device is.",
@@ -150,10 +169,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       privacy_clear: "Clear local data",
       privacy_cleared: "Local data cleared.",
       aria_privacy: "Privacy notice",
-      pb_text: "No personal data, no tracking. Your browser only remembers the language, theme, settings and progress, on your device.",
+      pb_text: "No personal data, no tracking. Your browser only remembers the language, theme, settings, progress and your shapes, on your device.",
       pb_more: "Details",
       pb_ok: "Got it",
-      privacy_body: "<p><strong>This is a free, non-commercial educational app.</strong> No accounts, no forms, no sign-in, no payments.</p><ul><li><strong>No personal data.</strong> The site does not collect, store or share any personal data. No advertising, no analytics (e.g. Google Analytics), no tracking cookies, no third parties.</li><li><strong>Local storage.</strong> To make the game work, your browser stores only your chosen language, theme, settings and game progress, and for the 3D tunnel the type and measured speed of your graphics card. It stays on your device and is never sent anywhere. You can remove it anytime with the button below.</li><li><strong>Hosting.</strong> The site runs on Cloudflare Pages. Like any web host, Cloudflare processes technical connection data (e.g. your IP address) to deliver the page and protect against attacks. See the <a href='https://www.cloudflare.com/privacypolicy/' target='_blank' rel='noopener noreferrer'>Cloudflare privacy policy</a>.</li><li><strong>Your rights (GDPR / RODO).</strong> Because this site collects no personal data, there is nothing on our side to access, correct or delete. You keep your rights under the GDPR and may lodge a complaint with the Polish Data Protection Authority (<a href='https://uodo.gov.pl/' target='_blank' rel='noopener noreferrer'>PUODO</a>).</li><li><strong>Why there is no consent prompt.</strong> The local storage above is strictly necessary to provide the feature you asked for (remembering your settings and progress), so under the ePrivacy rules it needs no consent. This is just for your information, there is nothing to accept.</li></ul>",
+      privacy_body: "<p><strong>This is a free, non-commercial educational app.</strong> No accounts, no forms, no sign-in, no payments.</p><ul><li><strong>No personal data.</strong> The site does not collect, store or share any personal data. No advertising, no analytics (e.g. Google Analytics), no tracking cookies, no third parties.</li><li><strong>Local storage.</strong> To make the game work, your browser stores only your chosen language, theme, settings and game progress, and for the 3D tunnel the type and measured speed of your graphics card and the shapes you made of clay. It stays on your device and is never sent anywhere. You can remove it anytime with the button below, your shapes included.</li><li><strong>Links to shapes.</strong> A link you copy holds the whole shape after the # sign. Browsers do not send that part of an address to any server, so only the people you give the link to can see the shape.</li><li><strong>Hosting.</strong> The site runs on Cloudflare Pages. Like any web host, Cloudflare processes technical connection data (e.g. your IP address) to deliver the page and protect against attacks. See the <a href='https://www.cloudflare.com/privacypolicy/' target='_blank' rel='noopener noreferrer'>Cloudflare privacy policy</a>.</li><li><strong>Your rights (GDPR / RODO).</strong> Because this site collects no personal data, there is nothing on our side to access, correct or delete. You keep your rights under the GDPR and may lodge a complaint with the Polish Data Protection Authority (<a href='https://uodo.gov.pl/' target='_blank' rel='noopener noreferrer'>PUODO</a>).</li><li><strong>Why there is no consent prompt.</strong> The local storage above is strictly necessary to provide the feature you asked for (remembering your settings and progress), so under the ePrivacy rules it needs no consent. This is just for your information, there is nothing to accept.</li></ul>",
 
       aria_quiz: "Guess the flow",
       q_wake: "What will form behind this shape?",
@@ -452,6 +471,25 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       reg3_street: "zrywające się wiry",
       reg3_turb: "ślad turbulentny",
       a3_coarser: "Obraz był zbyt wolny, więc siatka jest teraz rzadsza.",
+      clay: "Glina", clay_name: "Kształt {n}", clay_mine: "Moje kształty", clay_new: "Nowy z gliny",
+      clay_edit: "Przerób z gliny", clay_go_on: "Lep dalej", clay_share: "Link", clay_drop: "Usuń", clay_sure: "Na pewno?",
+      clay_add: "Dolep", clay_add_t: "Dolep kulę gliny (N)", clay_mirror: "Lustro", clay_mirror_t: "Ta sama część po drugiej stronie",
+      clay_del: "Odejmij", clay_del_t: "Usuń tę część (Delete)", clay_undo: "Cofnij", clay_undo_t: "Cofnij (Ctrl+Z)", clay_redo: "Ponów", clay_redo_t: "Ponów (Ctrl+Y)", clay_done: "Gotowe",
+      aria_claybar: "Narzędzia do gliny",
+      clay_tip: "Złap glinę i ją przesuń", clay_tip_add: "Dotknij gliny tam, gdzie ma wyrosnąć nowa kula",
+      clay_hint_none: "Dotknij dowolnej części, żeby ją wybrać. Potem ją przesuń albo pociągnij za niebieskie uchwyty. Przeciągnij obok gliny, żeby się rozejrzeć.",
+      clay_hint_part: "Wybrana część. Niebieskie uchwyty ją rozciągają, biały przesuwa. Żeby przesunąć ją w głąb, spójrz na glinę z góry albo z przodu.",
+      clay_len: "Długość", clay_hgt: "Wysokość", clay_wid: "Szerokość",
+      clay_knob_c: "Przesuń tę część (strzałki, Page Up, Page Down)", clay_knob_x1: "Rozciągnij do przodu", clay_knob_x2: "Rozciągnij do tyłu", clay_knob_y1: "Rozciągnij w dół", clay_knob_y2: "Rozciągnij w górę", clay_knob_z1: "Rozciągnij w dalszą stronę", clay_knob_z2: "Rozciągnij w bliższą stronę",
+      clay_full: "Zmieści się {n} kształtów. Usuń jeden, żeby zrobić następny.", clay_most: "Kształt może mieć najwyżej {n} części.",
+      clay_big: "Ten kształt zasłania dużą część tunelu. Ściany ściskają powietrze, więc opór wychodzi za duży.",
+      clay_copied: "Link skopiowany. Mieści się w nim cały kształt, więc każdy, kto go otworzy, może go przerobić.",
+      clay_got: "Kształt z linku. Jest już na Twojej liście, więc możesz go przerobić.",
+      clay_guest: "Kształt z linku. Twoja lista jest pełna, więc zniknie po zamknięciu strony.",
+      clay_bad: "Ten link jest uszkodzony. Nie ma w nim kształtu.",
+      clay_nosave: "Ta przeglądarka nie pozwala stronie niczego zapisać. Skopiuj link, żeby zachować swój kształt.",
+      a_clay_on: "Glina. Części wybierasz przecinkiem i kropką, a przesuwasz strzałkami.", a_clay_off: "Kształt gotowy.", a_clay_undo: "Cofnięte.", a_clay_redo: "Ponowione.",
+      a_clay_last: "To ostatnia część, więc zostaje.", a_clay_gone: "Część usunięta.", a_clay_added: "Nowa kula gliny.", a_clay_twin: "Odbita po drugiej stronie.", a_clay_alone: "Tylko po tej stronie.", a_clay_dropped: "Kształt usunięty.",
       disclaimer3: "Beta. Prawdziwa dynamika płynów w 3D na małej siatce, dla powietrza, które się nie ściska. Dobrze pokazuje, który kształt stawia większy opór. Nie podaje certyfikowanych liczb.",
       msg3_wait: "Uruchamiam tunel 3D",
       msg3_wait_text: "Sprawdzam, jak szybkie jest to urządzenie.",
@@ -540,10 +578,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       privacy_clear: "Wyczyść dane lokalne",
       privacy_cleared: "Dane lokalne usunięte.",
       aria_privacy: "Informacja o prywatności",
-      pb_text: "Bez danych osobowych i bez śledzenia. Przeglądarka zapamiętuje tylko język, motyw, ustawienia i postęp, na Twoim urządzeniu.",
+      pb_text: "Bez danych osobowych i bez śledzenia. Przeglądarka zapamiętuje tylko język, motyw, ustawienia, postęp i Twoje kształty, na Twoim urządzeniu.",
       pb_more: "Szczegóły",
       pb_ok: "Rozumiem",
-      privacy_body: "<p><strong>To darmowa, niekomercyjna aplikacja edukacyjna.</strong> Bez kont, formularzy, logowania i płatności.</p><ul><li><strong>Brak danych osobowych.</strong> Serwis nie zbiera, nie przechowuje ani nie udostępnia żadnych danych osobowych. Bez reklam, bez analityki (np. Google Analytics), bez śledzących plików cookie, bez podmiotów trzecich.</li><li><strong>Pamięć lokalna.</strong> Aby gra działała, Twoja przeglądarka zapisuje jedynie wybrany język, motyw, ustawienia i postęp w grze, a dla tunelu 3D typ i zmierzoną szybkość karty graficznej. Zostają one na Twoim urządzeniu i nie są nigdzie wysyłane. Możesz je w każdej chwili usunąć przyciskiem poniżej.</li><li><strong>Hosting.</strong> Serwis działa na Cloudflare Pages. Jak każdy host, Cloudflare przetwarza techniczne dane połączenia (np. adres IP) w celu dostarczenia strony i ochrony przed atakami. Zobacz <a href='https://www.cloudflare.com/privacypolicy/' target='_blank' rel='noopener noreferrer'>politykę prywatności Cloudflare</a>.</li><li><strong>Twoje prawa (RODO).</strong> Ponieważ serwis nie zbiera danych osobowych, po naszej stronie nie ma czego udostępniać, poprawiać ani usuwać. Zachowujesz prawa wynikające z RODO i możesz wnieść skargę do <a href='https://uodo.gov.pl/' target='_blank' rel='noopener noreferrer'>PUODO</a>.</li><li><strong>Dlaczego nie ma pytania o zgodę.</strong> Powyższa pamięć lokalna jest niezbędna do świadczenia funkcji, o którą prosisz (zapamiętanie ustawień i postępów), więc zgodnie z przepisami ePrivacy nie wymaga zgody. To tylko informacja, niczego nie musisz akceptować.</li></ul>",
+      privacy_body: "<p><strong>To darmowa, niekomercyjna aplikacja edukacyjna.</strong> Bez kont, formularzy, logowania i płatności.</p><ul><li><strong>Brak danych osobowych.</strong> Serwis nie zbiera, nie przechowuje ani nie udostępnia żadnych danych osobowych. Bez reklam, bez analityki (np. Google Analytics), bez śledzących plików cookie, bez podmiotów trzecich.</li><li><strong>Pamięć lokalna.</strong> Aby gra działała, Twoja przeglądarka zapisuje jedynie wybrany język, motyw, ustawienia i postęp w grze, a dla tunelu 3D typ i zmierzoną szybkość karty graficznej oraz Twoje kształty z gliny. Zostają one na Twoim urządzeniu i nie są nigdzie wysyłane. Możesz je w każdej chwili usunąć przyciskiem poniżej, razem z kształtami.</li><li><strong>Linki do kształtów.</strong> Link, który skopiujesz, ma w sobie cały kształt, zapisany po znaku #. Tej części adresu przeglądarka nie wysyła na żaden serwer, więc kształt zobaczą tylko osoby, którym dasz link.</li><li><strong>Hosting.</strong> Serwis działa na Cloudflare Pages. Jak każdy host, Cloudflare przetwarza techniczne dane połączenia (np. adres IP) w celu dostarczenia strony i ochrony przed atakami. Zobacz <a href='https://www.cloudflare.com/privacypolicy/' target='_blank' rel='noopener noreferrer'>politykę prywatności Cloudflare</a>.</li><li><strong>Twoje prawa (RODO).</strong> Ponieważ serwis nie zbiera danych osobowych, po naszej stronie nie ma czego udostępniać, poprawiać ani usuwać. Zachowujesz prawa wynikające z RODO i możesz wnieść skargę do <a href='https://uodo.gov.pl/' target='_blank' rel='noopener noreferrer'>PUODO</a>.</li><li><strong>Dlaczego nie ma pytania o zgodę.</strong> Powyższa pamięć lokalna jest niezbędna do świadczenia funkcji, o którą prosisz (zapamiętanie ustawień i postępów), więc zgodnie z przepisami ePrivacy nie wymaga zgody. To tylko informacja, niczego nie musisz akceptować.</li></ul>",
 
       aria_quiz: "Zgadnij",
       q_wake: "Co powstanie za tym kształtem?",
@@ -802,7 +840,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <li>${ic("sandbox")}<span><strong>Sandbox</strong>: play freely with shapes and wind.</span></li>
         <li>${ic("quiz")}<span><strong>Guess the flow</strong>: predict what the air will do and score points, in the 2D or the 3D tunnel.</span></li>
         <li>${ic("academy")}<span><strong>Academy</strong>: 18 short tasks in six chapters, the last one in 3D.</span></li>
-        <li>${ic("cube")}<span><strong>3D</strong> (beta): a ball, a wing, a car, a skein of geese or a crazy cow in a whole tunnel of air.</span></li>
+        <li>${ic("cube")}<span><strong>3D</strong> (beta): a ball, a wing, a car, a skein of geese, a crazy cow or your own shape of clay in a whole tunnel of air.</span></li>
       </ul>
       <h3>What to do</h3>
       <ul class="icon-list">
@@ -819,10 +857,12 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <li>${ic("turn")}<span><strong>Look around</strong>: drag with one finger or the mouse. Two fingers or the wheel zoom, two fingers or the right button move the picture. A double click brings the view back.</span></li>
         <li>${ic("speed")}<span><strong>Slice</strong>: a sheet of coloured air you can slide through the tunnel. With <strong>Pressure</strong> the shape itself is coloured too.</span></li>
         <li>${ic("cube")}<span><strong>Accuracy</strong>: Auto picks what your graphics card can keep up with. On Windows with two cards the browser often takes the slower one. To change it, open the system settings: Display, Graphics, your browser, High performance.</span></li>
+        <li>${ic("clay")}<span><strong>Clay</strong>: build your own shape while the wind blows. Start with a new lump or remodel a car, a wing or a cow. Drag a piece to move it, pull the blue knobs to stretch it, press Add and touch the clay to grow a new ball. Mirror keeps both sides the same. Your shapes stay in this browser, and Link copies an address that holds the whole shape.</span></li>
         <li>${ic("sandbox")}<span><strong>The cow</strong>: its tail, udder and tongue swing just for fun. The air and the readings see a cow that stands still.</span></li>
         <li>${ic("cube")}<span><strong>The geese</strong>: they take turns in front, and the air does see that. Watch how the longest arrow moves to the new leader.</span></li>
       </ul>
       <p class="keys"><span><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> look around</span><span><kbd>+</kbd> <kbd>-</kbd> zoom</span><span><kbd>0</kbd> view back</span></p>
+      <p class="keys"><span>Clay:</span><span><kbd>,</kbd> <kbd>.</kbd> choose a piece</span><span><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> move it</span><span><kbd>N</kbd> add</span><span><kbd>Delete</kbd> remove</span><span><kbd>Ctrl</kbd> <kbd>Z</kbd> undo</span><span><kbd>Esc</kbd> done</span></p>
       <h3>The numbers</h3>
       <ul>
         <li><strong>Reynolds number</strong>: the ratio of inertia to viscous "stickiness". Low gives a smooth, syrupy flow, high gives a wake full of vortices. The same Reynolds number gives the same pattern, whatever the real size or speed. This value is exact for the model.</li>
@@ -843,7 +883,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <li>${ic("sandbox")}<span><strong>Piaskownica</strong>: swobodna zabawa kształtem i wiatrem.</span></li>
         <li>${ic("quiz")}<span><strong>Zgadnij</strong>: przewiduj, co zrobi powietrze, i zdobywaj punkty, w tunelu 2D albo 3D.</span></li>
         <li>${ic("academy")}<span><strong>Akademia</strong>: 18 krótkich zadań w sześciu rozdziałach, ostatni w 3D.</span></li>
-        <li>${ic("cube")}<span><strong>3D</strong> (beta): kula, skrzydło, auto, klucz gęsi albo szalona krowa w całym tunelu powietrza.</span></li>
+        <li>${ic("cube")}<span><strong>3D</strong> (beta): kula, skrzydło, auto, klucz gęsi, szalona krowa albo Twój własny kształt z gliny w całym tunelu powietrza.</span></li>
       </ul>
       <h3>Co robić</h3>
       <ul class="icon-list">
@@ -860,10 +900,12 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <li>${ic("turn")}<span><strong>Rozglądanie się</strong>: przeciągnij jednym palcem albo myszą. Dwa palce lub kółko myszy przybliżają, dwa palce lub prawy przycisk przesuwają obraz. Dwuklik przywraca widok.</span></li>
         <li>${ic("speed")}<span><strong>Przekrój</strong>: arkusz kolorowego powietrza, który przesuniesz przez cały tunel. Przy <strong>ciśnieniu</strong> kolor dostaje też sam kształt.</span></li>
         <li>${ic("cube")}<span><strong>Dokładność</strong>: Auto dobiera tyle, ile udźwignie karta graficzna. W Windows z dwiema kartami przeglądarka często bierze tę wolniejszą. Zmienisz to w ustawieniach systemu: Ekran, Grafika, Twoja przeglądarka, Wysoka wydajność.</span></li>
+        <li>${ic("clay")}<span><strong>Glina</strong>: ulep własny kształt, a wiatr cały czas wieje. Zacznij od nowej bryły albo przerób auto, skrzydło czy krowę. Przeciągnij część, żeby ją przesunąć. Pociągnij za niebieski uchwyt, żeby ją rozciągnąć. Naciśnij Dolep i dotknij gliny, a wyrośnie nowa kula. Lustro dba, żeby obie strony były takie same. Kształty zostają w tej przeglądarce, a Link kopiuje adres, w którym mieści się cały kształt.</span></li>
         <li>${ic("sandbox")}<span><strong>Krowa</strong>: ogon, wymiona i język bujają się tylko dla zabawy. Powietrze i wskaźniki widzą krowę, która stoi nieruchomo.</span></li>
         <li>${ic("cube")}<span><strong>Gęsi</strong>: zmieniają się na prowadzeniu, a powietrze to widzi. Popatrz, jak najdłuższa strzałka przechodzi do nowej prowadzącej.</span></li>
       </ul>
       <p class="keys"><span><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> obrót widoku</span><span><kbd>+</kbd> <kbd>-</kbd> zbliżenie</span><span><kbd>0</kbd> widok początkowy</span></p>
+      <p class="keys"><span>Glina:</span><span><kbd>,</kbd> <kbd>.</kbd> wybór części</span><span><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> przesuwanie</span><span><kbd>N</kbd> dolep</span><span><kbd>Delete</kbd> usuń</span><span><kbd>Ctrl</kbd> <kbd>Z</kbd> cofnij</span><span><kbd>Esc</kbd> gotowe</span></p>
       <h3>Liczby</h3>
       <ul>
         <li><strong>Liczba Reynoldsa</strong>: stosunek bezwładności do lepkości. Mała daje gładki przepływ, duża ślad pełen wirów. Ta sama liczba Reynoldsa daje ten sam obraz, niezależnie od rzeczywistej wielkości i prędkości. Ta wartość jest dokładna dla modelu.</li>

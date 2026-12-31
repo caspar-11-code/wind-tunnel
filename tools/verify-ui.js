@@ -7,7 +7,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
      node tools/verify-ui.js life tasks (only these parts)
    Up to four browsers at once. layout: many widths in both languages, without WebGPU. gestures: the 3D tab
    with mouse, touch and keyboard. life: the 3D tab from start to stop. expert: real units and typing by hand.
-   tasks: the questions and the chapter in the 3D tunnel. No packages needed, Node 22 or newer. */
+   tasks: the questions and the chapter in the 3D tunnel. clay: building own shapes, the list, links. No packages needed, Node 22 or newer. */
 "use strict";
 const { spawn } = require("child_process"), fs = require("fs"), http = require("http"), os = require("os"), path = require("path");
 const ROOT = path.join(__dirname, ".."), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -150,6 +150,107 @@ async function gestures({ send, run, size, open, enter3d, errors }) {
   await touch("touchStart", [[180, 750]]); for (let i = 1; i <= 8; i++) await touch("touchMove", [[180, 750 - i * 30]]); await touch("touchEnd", []); await sleep(400);
   check("touch: below the picture the page scrolls", (await run("return scrollY")) > 50);
   check("gestures: no errors on the page", !errors.length, errors);
+}
+
+// Own shapes of clay: with a mouse, by keyboard, with fingers, in the browser's memory and in a link.
+async function clay({ send, run, size, open, enter3d, errors }) {
+  const mouse = (type, [x, y], o = {}) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: 1, clickCount: 1, ...o });
+  const touch = (type, pts) => send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
+  const key = async (k, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: k, modifiers }); await sleep(60); };
+  const drag = async (a, b, o) => { await mouse("mousePressed", a, o); for (let i = 1; i <= 8; i++) { await mouse("mouseMoved", [a[0] + (b[0] - a[0]) * i / 8, a[1] + (b[1] - a[1]) * i / 8], o); await sleep(12); } await mouse("mouseReleased", b, { ...o, buttons: 0 }); await sleep(120); };
+  const click = (id) => run(`document.getElementById("${id}").click(); await new Promise((r) => setTimeout(r, 60))`);
+  // a place of the shape, in its own measure, as a place on the screen; and the middle of a knob
+  const at = (q) => run(`const r = document.getElementById("view3d").getBoundingClientRect(), s = __wt.three.debug.toScreen(${JSON.stringify(q)}); return [r.x + s[0], r.y + s[1]]`);
+  const knob = (id) => run(`const r = document.querySelector('[data-knob="${id}"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]`);
+  const now = () => run(`const s = __wt.three.shop, c = __wt.three.debug.cam, id = (x) => document.getElementById(x); return { on: s.on, sel: s.sel, parts: s.lump ? s.lump.parts.map((p) => ({ at: [...p.at], size: [...p.size], pair: p.pair })) : [], knobs: id("knobs").hidden ? 0 : document.querySelectorAll(".knob:not([hidden])").length,
+    undo: !id("clay-undo").disabled, redo: !id("clay-redo").disabled, saved: (JSON.parse(localStorage.getItem("gt.tunnel.clay")) || { list: [] }).list, tiles: document.querySelectorAll("#mine3 [data-shape3]").length, shape: __wt.three.debug.ctl.shape, note: id("clay-note").hidden ? "" : id("clay-note").textContent, cam: [c.yaw, c.pitch, c.zoom], bad: __wt.three.debug.stats.complaint, hash: location.hash }`);
+  const near = (a, b, tol = 1e-4) => Math.abs(a - b) <= tol, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const like = (a, b) => a.length === b.length && a.every((q, i) => q.pair === b[i].pair && [0, 1, 2].every((k) => near(q.at[k], b[i].at[k]) && near(q.size[k], b[i].size[k])));       // undo goes through the text of the shape, exact to 0.005 mm
+  await size(1280, 860, false); await open("pl");
+  if (!(await enter3d())) { check("3D starts (this check needs a browser with WebGPU)", false); return; }
+
+  // ---- a new lump, with the mouse
+  await click("clay-new"); await sleep(600); let a = await now(), b;
+  check("clay: a new lump, the bar and a tip", a.on && a.parts.length === 1 && a.sel === -1 && !a.knobs && !a.undo && (await run(`return !document.getElementById("claybar").hidden && !document.getElementById("clay-tip").classList.contains("is-hidden") && document.getElementById("clay-pick").hidden`)), a);
+  let p = await at([0, 0, 0.09]); await mouse("mousePressed", p); await mouse("mouseReleased", p); await sleep(200); b = await now();
+  check("clay: a click chooses the part and shows its knobs, nothing to undo yet", b.sel === 0 && b.knobs >= 6 && !b.undo && same(b.parts, a.parts), b);
+  p = await at([-0.08, 0.03, 0.07]); await drag(p, [p[0] - 70, p[1] - 40]); b = await now();
+  check("clay: dragging moves the part in its plane, not the camera", b.parts[0].at[0] < -0.02 && b.parts[0].at[1] > 0.01 && b.parts[0].at[2] === 0 && same(b.cam, a.cam) && b.undo && b.saved.length === 1, b);
+  a = b; p = await knob("x+"); await drag(p, [p[0] + 90, p[1]]); b = await now();
+  check("clay: a knob stretches one side, the other stays", b.parts[0].size[0] > a.parts[0].size[0] + 0.02 && near(b.parts[0].at[0] - b.parts[0].size[0], a.parts[0].at[0] - a.parts[0].size[0]) && near(b.parts[0].size[1], a.parts[0].size[1]), [a.parts, b.parts]);
+  const cells = () => run(`await new Promise((r) => setTimeout(r, 250)); return __wt.three.debug.body.area`), before = await cells();
+  a = b; p = await run(`const r = document.getElementById("clay-add").getBoundingClientRect(); return [r.x + 9, r.y + 9]`); await mouse("mousePressed", p); await mouse("mouseReleased", p); await sleep(80);
+  const armed = await run(`return __wt.three.shop.adding && document.getElementById("clay-add").getAttribute("aria-pressed") === "true" && !document.getElementById("clay-tip").classList.contains("is-hidden")`);
+  const c0 = a.parts[0]; p = await at([c0.at[0], c0.at[1] + c0.size[1] * 0.8, c0.size[2] * 0.6]); await drag(p, [p[0], p[1] - 60]); b = await now();
+  check("clay: Add, then one press on the clay grows a ball and carries it", armed && b.parts.length === 2 && b.sel === 1 && b.parts[1].at[1] > c0.at[1] + c0.size[1] * 0.8 && !(await run("return __wt.three.shop.adding")), b);
+  check("clay: the air sees the new part", (await cells()) > before * 1.02);
+  a = b; await click("clay-mirror"); b = await now(); check("clay: the mirror goes off and on", a.parts[1].pair && !b.parts[1].pair && (await click("clay-mirror"), (await now()).parts[1].pair), b);
+  // beside the clay
+  p = await run(`const r = document.getElementById("view3d").getBoundingClientRect(); return [r.x + 40, r.bottom - 60]`); await drag(p, [p[0] + 60, p[1] - 20]); a = await now();
+  check("clay: beside it the finger turns the camera", a.cam[0] !== b.cam[0] && same(a.parts, (await now()).parts) && a.sel === 1, a);
+  await mouse("mousePressed", p); await mouse("mouseReleased", p); await sleep(80); b = await now(); check("clay: a click beside it lets the part go", b.sel === -1 && !b.knobs, b);
+  p = await at([0, 0, 0]); await drag(p, [p[0] + 30, p[1] + 10], { button: "right", buttons: 2 }); a = await now(); check("clay: the right button moves the picture, not the clay", same(a.parts, b.parts) && a.sel === -1);
+
+  // ---- keyboard and sliders
+  await run(`document.getElementById("view3d").focus()`); await key("."); a = await now(); const focus = await run("return document.activeElement.dataset.knob");
+  await key("ArrowRight"); await key("ArrowRight"); await key("ArrowUp"); b = await now();
+  check("keys: a full stop chooses, arrows move by a millimetre", a.sel === 0 && focus === "c" && near(b.parts[0].at[0], a.parts[0].at[0] + 0.02) && near(b.parts[0].at[1], a.parts[0].at[1] + 0.01), [a.parts[0], b.parts[0], focus]);
+  await sleep(500); await key("z", 2); a = await now(); check("keys: a series of arrows is one step back", near(a.parts[0].at[0], b.parts[0].at[0] - 0.02) && a.redo, a.parts[0]);
+  await key("Z", 10); check("keys: Ctrl Shift Z and Ctrl Y do it again", like((await now()).parts, b.parts) && (await key("z", 2), await key("y", 2), like((await now()).parts, b.parts)));
+  await run(`document.querySelector('[data-knob="y+"]').focus()`); a = await now(); await key("ArrowUp"); b = await now(); check("keys: a knob is a slider", near(b.parts[0].size[1], a.parts[0].size[1] + 0.005) && (await run(`return +document.querySelector('[data-knob="y+"]').getAttribute("aria-valuenow")`)) > 1);
+  await run(`const s = document.getElementById("in3-wid"); s.value = 30; s.dispatchEvent(new Event("input"))`); a = await now();
+  check("sliders: the width in millimetres", near(a.parts[0].size[2], 0.15) && (await run(`return document.getElementById("out3-wid").textContent`)).startsWith("30"), a.parts[0]);
+  const typed = await run(`document.querySelector("#controls-3d [data-expert]").click(); const f = document.getElementById("ty-in3-len"); f.focus(); f.value = "33,3"; f.dispatchEvent(new Event("change")); f.blur(); const v = __wt.three.shop.lump.parts[0].size[0]; document.querySelector("#controls-3d [data-expert]").click(); return [v, f.value]`);
+  check("expert mode: the length typed in", near(typed[0], 0.1665, 1e-3) && typed[1] === "33,3", typed);
+  await sleep(450); await run(`document.getElementById("view3d").focus()`); await key("n"); a = await now(); await key("Delete"); b = await now();
+  check("keys: N grows a ball, Delete takes it away", a.parts.length === 3 && a.sel === 2 && b.parts.length === 2 && b.sel === -1, [a.parts.length, b.parts.length]);
+  await key("."); await key("Escape"); a = await now(); await key("Escape"); await sleep(500); b = await now();
+  check("keys: Escape lets go, once more and the shape is ready", a.sel === -1 && a.on && !b.on && b.tiles === 1 && !b.knobs, [a, b]);
+  check("the drag of the own shape shows up", await run(`for (let i = 0; i < 80; i++) { if (/[a-z]/.test(document.getElementById("ro-drag-word").textContent)) return true; await new Promise((r) => setTimeout(r, 100)); } return false`));
+
+  // ---- the list, the memory, links
+  await click("clay-edit"); let steps = 0; while ((await now()).undo && steps < 60) { await key("z", 2); steps++; } await click("clay-done"); await sleep(300); a = await now();
+  check("opened again it is the same shape, with a history of its own", a.tiles === 1 && steps === 0 && same(a.saved, b.saved), steps);
+  await run(`document.querySelector("[data-shape3=car]").click()`); await click("clay-edit"); await sleep(300); a = await now(); await click("clay-done"); await sleep(300); b = await now();
+  check("a ready-made shape opened and left as it was makes no copy", a.shape === "my2" && a.parts.length === 6 && b.tiles === 1 && b.shape === "car" && b.saved.length === 1, [a.shape, b]);
+  await click("clay-edit"); await sleep(500); p = await at([-0.2, 0.1, 0.1]); await drag(p, [p[0] - 20, p[1] - 30]); a = await now(); await run(`document.getElementById("mode-quiz").click()`); await sleep(300); await run(`document.getElementById("mode-3d").click()`); await sleep(400); b = await now();
+  check("leaving the tab keeps the work and closes the workshop", a.on && a.undo && !b.on && b.tiles === 2 && b.shape === "my2" && !(await run(`return document.getElementById("stage").hasAttribute("data-build")`)), [a.undo, b]);
+  await open("pl"); await enter3d(); a = await now(); check("after a new start of the page the shapes are there", a.tiles === 2 && same(a.saved, b.saved) && (await run(`return document.querySelectorAll("#mine3 .shape--clay ellipse, #mine3 .shape--clay rect").length`)) > 8, a);
+  await run(`document.querySelectorAll("#mine3 [data-shape3]")[1].click(); Object.defineProperty(navigator, "clipboard", { value: { writeText: (x) => { window.__copied = x; return Promise.resolve(); } }, configurable: true })`); await click("clay-share"); await sleep(100);
+  const link = await run("return window.__copied"); check("the link holds the shape after the # sign", /#3d=[\w-]{60,}$/.test(link) && link.endsWith(a.saved[1].code), link);
+  await run(`location.hash = ${JSON.stringify(link.split("#")[1])}`); await sleep(400); b = await now(); check("a link to a shape that is already here makes no second one", b.tiles === 2 && b.shape === "my2" && !b.hash, b);
+  // someone else opens it: a browser that has never been here
+  await run("localStorage.clear()"); const { result: first } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `try { localStorage.removeItem("gt.tunnel.seen"); } catch {}` });
+  await send("Page.navigate", { url: "about:blank" }); await sleep(200); await send("Page.navigate", { url: link });
+  const came = await run(`for (let i = 0; i < 250 && !(window.__wt && __wt.three && document.querySelector("#mine3 [data-shape3]")); i++) await new Promise((r) => setTimeout(r, 100)); await new Promise((r) => setTimeout(r, 500)); return [__wt.mode, document.getElementById("modal-help").open, document.querySelectorAll("#mine3 [data-shape3]").length, location.hash].join()`).catch(String); a = await now();
+  await send("Page.removeScriptToEvaluateOnNewDocument", first);
+  check("a link opens the 3D tab with the shape, without the first-visit window", came === "3d,false,1," && a.saved[0].code === link.split("=")[1] && a.note.length > 20, [came, a.note]);
+  await run(`location.hash = "3d=AQABrokenbrokenbrokenbroken"`); await sleep(300); a = await now(); check("a damaged link says so", a.tiles === 1 && /uszkodzony/.test(a.note) && !a.hash, a);
+  await run(`const one = JSON.parse(localStorage.getItem("gt.tunnel.clay")); one.list.push({ id: 7, code: one.list[0].code }); localStorage.setItem("gt.tunnel.clay", JSON.stringify(one)); window.dispatchEvent(new StorageEvent("storage", { key: "gt.tunnel.clay" }))`); check("a shape made in another tab of the browser shows up", (await now()).tiles === 2);
+  await run(`for (let i = 0; i < 14; i++) { __wt.three.shop.make(); __wt.three.shop.lump.parts[0].at[0] = i * 0.001; const k = document.querySelector('[data-knob="c"]'); __wt.three.shop.key("."); k.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" })); __wt.three.shop.stop(); }`); await sleep(400); a = await now();
+  check("twelve own shapes, then a word that the list is full", a.tiles === 12 && a.saved.length === 12 && /12/.test(a.note), [a.tiles, a.note]);
+  await run(`document.querySelector("#mine3 [data-shape3]").click()`); await click("clay-drop"); a = await now(); await click("clay-drop"); await sleep(200); b = await now();
+  check("deleting asks once more, then the car comes back", a.tiles === 12 && b.tiles === 11 && b.shape === "car" && b.saved.length === 11, [a.tiles, b.tiles, b.shape]);
+  check("in the academy there is no clay", await run(`document.getElementById("mode-academy").click(); __wt.startLevel(15); await new Promise((r) => setTimeout(r, 400)); const seen = !!document.getElementById("clay-new").offsetParent, deep = __wt.space; document.getElementById("mode-3d").click(); await new Promise((r) => setTimeout(r, 200)); return !seen && deep === "3d" && !!document.getElementById("clay-new").offsetParent`));
+
+  // ---- fingers, and the workshop at every width
+  await size(375, 812, true); await run("scrollTo(0, 0)"); await run(`document.querySelector("[data-shape3=ball]").click()`); await click("clay-edit"); await run("scrollTo(0, 0)"); await sleep(700);
+  a = await now(); p = await at([0, 0, 0.12]); await touch("touchStart", [p]); for (let i = 1; i <= 8; i++) { await touch("touchMove", [[p[0] - i * 5, p[1] - i * 4]]); await sleep(15); } await touch("touchEnd", []); await sleep(150); b = await now();
+  check("touch: a finger moves the clay, the camera and the page stay", b.parts[0].at[0] < -0.03 && same(a.cam, b.cam) && (await run("return scrollY")) === 0, b);
+  a = b; p = await at([b.parts[0].at[0], b.parts[0].at[1], 0.12]); await touch("touchStart", [p]); await touch("touchStart", [p, [p[0] + 60, p[1] + 90]]); for (let i = 1; i <= 6; i++) { await touch("touchMove", [[p[0] - i * 5, p[1] - i * 5], [p[0] + 60 + i * 5, p[1] + 90 + i * 5]]); await sleep(15); } await touch("touchEnd", []); await sleep(150); b = await now();
+  check("touch: two fingers on the clay zoom, the clay stays", b.cam[2] > a.cam[2] * 1.1 && same(a.parts, b.parts), [a.cam, b.cam]);
+  await run(`document.getElementById("view3d").focus(); __wt.three.goHome()`); await sleep(500); p = await knob("y+"); const wide = await run(`const r = document.querySelector('[data-knob="y+"]').getBoundingClientRect(); return Math.min(r.width, r.height)`);
+  await touch("touchStart", [p]); for (let i = 1; i <= 8; i++) { await touch("touchMove", [[p[0], p[1] - i * 5]]); await sleep(15); } await touch("touchEnd", []); await sleep(150); b = await now();
+  check("touch: a knob is wide enough for a finger and stretches", wide >= 44 && b.parts[0].size[1] > a.parts[0].size[1] + 0.02 && (await run("return scrollY")) === 0, [wide, b.parts[0]]);
+  for (const lang of ["pl", "en"]) {
+    const bad = []; if (lang === "en") await click("btn-lang");
+    for (const [w, h] of SIZES) { await size(w, h, w < 1000); await sleep(70); const r = await run(LAYOUT + ` `); if (r) bad.push([w, h, r]); }
+    check(`${lang}: the workshop fits at ${SIZES.length} screen sizes`, !bad.length, bad.slice(0, 4));
+  }
+  await click("clay-done"); const list = []; for (const [w, h] of SIZES) { await size(w, h, w < 1000); await sleep(50); const r = await run(LAYOUT); if (r) list.push([w, h, r]); }
+  check(`the list with twelve shapes fits too`, !list.length, list.slice(0, 4));
+  await size(1280, 860, false); await run(`document.getElementById("privacy-clear").click()`); a = await now(); check("clearing the local data takes the shapes away", a.tiles === 0 && a.saved.length === 0 && a.shape === "car", a);
+  check("clay: no errors on the page or on the card", !errors.length && !a.bad, [errors, a.bad]);
 }
 
 // Remembers every call to the graphics card that has not answered yet, so a tunnel that stands still can say what it waits for.
@@ -307,7 +408,7 @@ async function tasks({ run, size, open, errors }) {
   const wanted = process.argv.slice(2), pick = (parts) => Object.entries(parts).filter(([k]) => !wanted.length || wanted.includes(k.split(" ")[0]));
   const one = ([name, job]) => browser(job).catch((e) => check(name + " ran to the end", false, String(e)));
   // The layout needs no graphics card, so both languages run beside the rest. The 3D parts go two at a time, or the pictures get too slow to measure.
-  const queue = pick({ tasks, life, gestures, expert }), worker = async () => { while (queue.length) await one(queue.shift()); };
+  const queue = pick({ tasks, life, clay, gestures, expert }), worker = async () => { while (queue.length) await one(queue.shift()); };
   await Promise.all([...pick({ "layout pl": layout("pl"), "layout en": layout("en") }).map(one), worker(), worker()]);
   server.close();
   console.log((failed ? failed + " checks failed, " : "All checks passed, ") + Math.round((Date.now() - t0) / 1000) + " s");

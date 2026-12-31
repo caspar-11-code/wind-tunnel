@@ -1,0 +1,378 @@
+/*!
+Required Notice: Copyright 2026 Kacper (KWH), https://tunnel.gamestheory.org/
+License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tunnel/blob/main/LICENSE
+*/
+/* ============================================================
+   Wind Tunnel 3D: shapes the visitor builds out of clay.
+   No page and no drawing here, so tools/verify-clay.js can test
+   all of it in Node. The gestures and buttons are in build3d.js.
+
+   A lump is the shape while it is being worked on:
+     floor   it stands on the road
+     parts   { k, at, size, turn, edge, soft, pair, color }, see sim3d.js
+             pair: away from the middle it has a twin on the other side
+     air     parts only the wind sees (stand-ins for the cow's tail)
+     marks   spots of paint; loose: tail, udder, tongue
+             both are held by a part and go where it goes
+
+   A lump also fits into a line of text, for the browser's memory
+   and for links. Version 1 of that text must be readable for ever.
+   ============================================================ */
+"use strict";
+
+(function (root) {
+  const T = typeof module !== "undefined" && module.exports ? require("./sim3d.js") : root.WindTunnel3D;
+  const KINDS = ["ball", "box", "disc", "wing"];              // the order is part of the saved text: add at the end only
+  const MIN = 0.012, MAX = 0.4;                               // half sizes; anything thinner would fall between the cells of the coarsest grid
+  const MOST = 48;                                            // parts in one lump
+  const CLAY = "#d9a27e";                                     // the colour of a new lump
+  const magnet = (p) => clamp(0.4 * p.size[2], 0.012, 0.03);  // this close to the middle a part jumps onto it and has no twin
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  // Where clay may be, in the shape's own coordinates: far enough from the walls, however the shape is turned.
+  const room = (floor) => ({ lo: [-0.42, floor ? -0.004 : -0.35, -0.4], hi: [0.42, floor ? 0.7 : 0.35, 0.4] });
+
+  const copy = (p) => ({ ...p, at: p.at.slice(), size: p.size && p.size.slice(), turn: p.turn && p.turn.slice() });
+  const reach = (p) => { const m = T.rotation(p.turn); return [0, 1, 2].map((r) => Math.abs(m[3 * r]) * p.size[0] + Math.abs(m[3 * r + 1]) * p.size[1] + Math.abs(m[3 * r + 2]) * p.size[2]); };
+  const twinned = (p) => p.pair && (Math.abs(p.at[2]) > 1e-4 || !!p.turn[0] || !!p.turn[1]);
+
+  /* ---------------- things held by a part ---------------- */
+  // The place of a thing in the measure of the part that holds it: -1..1 along each of the part's own axes.
+  function grip(p, side, at) {
+    const m = T.rotation(p.turn), d = [at[0] - p.at[0], at[1] - p.at[1], side * at[2] - p.at[2]];
+    return [0, 1, 2].map((a) => (m[a] * d[0] + m[3 + a] * d[1] + m[6 + a] * d[2]) / p.size[a]);
+  }
+  // On the part it stretches with it; what stands off the part keeps its distance.
+  function placed(p, h) {
+    const m = T.rotation(p.turn), side = h.side, v = h.q.map((x, a) => (Math.abs(x) <= 1 ? x * p.size[a] : Math.sign(x) * (p.size[a] + (Math.abs(x) - 1) * h.was[a]))), r = [0, 1, 2].map((k) => m[3 * k] * v[0] + m[3 * k + 1] * v[1] + m[3 * k + 2] * v[2] + p.at[k]);
+    return [r[0], r[1], side * r[2]];
+  }
+  const held = (lump) => [...lump.air, ...lump.marks, ...lump.loose];
+  // Remembers how everything sits on its part. Called once, when a lump is opened.
+  function hang(lump) {
+    for (const h of held(lump)) { const p = lump.parts[h.hold]; h.q = grip(p, h.side, h.at); h.was = p.size.slice(); if (h.size) h.full = h.size.slice(); }
+    return lump;
+  }
+  // After part i was moved or stretched.
+  function carry(lump, i) {
+    const p = lump.parts[i];
+    for (const h of held(lump)) {
+      if (h.hold !== i) continue;
+      placed(p, h).forEach((v, a) => { h.at[a] = v; });          // in place: loose3d.js holds on to these arrays
+      if (!h.full) continue;
+      const k = p.size.map((v, a) => v / h.was[a]), even = Math.cbrt(k[0] * k[1] * k[2]), straight = !p.turn.some(Boolean);
+      h.full.forEach((v, a) => { h.size[a] = clamp(v * (straight ? k[a] : even), h.k ? 0.005 : 0.002, MAX); });
+    }
+  }
+  // which part is nearest to a point, and on which side of the mirror
+  function holder(parts, at) {
+    let best = { hold: 0, side: 1 }, least = 1e9;
+    parts.forEach((p, hold) => { for (const side of twinned(p) ? [1, -1] : [1]) { const q = grip(p, side, at), d = Math.hypot(...q.map((v, a) => Math.max(0, Math.abs(v) - 1) * p.size[a])) + 1e-3 * Math.hypot(...q); if (d < least) { least = d; best = { hold, side }; } } });
+    return best;
+  }
+
+  /* ---------------- making lumps ---------------- */
+  const newPart = (o) => ({ k: "ball", at: [0, 0, 0], size: [0.1, 0.1, 0.1], turn: [0, 0, 0], edge: 0, soft: 0, pair: true, color: CLAY, ...o });
+  const fresh = () => hang({ floor: false, parts: [newPart({ size: [0.14, 0.09, 0.09] })], air: [], marks: [], loose: [] });
+  const same = (a, b) => Math.abs(a - b) < 1e-9;
+
+  // A ready-made shape opened for work. Of the skein only the leader, larger, so that its wings are not thinner than a cell.
+  const single = (name) => !!T.SHAPES[name].flock;
+  function fromShape(name) {
+    const s = T.SHAPES[name], one = single(name), k = one ? 2.5 : 1, lean = one ? [s.apart[0][0] + 0.01, 0, 0] : [0, 0, 0];
+    const mine = (p) => !one || !p.bird, put = (v) => v.map((x, a) => (x - lean[a]) * k), grow = (v) => v.map((x) => x * k);
+    const parts = [], air = [];
+    for (const p of s.parts) {
+      if (!mine(p) || (one && p.flow)) continue;
+      const q = newPart({ k: p.k, at: put(p.at), size: grow(p.size), turn: (p.turn || [0, 0, 0]).slice(), edge: (p.edge || 0) * k, soft: (p.soft || 0) * k, color: p.color || s.color });
+      if (p.flow) { air.push(q); continue; }
+      // written down as two mirrored parts: one part with a twin
+      const other = parts.find((o) => o.k === q.k && o.at[2] !== 0 && same(o.at[0], q.at[0]) && same(o.at[1], q.at[1]) && same(o.at[2], -q.at[2]) && o.size.every((v, a) => same(v, q.size[a])));
+      if (!other) parts.push(q);
+    }
+    for (const p of parts) if (p.at[2] < 0) { p.at[2] = -p.at[2]; p.turn[0] = -p.turn[0]; p.turn[1] = -p.turn[1]; }
+    const marks = (s.paint || []).filter(mine).map((p) => ({ at: put(p.at), size: grow(p.size), color: p.color, twin: !!p.twin }));
+    const loose = (s.loose || []).map((l, id) => ({ id, at: l.at.slice() }));
+    for (const h of [...air, ...marks, ...loose]) Object.assign(h, holder(parts, h.at));
+    return hang({ floor: !!s.floor, parts, air, marks, loose });
+  }
+
+  // The lump as a shape for sim3d.js, loose3d.js and the picture.
+  function toShape(lump) {
+    const part = (p) => ({ k: p.k, at: p.at, size: p.size, turn: p.turn, edge: Math.min(p.edge, 0.98 * Math.min(...p.size)), soft: p.soft, color: p.color, twin: twinned(p) });
+    return {
+      mine: true, floor: lump.floor, color: lump.parts[0].color, view: null,
+      parts: [...lump.parts.map(part), ...lump.air.map((p) => ({ ...part(p), twin: false, flow: true }))],
+      paint: lump.marks.map((m) => ({ at: m.at, size: m.size, color: m.color, twin: m.twin })),
+      loose: lump.loose.length ? lump.loose.map((l) => ({ ...T.SHAPES.cow.loose[l.id], at: l.at })) : undefined,
+    };
+  }
+
+  /* ---------------- working on a lump ---------------- */
+  const inside = (p, floor, slack) => { const r = reach(p), R = room(floor); return r.every((v, a) => p.at[a] - v >= R.lo[a] - slack && p.at[a] + v <= R.hi[a] + slack); };
+  // Moves part i so that its middle comes as near to `to` as the room allows. side: -1 when the twin was grabbed.
+  function move(lump, i, side, to) {
+    const p = lump.parts[i], r = reach(p), R = room(lump.floor), at = [to[0], to[1], side * to[2]];
+    if (p.pair) at[2] = Math.max(0, at[2]);
+    if (Math.abs(at[2]) < magnet(p)) at[2] = 0;
+    for (let a = 0; a < 3; a++) p.at[a] = r[a] * 2 >= R.hi[a] - R.lo[a] ? p.at[a] : clamp(at[a], Math.min(R.lo[a] + r[a], p.at[a]), Math.max(R.hi[a] - r[a], p.at[a]));
+    carry(lump, i);
+  }
+  const axisOf = (p, a) => { const m = T.rotation(p.turn); return [m[a], m[3 + a], m[6 + a]]; };
+  // both ends move together: across the mirror when the part sits on it
+  const even = (p, a) => p.pair && Math.abs(p.at[2]) < 1e-4 && Math.abs(axisOf(p, a)[2]) > 0.9;
+  // Pulls one end of part i outwards by d along its own axis a; the other end stays. Returns how much of d there was room for.
+  function stretch(lump, i, a, end, d) {
+    const p = lump.parts[i], size = p.size.slice(), at = p.at.slice(), dir = axisOf(p, a), both = even(p, a), round = p.k === "disc" && a < 2;
+    const least = Math.min(MIN, size[a]), slack = inside(p, lump.floor, 1e-6) ? 1e-6 : 1;                // what is already outside may stay there
+    const go = (k) => {
+      const v = clamp(size[a] + (both ? k : k / 2), least, MAX), grown = v - size[a];
+      p.size[a] = v; if (round) p.size[1 - a] = v;
+      for (let c = 0; c < 3; c++) p.at[c] = at[c] + (both ? 0 : dir[c] * end * grown);
+      if (p.pair && p.at[2] < 0) p.at[2] = 0;
+      return (both ? 1 : 2) * grown;
+    };
+    let done = go(d);
+    if (d > 0 && !inside(p, lump.floor, slack)) {
+      let lo = 0, hi = d;
+      for (let k = 0; k < 14; k++) { const mid = (lo + hi) / 2; go(mid); if (inside(p, lump.floor, slack)) lo = mid; else hi = mid; }
+      done = go(lo);
+    }
+    carry(lump, i);
+    return done;
+  }
+  // A new half size for axis a of part i, around its middle; at a wall the part steps back as far as it can.
+  function resize(lump, i, a, half) {
+    const p = lump.parts[i], R = room(lump.floor), was = p.size.slice(), most = (v) => { p.size[a] = v; if (p.k === "disc" && a < 2) p.size[1 - a] = v; const r = reach(p); return r.every((x, c) => 2 * x <= R.hi[c] - R.lo[c] + 1e-9); };
+    let v = clamp(half, Math.min(MIN, was[a]), MAX);
+    if (!most(v)) { let lo = Math.min(was[a], v), hi = v; for (let k = 0; k < 16; k++) { const mid = (lo + hi) / 2; if (most(mid)) lo = mid; else hi = mid; } most(v = lo); }
+    const r = reach(p);
+    for (let c = 0; c < 3; c++) p.at[c] = clamp(p.at[c], R.lo[c] + r[c], R.hi[c] - r[c]);
+    carry(lump, i);
+    return v;
+  }
+  // A new ball half sunk into the clay at this point. Returns its number, or -1 when the lump is full.
+  function add(lump, at, normal, from) {
+    if (lump.parts.length >= MOST) return -1;
+    const near = lump.parts[from] || lump.parts[0], r = clamp(0.62 * Math.cbrt(near.size[0] * near.size[1] * near.size[2]), 0.026, 0.06);
+    const R = room(lump.floor), c = at.map((v, a) => clamp(v + 0.35 * r * normal[a], R.lo[a] + r, R.hi[a] - r)), side = c[2] < 0 ? -1 : 1;
+    lump.parts.push(newPart({ at: [c[0], c[1], near.pair ? Math.abs(c[2]) : c[2]], size: [r, r, r], soft: 0.7 * r, pair: near.pair, color: near.color }));
+    const i = lump.parts.length - 1;
+    move(lump, i, near.pair ? side : 1, c);
+    return i;
+  }
+  function remove(lump, i) {
+    if (lump.parts.length < 2) return false;
+    lump.parts.splice(i, 1);
+    for (const list of ["air", "marks", "loose"]) lump[list] = lump[list].filter((h) => h.hold !== i).map((h) => { if (h.hold > i) h.hold--; return h; });
+    return true;
+  }
+  // side: the twin that stays when the mirror is switched off
+  function mirror(lump, i, on, side) {
+    const p = lump.parts[i];
+    if (on && p.at[2] < 0) flip(p); else if (!on && side < 0 && twinned(p)) { flip(p); for (const h of held(lump)) if (h.hold === i) h.side = -h.side; }
+    p.pair = on;
+    carry(lump, i);
+  }
+  function flip(p) { p.at[2] = -p.at[2]; p.turn[0] = -p.turn[0]; p.turn[1] = -p.turn[1]; }
+
+  /* ---------------- a lump as text ---------------- */
+  const UNIT = 20000, FINE = 2000;                            // steps in one height of the tunnel: places and sizes; edges and joints
+  function encode(lump) {
+    const b = [], n8 = (v) => b.push(clamp(Math.round(v), 0, 255)), n16 = (v) => { const x = clamp(Math.round(v), -32768, 32767) & 0xffff; b.push(x >> 8, x & 255); };
+    const spot = (v) => v.forEach((x) => n16(x * UNIT)), hues = [], hue = (c) => { let i = hues.indexOf(c); if (i < 0) i = hues.push(c) - 1; return Math.min(i, 15); };
+    [...lump.parts, ...lump.air, ...lump.marks].forEach((p) => hue(p.color));
+    const palette = hues.slice(0, 16), hold = (h) => n8(h.hold | (h.side < 0 ? 128 : 0));
+    n8(1); n8(lump.floor ? 1 : 0); n8(palette.length);
+    for (const c of palette) { const v = parseInt(c.slice(1), 16); b.push(v >> 16 & 255, v >> 8 & 255, v & 255); }
+    const part = (p) => {
+      const turned = p.turn.some((v) => Math.abs(v) >= 0.05);
+      n8(KINDS.indexOf(p.k) | (p.pair ? 16 : 0) | (turned ? 32 : 0) | (p.edge ? 64 : 0) | (p.soft ? 128 : 0)); n8(hue(p.color));
+      spot(p.at); spot(p.size);
+      if (turned) p.turn.forEach((v) => n16(v * 10));
+      if (p.edge) n8(p.edge * FINE);
+      if (p.soft) n8(p.soft * FINE);
+    };
+    n8(lump.parts.length); lump.parts.forEach(part);
+    n8(lump.air.length); lump.air.forEach((p) => { part(p); hold(p); });
+    n8(lump.marks.length); lump.marks.forEach((m) => { n8(hue(m.color) | (m.twin ? 16 : 0)); spot(m.at); spot(m.size); hold(m); });
+    n8(lump.loose.length); lump.loose.forEach((l) => { n8(l.id); spot(l.at); hold(l); });
+    let text = "";
+    for (const v of b) text += String.fromCharCode(v);
+    return btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  // Back from text. A link may come from anywhere, so nothing in it is trusted: null when it is not a sound lump.
+  function decode(code) {
+    try {
+      if (typeof code !== "string" || !/^[\w-]{20,6000}$/.test(code)) return null;
+      const raw = atob(code.replace(/-/g, "+").replace(/_/g, "/")), bad = () => { throw new Error("not a shape"); };
+      let i = 0;
+      const n8 = () => (i < raw.length ? raw.charCodeAt(i++) : bad()), n16 = () => { const v = n8() << 8 | n8(); return v > 32767 ? v - 65536 : v; };
+      const spot = () => [n16() / UNIT, n16() / UNIT, n16() / UNIT], upTo = (most, least = 0) => { const v = n8(); return v < least || v > most ? bad() : v; };
+      if (n8() !== 1) bad();
+      const floor = !!(n8() & 1), hues = Array.from({ length: upTo(16, 1) }, () => "#" + [n8(), n8(), n8()].map((v) => v.toString(16).padStart(2, "0")).join(""));
+      const hue = (v) => hues[v & 15] || bad(), size = (least) => { const s = spot(); return s.every((v) => v >= least && v <= MAX + 1e-6) ? s : bad(); };
+      const near = (at) => (at.every((v) => Math.abs(v) <= 0.9) ? at : bad());
+      const part = () => {
+        const f = n8(), color = hue(n8()), k = KINDS[f & 15] || bad(), at = near(spot()), s = size(0.004);
+        return newPart({ k, pair: !!(f & 16), color, at, size: s, turn: f & 32 ? [n16() / 10, n16() / 10, n16() / 10] : [0, 0, 0], edge: f & 64 ? n8() / FINE : 0, soft: f & 128 ? n8() / FINE : 0 });
+      };
+      const parts = Array.from({ length: upTo(MOST, 1) }, part);
+      const hold = () => { const v = n8(); return (v & 127) < parts.length ? { hold: v & 127, side: v & 128 ? -1 : 1 } : bad(); };
+      const air = Array.from({ length: upTo(16) }, () => ({ ...part(), ...hold() }));
+      const marks = Array.from({ length: upTo(64) }, () => { const f = n8(); return { color: hue(f), twin: !!(f & 16), at: near(spot()), size: size(0.0005), ...hold() }; });
+      const loose = Array.from({ length: upTo(8) }, () => ({ id: upTo(T.SHAPES.cow.loose.length - 1), at: near(spot()), ...hold() }));
+      if (i !== raw.length || !parts.every((p) => inside(p, floor, 0.03))) return null;
+      return hang({ floor, parts, air, marks, loose });
+    } catch { return null; }
+  }
+
+  /* ---------------- undo ---------------- */
+  // Keeps the texts of the lump, so a step back is exact and cheap.
+  function history(first) {
+    let past = [first], at = 0;
+    return {
+      get now() { return past[at]; }, get back() { return at > 0; }, get forth() { return at < past.length - 1; },
+      push(code) { if (code === past[at]) return false; past = past.slice(Math.max(0, at - 98), at + 1); past.push(code); at = past.length - 1; return true; },
+      undo() { if (at > 0) at--; return past[at]; }, redo() { if (at < past.length - 1) at++; return past[at]; },
+    };
+  }
+
+  /* ---------------- the skin ---------------- */
+  // The same surface as surface() in sim3d.js, but it stays in memory and only the piece that changed is made again,
+  // so the clay follows the finger. It also answers what a ray hits.
+  function skin(h = 0.007) {
+    const pad = 0.03, B = 4, R = room(false), len = R.hi.map((v, a) => Math.ceil((v - R.lo[a] + 2 * pad) / h / B) * B + 1);
+    const [X, Y, Z] = len, STEP = [1, X, X * Y], val = new Float32Array(X * Y * Z).fill(1), slot = new Int32Array(X * Y * Z).fill(-1);
+    let lo = [0, 0, 0], floor = null, clay = null, chosen = -1;
+    let data = new Float32Array(9 * 8192), who = new Uint8Array(8192), cell = new Int32Array(8192).fill(-1), index = new Uint32Array(8192 * 6), top = 0, used = 0, free = [];
+    // Blocks of 4 x 4 x 4 cells. A block whose middle is 4.5 cells away from the skin has no point that the skin could need.
+    // kind: 0 only air, 1 the skin may run through it, 2 only clay; crowd: how many points it holds.
+    const nb = len.map((v) => Math.ceil(v / B)), kind = new Uint8Array(nb[0] * nb[1] * nb[2]), crowd = new Uint8Array(kind.length);
+    const LIT = 2;                                            // the normals of the chosen part are this long, and the shader makes it glow
+
+    function clear(stands) {
+      floor = stands; lo = room(stands).lo.map((v) => v - pad);
+      val.fill(1); slot.fill(-1); cell.fill(-1); kind.fill(0); crowd.fill(0); top = 0; free = []; used = 0;
+    }
+    function spare() {
+      if (free.length) return free.pop();
+      if (top === cell.length) {
+        const grow = (a) => { const b = new a.constructor(a.length * 2); b.set(a); return b; };
+        data = grow(data); who = grow(who); cell = grow(cell); cell.fill(-1, top);
+      }
+      return top++;
+    }
+    const e = 0.35 * h;
+    function vertex(s, x, y, z, some) {
+      let gx, gy, gz, l = 1;
+      for (let pass = 0; pass < 2; pass++) {                  // four samples give the slope and the distance at once
+        const a = clay.dist(x + e, y - e, z - e, some), b = clay.dist(x - e, y - e, z + e, some), c = clay.dist(x - e, y + e, z - e, some), d = clay.dist(x + e, y + e, z + e, some);
+        gx = a - b - c + d; gy = c + d - a - b; gz = b + d - a - c; l = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1;
+        const go = clamp((a + b + c + d) * e / l, -h, h) * 0.95 / l;
+        x -= go * gx; y -= go * gy; z -= go * gz;
+      }
+      const o = 9 * s, id = clay.near(x, y, z, some).id, k = (id === chosen ? LIT : 1) / l, c = clay.color(x, y, z, some);
+      data[o] = x; data[o + 1] = y; data[o + 2] = z; data[o + 3] = gx * k; data[o + 4] = gy * k; data[o + 5] = gz * k; data[o + 6] = c[0]; data[o + 7] = c[1]; data[o + 8] = c[2];
+      who[s] = id;
+    }
+    // next: the compiled clay (as the eye sees it). box: { lo, hi } around everything that is different now; none: all of it.
+    function update(next, stands, box) {
+      const all = !box || !clay || floor !== stands;
+      clay = next;
+      if (all) clear(stands);
+      const from = [0, 1, 2].map((a) => (all ? 0 : clamp(Math.floor((box.lo[a] - lo[a]) / h / B) * B, 0, len[a] - 1))), to = [0, 1, 2].map((a) => (all ? len[a] - 1 : clamp(Math.ceil((box.hi[a] - lo[a]) / h), 0, len[a] - 1)));
+      for (let zb = from[2]; zb <= to[2]; zb += B) for (let yb = from[1]; yb <= to[1]; yb += B) for (let xb = from[0]; xb <= to[0]; xb += B) {
+        const cx = lo[0] + (xb + 1.5) * h, cy = lo[1] + (yb + 1.5) * h, cz = lo[2] + (zb + 1.5) * h, some = clay.pick(cx, cy, cz, 4.5 * h), block = xb / B + nb[0] * (yb / B + nb[1] * zb / B);
+        const x1 = Math.min(X, xb + B), y1 = Math.min(Y, yb + B), z1 = Math.min(Z, zb + B), mid = some.length ? clay.safe(cx, cy, cz, some) : 1, flat = Math.abs(mid) > 4.5 * h, now = flat ? (mid < 0 ? 2 : 0) : 1;
+        if (flat && kind[block] === now) continue;
+        kind[block] = now;
+        for (let z = zb; z < z1; z++) for (let y = yb; y < y1; y++) for (let x = xb, i = xb + X * (y + Y * z); x < x1; x++, i++) val[i] = flat ? mid : clay.dist(lo[0] + x * h, lo[1] + y * h, lo[2] + z * h, some);
+        // The outermost points are always air, so the skin is closed even where a soft joint swells out of the room.
+        if (!xb || !yb || !zb || x1 === X || y1 === Y || z1 === Z) for (let z = zb; z < z1; z++) for (let y = yb; y < y1; y++) for (let x = xb, i = xb + X * (y + Y * z); x < x1; x++, i++) if (!x || !y || !z || x === X - 1 || y === Y - 1 || z === Z - 1) val[i] = Math.max(val[i], 0.1 * h);
+      }
+      for (let zb = Math.max(0, from[2] - B); zb <= to[2]; zb += B) for (let yb = Math.max(0, from[1] - B); yb <= to[1]; yb += B) for (let xb = Math.max(0, from[0] - B); xb <= to[0]; xb += B) {
+        let some = null;
+        const block = xb / B + nb[0] * (yb / B + nb[1] * zb / B);
+        if (kind[block] !== 1 && !crowd[block]) continue;
+        const x1 = Math.min(X - 1, xb + B), y1 = Math.min(Y - 1, yb + B), z1 = Math.min(Z - 1, zb + B);
+        for (let z = zb; z < z1; z++) for (let y = yb; y < y1; y++) for (let x = xb, i = xb + X * (y + Y * z); x < x1; x++, i++) {
+          const a = val[i], b = val[i + 1], c = val[i + X], d = val[i + X + 1], p = val[i + STEP[2]], q = val[i + STEP[2] + 1], r = val[i + STEP[2] + X], t = val[i + STEP[2] + X + 1];
+          const k = (a < 0) + (b < 0) + (c < 0) + (d < 0) + (p < 0) + (q < 0) + (r < 0) + (t < 0);
+          if (k === 0 || k === 8) { const s = slot[i]; if (s >= 0) { slot[i] = -1; cell[s] = -1; free.push(s); crowd[block]--; } continue; }
+          let px = 0, py = 0, pz = 0, m = 0;                  // the middle of the points where the edges of this cell go through the skin
+          const cut = (u, v, x0, y0, z0, ax) => { if ((u < 0) !== (v < 0)) { const f = u / (u - v); px += x0 + (ax === 0 ? f : 0); py += y0 + (ax === 1 ? f : 0); pz += z0 + (ax === 2 ? f : 0); m++; } };
+          cut(a, b, 0, 0, 0, 0); cut(c, d, 0, 1, 0, 0); cut(p, q, 0, 0, 1, 0); cut(r, t, 0, 1, 1, 0);
+          cut(a, c, 0, 0, 0, 1); cut(b, d, 1, 0, 0, 1); cut(p, r, 0, 0, 1, 1); cut(q, t, 1, 0, 1, 1);
+          cut(a, p, 0, 0, 0, 2); cut(b, q, 1, 0, 0, 2); cut(c, r, 0, 1, 0, 2); cut(d, t, 1, 1, 0, 2);
+          let s = slot[i];
+          if (s < 0) { s = slot[i] = spare(); cell[s] = i; crowd[block]++; }
+          if (!some) some = clay.pick(lo[0] + (xb + 2) * h, lo[1] + (yb + 2) * h, lo[2] + (zb + 2) * h, 6 * h);
+          vertex(s, lo[0] + (x + px / m) * h, lo[1] + (y + py / m) * h, lo[2] + (z + pz / m) * h, some);
+        }
+      }
+      weave();
+    }
+    function weave() {                                        // the triangles, from the points that are in use
+      used = 0;
+      for (let s = 0; s < top; s++) {
+        const i = cell[s];
+        if (i < 0) continue;
+        if (used + 18 > index.length) { const b = new Uint32Array(index.length * 2); b.set(index); index = b; }
+        const here = val[i] < 0;
+        for (let a = 0; a < 3; a++) {
+          if (here === (val[i + STEP[a]] < 0)) continue;
+          const u = STEP[(a + 1) % 3], w = STEP[(a + 2) % 3], A = slot[i - u - w], Bq = slot[i - w], D = slot[i - u];
+          index[used] = A; index[used + 3] = A;
+          if (here) { index[used + 1] = Bq; index[used + 2] = s; index[used + 4] = s; index[used + 5] = D; } else { index[used + 1] = s; index[used + 2] = Bq; index[used + 4] = D; index[used + 5] = s; }
+          used += 6;
+        }
+      }
+    }
+    function choose(id) {
+      chosen = id;
+      for (let s = 0; s < top; s++) if (cell[s] >= 0) { const o = 9 * s + 3, l = (who[s] === id ? LIT : 1) / (Math.hypot(data[o], data[o + 1], data[o + 2]) || 1); data[o] *= l; data[o + 1] *= l; data[o + 2] *= l; }
+    }
+    // The first clay on the way from o along d (a unit vector): the point, its normal, the part and the side of the mirror.
+    function hit(o, d) {
+      const hi = lo.map((v, a) => v + (len[a] - 1) * h);
+      let near = 0, far = 9;
+      for (let a = 0; a < 3; a++) {
+        if (Math.abs(d[a]) < 1e-9) { if (o[a] < lo[a] || o[a] > hi[a]) return null; continue; }
+        const p = (lo[a] - o[a]) / d[a], q = (hi[a] - o[a]) / d[a]; near = Math.max(near, Math.min(p, q)); far = Math.min(far, Math.max(p, q));
+      }
+      const solid = (t) => val[Math.round((o[0] + d[0] * t - lo[0]) / h) + X * (Math.round((o[1] + d[1] * t - lo[1]) / h) + Y * Math.round((o[2] + d[2] * t - lo[2]) / h))] < 0;
+      for (let t = near + 1e-6; t < far; t += 0.4 * h) {
+        if (!solid(t)) continue;
+        let a = Math.max(0, t - 2 * h), b = t + h;
+        const at = (k) => o.map((v, i) => v + d[i] * k), f = (k) => clay.dist(...at(k));
+        for (let k = 0; k < 14; k++) { const m = (a + b) / 2; if (f(m) < 0) b = m; else a = m; }
+        const p = at(b), n = [0, 1, 2].map((i) => { const q = p.slice(), r = p.slice(); q[i] += e; r[i] -= e; return clay.dist(...q) - clay.dist(...r); }), l = Math.hypot(...n) || 1, part = clay.near(...p);
+        return { at: p, normal: n.map((v) => v / l), id: part.id, side: part.side, far: b };
+      }
+      return null;
+    }
+    return { update, choose, hit, get data() { return data; }, get index() { return index; }, get top() { return top; }, get used() { return used; }, get clay() { return clay; }, get who() { return who; }, get cell() { return cell; }, get points() { return top - free.length; } };
+  }
+  // Around part i as it is, twin and soft joint included: what has to be made again when it changes.
+  function around(lump, i) {
+    const p = lump.parts[i], r = reach(p), m = 0.012 + p.soft + 1.4 * Math.max(0, ...lump.parts.slice(i + 1).map((q) => q.soft)), z = twinned(p) ? Math.abs(p.at[2]) : 0;
+    const box = { lo: [p.at[0] - r[0] - m, p.at[1] - r[1] - m, (z ? -z : p.at[2]) - r[2] - m], hi: [p.at[0] + r[0] + m, p.at[1] + r[1] + m, (z || p.at[2]) + r[2] + m] };
+    if (p.k === "wing") { box.hi[1] += 0.08 * p.size[0]; box.hi[0] += 0.08 * p.size[0]; box.lo[0] -= 0.08 * p.size[0]; }
+    for (const h of lump.marks) if (h.hold === i) for (const s of h.twin ? [1, -1] : [1]) for (let a = 0; a < 3; a++) { const v = a === 2 ? s * h.at[2] : h.at[a], w = 1.1 * h.size[a] + 0.012; box.lo[a] = Math.min(box.lo[a], v - w); box.hi[a] = Math.max(box.hi[a], v + w); }       // its paint may reach further than the part
+    return box;
+  }
+  const join = (a, b) => (!a ? b : !b ? a : { lo: a.lo.map((v, k) => Math.min(v, b.lo[k])), hi: a.hi.map((v, k) => Math.max(v, b.hi[k])) });
+
+  /* ---------------- a small picture for the list ---------------- */
+  // Seen from the side, far parts first: simple figures the page turns into SVG. y points down, as on a page.
+  function outline(lump) {
+    const list = lump.parts.map((p) => ({ k: p.k, x: p.at[0], y: -p.at[1], a: p.size[0], b: p.k === "disc" ? p.size[0] : p.size[1], turn: -p.turn[2], color: p.color, z: Math.abs(p.at[2]) + p.size[2] })).sort((a, b) => a.z - b.z);
+    const lo = [1, 1], hi = [-1, -1];
+    for (const f of list) { const r = f.turn * Math.PI / 180, w = Math.hypot(f.a * Math.cos(r), f.b * Math.sin(r)), v = Math.hypot(f.a * Math.sin(r), f.b * Math.cos(r)); lo[0] = Math.min(lo[0], f.x - w); hi[0] = Math.max(hi[0], f.x + w); lo[1] = Math.min(lo[1], f.y - v); hi[1] = Math.max(hi[1], f.y + v); }
+    return { list, box: [lo[0], lo[1], hi[0] - lo[0], hi[1] - lo[1]] };
+  }
+
+  const api = { KINDS, MIN, MAX, MOST, magnet, room, reach, twinned, fresh, fromShape, single, toShape, copy, move, stretch, resize, add, remove, mirror, even, axisOf, around, join, encode, decode, history, skin, outline };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.WindTunnelClay = api;
+})(typeof window !== "undefined" ? window : this);

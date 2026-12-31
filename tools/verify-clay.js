@@ -1,0 +1,196 @@
+/*!
+Required Notice: Copyright 2026 Kacper (KWH), https://tunnel.gamestheory.org/
+License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tunnel/blob/main/LICENSE
+*/
+/* Checks the clay (clay3d.js) without a page: opening ready-made shapes, moving and stretching, the mirror, the text of a
+   link, undo, and the skin that is made again only where something has changed.
+   Run: node tools/verify-clay.js      (needs Node, no packages; the long series run side by side)
+        node tools/verify-clay.js 7    (other random series) */
+"use strict";
+const { Worker, isMainThread, parentPort, workerData } = require("worker_threads");
+const T = require("../sim3d.js"), K = require("../clay3d.js");
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), near = (a, b, tol) => Math.abs(a - b) <= tol;
+const READY = ["ball", "cube", "wing", "car", "racer", "cow", "geese"];
+const dice = (seed) => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const compiled = (lump) => T.compile(K.toShape(lump), true);
+
+// what must be true of every lump, whatever was done to it
+function sound(lump, was) {
+  const R = K.room(lump.floor), bad = [];
+  lump.parts.forEach((p, i) => {
+    const r = K.reach(p);
+    if (![...p.at, ...p.size, ...p.turn].every(Number.isFinite)) bad.push(i + " not a number");
+    if (r.some((v, a) => p.at[a] - v < R.lo[a] - 1e-4 || p.at[a] + v > R.hi[a] + 1e-4)) bad.push(i + " outside " + p.at.map((v) => v.toFixed(3)) + " r " + r.map((v) => v.toFixed(3)));
+    if (p.size.some((v) => v < was - 1e-9 || v > K.MAX + 1e-9)) bad.push(i + " size " + p.size);
+    if (p.pair && p.at[2] < 0) bad.push(i + " a twin on the wrong side");
+    if (p.k === "disc" && !near(p.size[0], p.size[1], 1e-9)) bad.push(i + " an oval disc");
+  });
+  for (const h of [...lump.air, ...lump.marks, ...lump.loose]) if (!lump.parts[h.hold] || !h.at.every(Number.isFinite)) bad.push("something hangs on nothing");
+  return bad;
+}
+// two skins point by point: made in pieces, and made at once. A twentieth of a millimetre and a few degrees
+// are allowed: the pull of a soft joint fades out and never quite ends.
+function apart(a, b) {
+  const map = (s) => { const m = new Map(); for (let k = 0; k < s.top; k++) if (s.cell[k] >= 0) m.set(s.cell[k], k); return m; }, A = map(a), B = map(b);
+  let far = 0, bend = 0, tint = 0, lone = 0, who = 0;
+  for (const [c, k] of A) {
+    if (!B.has(c)) { lone++; continue; }
+    const j = B.get(c);
+    for (let q = 3; q < 6; q++) bend = Math.max(bend, Math.abs(a.data[9 * k + q] - b.data[9 * j + q]));
+    for (let q = 0; q < 3; q++) far = Math.max(far, Math.abs(a.data[9 * k + q] - b.data[9 * j + q]));
+    for (let q = 6; q < 9; q++) tint = Math.max(tint, Math.abs(a.data[9 * k + q] - b.data[9 * j + q]));
+    if (a.who[k] !== b.who[j]) who++;
+  }
+  return { points: A.size, lone: lone + B.size - A.size + lone, tris: a.used - b.used, far, bend, tint, who };
+}
+// closed, with its outside out: every edge belongs to two triangles that run along it in opposite directions
+function mesh(s) {
+  const edges = new Map(), { data, index, used } = s; let vol = 0;
+  for (let i = 0; i < used; i += 3) {
+    const P = [0, 1, 2].map((k) => { const v = 9 * index[i + k]; return [data[v], data[v + 1], data[v + 2]]; }), [A, B, D] = P;
+    vol += (A[0] * (B[1] * D[2] - B[2] * D[1]) + A[1] * (B[2] * D[0] - B[0] * D[2]) + A[2] * (B[0] * D[1] - B[1] * D[0])) / 6;
+    for (let k = 0; k < 3; k++) { const p = index[i + k], q = index[i + (k + 1) % 3], key = p < q ? p * 1e6 + q : q * 1e6 + p; edges.set(key, (edges.get(key) || 0) + (p < q ? 1 : -1)); }
+  }
+  return { open: [...edges.values()].filter(Boolean).length, vol };
+}
+
+// A long series of random work on one shape.
+function series(name, seed, steps) {
+  const r = dice(seed), pick = (n) => Math.floor(r() * n), some = (v) => (r() - 0.5) * 2 * v, notes = [];
+  let lump = name ? K.fromShape(name) : K.fresh();
+  const least = Math.min(K.MIN, ...lump.parts.flatMap((p) => p.size)), log = K.history(K.encode(lump)), codes = [K.encode(lump)], skin = K.skin(), stale = { lone: 0, tris: 0, far: 0, bend: 0, tint: 0, who: 0 };
+  skin.update(compiled(lump), lump.floor);
+  const times = [], done = {};
+  for (let s = 0; s < steps; s++) {
+    const what = ["move", "move", "stretch", "stretch", "resize", "add", "add", "remove", "mirror"][pick(9)], i = pick(lump.parts.length);
+    let box = null, whole = false;
+    done[what] = (done[what] || 0) + 1;
+    if (what === "add") {
+      const a = some(3.1), b = some(1.2), eye = [2 * Math.cos(a) * Math.cos(b), 2 * Math.sin(b) + 0.2, 2 * Math.sin(a) * Math.cos(b)], goal = lump.parts[i].at, d = goal.map((v, k) => v - eye[k]), l = Math.hypot(...d), hit = skin.hit(eye, d.map((v) => v / l));
+      if (!hit) { notes.push("no clay where part " + i + " is"); continue; }
+      if (Math.abs(skin.clay.dist(...hit.at)) > 0.007)               // a ray that only brushes the clay stops within one cell of it
+        notes.push("the ray stopped " + skin.clay.dist(...hit.at) + " from the skin");
+      const k = K.add(lump, hit.at, hit.normal, hit.id);
+      if (k < 0) continue;
+      box = K.around(lump, k);
+    } else if (what === "remove") { if (K.remove(lump, i)) whole = true; else if (lump.parts.length > 1) notes.push("a part would not go"); }
+    else if (what === "mirror") { K.mirror(lump, i, !lump.parts[i].pair, r() < 0.5 ? 1 : -1); whole = true; }
+    else {
+      const before = K.around(lump, i), p = lump.parts[i], side = K.twinned(p) && r() < 0.5 ? -1 : 1;
+      if (what === "move") { const far = r() < 0.2 ? 1 : 0.08; K.move(lump, i, side, [p.at[0] + some(far), p.at[1] + some(far), side * p.at[2] + some(far)]); }
+      else if (what === "stretch") {
+        const a = pick(3), end = r() < 0.5 ? 1 : -1, was = K.copy(p), far = K.axisOf(p, a).map((v, c) => p.at[c] - v * end * p.size[a]), way = K.stretch(lump, i, a, end, some(r() < 0.2 ? 1 : 0.1));
+        const now = K.axisOf(p, a).map((v, c) => p.at[c] - v * end * p.size[a]);
+        if (!K.even(was, a) && was.at[2] !== 0 && p.at[2] > 0 && !now.every((v, c) => near(v, far[c], 1e-6))) notes.push("the other end moved by " + Math.hypot(...now.map((v, c) => v - far[c])) + " " + p.k + " axis " + a + " way " + way);
+      } else K.resize(lump, i, pick(3), r() * 0.4);
+      box = K.join(before, K.around(lump, i));
+    }
+    const c = compiled(lump), t0 = performance.now();
+    skin.update(c, lump.floor, whole ? null : box);
+    if (!whole) times.push(performance.now() - t0);
+    const bad = sound(lump, least); if (bad.length) notes.push("step " + s + " " + what + ": " + bad.join("; "));
+    const code = K.encode(lump), back = K.decode(code);
+    if (!back) notes.push("step " + s + " " + what + ": its own text is refused " + code);
+    else if (K.encode(back) !== code) notes.push("step " + s + " " + what + ": other text after reading it back");
+    if (log.push(code)) codes.push(code);
+    if (s % 6 === 0 || s === steps - 1) {
+      const fresh = K.skin(); fresh.update(c, lump.floor);
+      const d = apart(skin, fresh); for (const k in stale) stale[k] = Math.max(stale[k], Math.abs(d[k]));
+    }
+  }
+  const m = mesh(skin);
+  let back = true; for (let k = codes.length - 2; k >= Math.max(0, codes.length - 99); k--) back = back && log.undo() === codes[k];
+  for (let k = Math.max(1, codes.length - 98); k < codes.length; k++) back = back && log.redo() === codes[k];
+  times.sort((a, b) => a - b);
+  return { name: name || "new", notes: notes.slice(0, 6), count: notes.length, stale, open: m.open, vol: m.vol, back: back && !log.forth, steps: done, parts: lump.parts.length, ms: times[times.length >> 1], slowest: times[times.length - 1] };
+}
+
+if (!isMainThread) parentPort.postMessage(series(workerData.name, workerData.seed, workerData.steps));
+else (async () => {
+  let failed = 0;
+  const check = (name, ok, info) => { if (!ok) failed++; console.log((ok ? "PASS  " : "FAIL  ") + name + (info !== undefined && (!ok || typeof info === "string") ? "   " + (typeof info === "string" ? info : JSON.stringify(info)) : "")); };
+  const t0 = Date.now(), jobs = [["car", 1], ["cow", 2], ["racer", 3], ["wing", 4], [null, 5], ["geese", 6]].map(([name, seed]) => new Promise((ok, no) => { const w = new Worker(__filename, { workerData: { name, seed: seed + 100 * (+process.argv[2] || 0), steps: 60 } }); w.once("message", ok); w.once("error", no); }));
+
+  // ---- a ready-made shape opened for work is the same shape
+  for (const name of READY.filter((n) => !K.single(n))) {
+    let off = 0, all = 0;
+    const text = K.encode(K.fromShape(name)), lump = K.decode(text);
+    for (const [n, pitch, yaw] of [[48, 0, 0], [64, 0, 0], [64, 14, 40]]) {
+      const g = T.grid(n), pose = T.pose(T.SHAPES[name], pitch, yaw), a = T.voxelize(g, T.compile(T.SHAPES[name]), pose), b = T.voxelize(g, T.compile(K.toShape(lump)), pose);
+      for (let i = 0; i < a.length; i++) { all += a[i]; off += a[i] !== b[i]; }
+    }
+    check(name + ": opened as clay, sent as text and read back, it fills the same cells", off <= all / 2000, { off, all });
+  }
+  const goose = K.fromShape("geese"), birds = T.SHAPES.geese;
+  check("geese: one large goose, without the skein", goose.parts.length === birds.parts.filter((p) => !p.bird && !p.flow).length - goose.parts.filter((p) => p.at[2] > 0).length * (birds.parts.some((p) => p.twin) ? 0 : 1) && goose.air.length === 0 && !K.toShape(goose).flock, { parts: goose.parts.length });
+  check("every shape opens inside the room, and no part of it jumps to the middle", READY.every((n) => { const l = K.fromShape(n), was = K.encode(l); l.parts.forEach((p, i) => K.move(l, i, 1, p.at.slice())); return K.encode(l) === was; }));
+  check("the texts are short enough for a link", READY.every((n) => K.encode(K.fromShape(n)).length < 700), READY.map((n) => n + " " + K.encode(K.fromShape(n)).length).join(", "));
+
+  // ---- links that are out there must work for ever: these were written by version 2.6
+  const OLD = require("./clay-links.json");
+  for (const { name, code, parts, sum } of OLD) {
+    const l = K.decode(code), all = l ? l.parts.reduce((s, p) => s + p.at.reduce((a, v) => a + v, 0) + 3 * p.size.reduce((a, v) => a + v, 0) + p.soft + p.edge + p.turn[2] / 100, 0) : NaN;
+    check("an old link still opens: " + name, !!l && l.parts.length === parts && near(all, sum, 1e-3), { parts: l && l.parts.length, sum: all });
+  }
+
+  // ---- damaged links
+  const r = dice(9), whole = K.encode(K.fromShape("cow")), letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  let opened = 0, wrong = [];
+  for (let k = 0; k < 4000; k++) {
+    let c = whole.split("");
+    for (let q = 0; q < 1 + Math.floor(r() * 4); q++) c[Math.floor(r() * c.length)] = letters[Math.floor(r() * 64)];
+    if (r() < 0.2) c = c.slice(0, Math.floor(r() * c.length)); if (r() < 0.1) c = c.concat(c.slice(0, 40));
+    const l = K.decode(c.join(""));
+    if (!l) continue;
+    opened++;
+    const bad = sound(l, 0.004).filter((b) => !/outside|wrong side|oval/.test(b)); if (bad.length) wrong.push(bad[0]);
+    if (k % 40 === 0) { const solid = T.voxelize(T.grid(32), T.compile(K.toShape(l)), T.pose(K.toShape(l), 0, 0)); if (!solid.length) wrong.push("no cells"); }
+  }
+  check("4000 damaged links: refused, or a sound shape, never an error", !wrong.length, wrong.length ? wrong.slice(0, 3) : opened + " still opened");
+  check("nonsense is refused", ["", "x", "#", null, undefined, 5, "A".repeat(7000), "AQABAAAA", whole.slice(4), whole + "AA", " " + whole, "<script>alert(1)</script>"].every((c) => K.decode(c) === null));
+  const paint = K.decode(whole); check("colours from a link are only colours", paint.parts.every((p) => /^#[0-9a-f]{6}$/.test(p.color)));
+
+  // ---- a soft joint may swell out of the room, the skin stays closed
+  { const l = K.fresh(), s = K.skin(); Object.assign(l.parts[0], { at: [-0.312, 0, 0.009], size: [0.012, 0.35, 0.39], soft: 0.042 }); s.update(compiled(l), false); const m = mesh(s); check("a huge thin plate against the wall has a closed skin", m.open === 0 && m.vol > 0, m); }
+
+  // ---- the mirror and the limits
+  let l = K.fresh(); const first = l.parts[0];
+  K.move(l, 0, 1, [0, 0, 0.004]); check("near the middle a part jumps onto it and is alone", first.at[2] === 0 && !K.twinned(first));
+  K.move(l, 0, 1, [0, 0, 0.2]); check("away from the middle it has a twin", K.twinned(first) && T.compile(K.toShape(l), true).dist(0, 0, -0.2) < 0);
+  K.move(l, 0, -1, [0.05, 0, -0.25]); check("pulling the twin moves both", near(first.at[2], 0.25, 1e-9) && near(first.at[0], 0.05, 1e-9));
+  K.mirror(l, 0, false, -1); check("mirror off: the twin that was held stays, the other goes", first.at[2] < 0 && T.compile(K.toShape(l), true).dist(0.05, 0, 0.25) > 0 && T.compile(K.toShape(l), true).dist(0.05, 0, -0.25) < 0);
+  K.move(l, 0, 1, [9, -9, 9]); check("no part leaves the room", !sound(l, K.MIN).length, sound(l, K.MIN));
+  l = K.fresh(); let n = 1; while (K.add(l, [0.14, 0, 0], [1, 0, 0], 0) >= 0) n++;
+  check("a lump holds " + K.MOST + " parts and says no to the next", n === K.MOST && K.encode(l).length < 1200, { n, text: K.encode(l).length });
+  while (K.remove(l, 0)) n--; check("the last part stays", n === 1 && l.parts.length === 1);
+  l = K.fresh(); K.stretch(l, 0, 2, 1, 0.05); check("on the middle both sides grow", near(l.parts[0].size[2], 0.14, 1e-9) && l.parts[0].at[2] === 0);
+  l = K.fresh(); const room = K.stretch(l, 0, 0, 1, 5); check("stretching stops at the wall, and the other end stays", near(l.parts[0].at[0] + l.parts[0].size[0], 0.42, 1e-3) && near(l.parts[0].at[0] - l.parts[0].size[0], -0.14, 1e-6) && room < 0.29, { room });
+
+  // ---- what hangs on a part goes with it
+  l = K.fromShape("cow"); const tongue = l.loose.find((h) => h.id === 2), tail = l.loose.find((h) => h.id === 0), at = tongue.at.slice(), mouth = tongue.hold, home = l.parts[mouth].at.slice(), still = tail.at.slice();
+  K.move(l, mouth, 1, home.map((v, a) => v + [-0.02, 0.05, 0][a]));
+  check("cow: the tongue goes with the mouth, the tail stays", tongue.at.every((v, a) => near(v - at[a], [-0.02, 0.05, 0][a], 1e-9)) && tail.at.every((v, a) => v === still[a]) && tongue.hold !== tail.hold, { from: at, to: tongue.at });
+  const patch = l.marks.findIndex((m) => m.hold === tail.hold), wide = l.marks[patch].size[0]; K.stretch(l, tail.hold, 0, 1, 0.05);
+  check("cow: the patches of the body stretch with it", patch >= 0 && l.marks[patch].size[0] > wide * 1.02);
+  const count = l.marks.length + l.loose.length, on = [...l.marks, ...l.loose].filter((h) => h.hold === mouth).length; K.remove(l, mouth);
+  check("cow: without the mouth there is no tongue", on > 0 && !l.loose.some((h) => h.id === 2) && l.marks.length + l.loose.length === count - on && !sound(l, 0.004).length);
+  check("an outline for the list", READY.every((k) => { const o = K.outline(K.fromShape(k)); return o.list.length && o.box.every(Number.isFinite) && o.box[2] > 0.1 && o.box[3] > 0.01; }));
+
+  // ---- the skin says what a finger touches
+  l = K.fromShape("car"); const skin = K.skin(); skin.update(compiled(l), true);
+  const wheel = l.parts.findIndex((p) => p.k === "disc"), w = l.parts[wheel].at, one = skin.hit([w[0], w[1], 2], [0, 0, -1]), other = skin.hit([w[0], w[1], -2], [0, 0, 1]);
+  check("a finger on a wheel holds that wheel, on either side", one && other && one.id === wheel && other.id === wheel && one.side === 1 && other.side === -1 && near(one.normal[2], 1, 0.02) && near(one.at[2], w[2] + l.parts[wheel].size[2], 0.002), { one, other });
+  check("beside the clay there is nothing", skin.hit([0, 0.6, 2], [0, 0, -1]) === null && skin.hit([0, 5, 2], [0, 1, 0]) === null);
+  skin.choose(wheel); let lit = 0, off = 0; for (let k = 0; k < skin.top; k++) if (skin.cell[k] >= 0) { const long = Math.hypot(skin.data[9 * k + 3], skin.data[9 * k + 4], skin.data[9 * k + 5]); if (skin.who[k] === wheel ? near(long, 2, 0.01) : near(long, 1, 0.01)) lit++; else off++; }
+  check("the chosen part glows, the rest does not", lit > 1000 && off === 0, { lit, off });
+
+  // ---- long series of random work
+  for (const s of await Promise.all(jobs)) {
+    check(s.name + ": 60 random changes, everything stays sound", s.count === 0, s.notes);
+    check(s.name + ": undo and redo go through all of them", s.back);
+    check(s.name + ": the skin made in pieces is the skin made at once", s.stale.lone === 0 && s.stale.tris === 0 && s.stale.far < 5e-4 && s.stale.bend < 0.08 && s.stale.tint < 0.02, s.stale);
+    check(s.name + ": it is closed and has its outside out", s.open === 0 && s.vol > 0, `${s.parts} parts, a change takes ${s.ms.toFixed(0)} ms, at most ${s.slowest.toFixed(0)}` + (s.open || s.vol <= 0 ? " OPEN " + s.open + " " + s.vol : ""));
+  }
+  console.log((failed ? failed + " FAILED" : "all passed") + ", " + ((Date.now() - t0) / 1000).toFixed(0) + " s");
+  process.exit(failed ? 1 : 0);
+})();

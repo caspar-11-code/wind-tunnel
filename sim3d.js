@@ -91,13 +91,19 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const flat = out > 0 ? Math.sqrt(out * out + Math.max(dy, 0) ** 2) : dy * 0.92;
     return Math.max(flat, Math.abs(z) - s[2]);
   }
-  const DIST = { ball: ballDist, box: boxDist, disc: discDist, wing: wingDist };
+  const KIND = { ball: 0, box: 1, disc: 2, wing: 3 };
+  // The distance from one part, in its own axes. One plain function instead of a table of them: twice as fast.
+  function local(p, x, y, z) {
+    const at = p.at, m = p.m, X = x - at[0], Y = y - at[1], Z = z - at[2];
+    const a = m[0] * X + m[3] * Y + m[6] * Z, b = m[1] * X + m[4] * Y + m[7] * Z, c = m[2] * X + m[5] * Y + m[8] * Z;
+    return p.kind === 0 ? ballDist(a, b, c, p.s) : p.kind === 1 ? boxDist(a, b, c, p.s, p.e) : p.kind === 2 ? discDist(a, b, c, p.s, p.e) : wingDist(a, b, c, p.s);
+  }
 
   // `skin`: the shape for the picture. Parts marked `flow` are only in the air (a thick stand-in for something thin or
   // something that moves), parts marked `skin` only in the picture.
   function compile(shape, skin) {
     const parts = [], tint = {}, shade = (hex) => tint[hex] || (tint[hex] = rgb(hex));      // one object for one colour, compared in color()
-    for (const p of shape.parts) {
+    for (const [id, p] of shape.parts.entries()) {
       if (skin ? p.flow : p.skin) continue;
       for (const side of p.twin ? [1, -1] : [1]) {
         const turn = (p.turn || [0, 0, 0]).slice(), at = p.at.slice();
@@ -105,7 +111,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         const m = rotation(turn), soft = p.soft || 0;
         const reach = [0, 1, 2].map((r) => Math.abs(m[3 * r]) * p.size[0] + Math.abs(m[3 * r + 1]) * p.size[1] + Math.abs(m[3 * r + 2]) * p.size[2]
           + (p.k === "wing" ? 0.08 * p.size[0] : 0) + soft * 0.5);
-        parts.push({ bird: p.bird || 0, home: at.slice(), f: DIST[p.k], s: p.size, e: p.edge || 0, soft, at, m, reach, color: shade(p.color || shape.color) });
+        parts.push({ id, side, bird: p.bird || 0, home: at.slice(), kind: KIND[p.k], s: Float64Array.from(p.size), e: p.edge || 0, soft, at: Float64Array.from(at), m: Float64Array.from(m), reach, color: shade(p.color || shape.color) });
       }
     }
     const lo = [0, 0, 0], hi = [0, 0, 0];
@@ -115,18 +121,30 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       for (let a = 0; a < 3; a++) { lo[a] = Math.min(...parts.map((p) => p.at[a] - p.reach[a])); hi[a] = Math.max(...parts.map((p) => p.at[a] + p.reach[a])); }
     }
     shift();
-    const local = (p, x, y, z) => {
-      const X = x - p.at[0], Y = y - p.at[1], Z = z - p.at[2], m = p.m;
-      return p.f(m[0] * X + m[3] * Y + m[6] * Z, m[1] * X + m[4] * Y + m[7] * Z, m[2] * X + m[5] * Y + m[8] * Z, p.s, p.e);
-    };
     // `some`: only these parts, see pick()
     function dist(x, y, z, some) {
+      const list = some || parts;
       let d = 1e3;
-      for (const p of some || parts) {
-        const v = local(p, x, y, z), h = Math.max(p.soft - Math.abs(d - v), 0);
+      for (let i = 0; i < list.length; i++) {
+        const p = list[i], v = local(p, x, y, z), h = p.soft - Math.abs(d - v);
         d = Math.min(d, v) - (h > 0 ? h * h / (4 * p.soft) : 0);
       }
       return d;
+    }
+    // dist() may promise too much beside a long thin ellipsoid or before the nose of a thick wing. This never does: the
+    // skin is at least this far away, outside (above zero) and inside (below).
+    function safe(x, y, z, some) {
+      let out = 1e3, deep = 0, melt = 0;
+      for (const p of some || parts) {
+        let v = 0;
+        if (p.kind === 0 || p.kind === 3) {
+          const X = x - p.at[0], Y = y - p.at[1], Z = z - p.at[2], m = p.m, s = p.s, a = m[0] * X + m[3] * Y + m[6] * Z, b = m[1] * X + m[4] * Y + m[7] * Z, c = m[2] * X + m[5] * Y + m[8] * Z;
+          if (p.kind === 0) v = (Math.hypot(a / s[0], b / s[1], c / s[2]) - 1) * Math.min(s[0], s[1], s[2]);
+          else v = Math.hypot(Math.max(0, Math.abs(a) - s[0]), Math.max(0, Math.abs(b) - 1.02 * s[1] - 0.06 * s[0] - 0.0045), Math.max(0, Math.abs(c) - s[2]));       // the box around the wing; inside it anything is possible
+        } else v = local(p, x, y, z);
+        out = Math.min(out, v); deep = Math.min(deep, v); melt = Math.max(melt, p.soft);
+      }
+      return deep < 0 ? deep : Math.max(0, out - melt / 2);
     }
     // the parts that matter within the distance r of this point
     function pick(x, y, z, r) {
@@ -136,6 +154,12 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         if (Math.abs(x - p.at[0]) < p.reach[0] + q && Math.abs(y - p.at[1]) < p.reach[1] + q && Math.abs(z - p.at[2]) < p.reach[2] + q) out.push(p);
       }
       return out;
+    }
+    // the part whose own surface is nearest to this point
+    function near(x, y, z, some) {
+      let best = 1e3, who = parts[0];
+      for (const p of some || parts) { const v = local(p, x, y, z); if (v < best) { best = v; who = p; } }
+      return who;
     }
     const paint = (shape.paint || []).flatMap((p) => (p.twin ? [1, -1] : [1]).map((s) => ({ at: [p.at[0], p.at[1], p.at[2] * s], s: p.size, color: shade(p.color) })));
     // Edges of the paint are a few thousandths wide, about one triangle, so they do not look like a saw.
@@ -150,7 +174,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       for (let i = paint.length - 1; i >= 0; i--) { const p = paint[i]; c = blend(c, p.color, 0.5 - ballDist(x - p.at[0], y - p.at[1], z - p.at[2], p.s) / 0.007); }
       return c;
     }
-    return { shape, dist, pick, color, lo, hi, shift };
+    return { shape, dist, safe, pick, near, color, lo, hi, shift };
   }
   function rgb(hex) { const v = parseInt(hex.slice(1), 16); return [(v >> 16) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255]; }
 
@@ -694,7 +718,7 @@ ${C.map((c, d) => (d ? `    if ((k & ${1 << d}u) != 0u${c[1] === 1 ? " && !up" :
     return { data, index: Uint32Array.from(idx), count };
   }
 
-  const api = { C, OPP, W, Q, SOLID, EDGE, OUT, FLOOR, WALLS, SLIT, grid, compile, SHAPES, pose, middles, groundOf, voxelize, buildMask, createCpu, createGpu, wgsl, surface, SCALE };
+  const api = { C, OPP, W, Q, SOLID, EDGE, OUT, FLOOR, WALLS, SLIT, grid, rotation, compile, SHAPES, pose, middles, groundOf, voxelize, buildMask, createCpu, createGpu, wgsl, surface, SCALE };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WindTunnel3D = api;
 })(typeof window !== "undefined" ? window : this);

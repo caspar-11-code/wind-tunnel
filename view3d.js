@@ -5,7 +5,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 /* ============================================================
    Wind Tunnel 3D: the picture and the controls of the 3D tab.
    Physics and shapes: sim3d.js. Dangling parts: loose3d.js.
-   Texts: i18n.js.
+   Clay: clay3d.js and build3d.js. Texts: i18n.js.
 
    Everything happens on the graphics card (WebGPU): each frame
    moves the air by a few steps, turns the result into a small 3D
@@ -18,7 +18,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 "use strict";
 
 (function (root) {
-  const T = root.WindTunnel3D, Loose = root.WindTunnelLoose;
+  const T = root.WindTunnel3D, Loose = root.WindTunnelLoose, K = root.WindTunnelClay;
   const LEVELS = [48, 64, 96, 128];             // cells per height of the tunnel
   const QKEY = "gt.tunnel.3d";                  // the chosen accuracy and the measured speed of the card
   const FILAMENTS = { rows: 8, cols: 9, points: 300, life: 3 };   // life: heights of the tunnel a puff of smoke travels
@@ -59,14 +59,14 @@ fn ramp(v: f32) -> vec3f { return textureSampleLevel(lutT, smooth_, vec2f(clamp(
 fn ground() -> f32 { return V.puff.w / V.px.z; }              // the road is one cell thick
 fn soft(v: f32) -> f32 { return v / (1.0 + abs(v)); }
 
-// ---- the shape
+// ---- the shape. A part picked in the clay workshop has normals twice as long (see clay3d.js) and glows.
 struct Body { @builtin(position) at: vec4f, @location(0) p: vec3f, @location(1) n: vec3f, @location(2) c: vec3f };
 @vertex fn bodyV(@location(0) p: vec3f, @location(1) n: vec3f, @location(2) c: vec3f) -> Body {
   var o: Body; let w = V.model * vec4f(p, 1.0);
   o.at = V.vp * w; o.p = w.xyz; o.n = (V.model * vec4f(n, 0.0)).xyz; o.c = c; return o;
 }
 @fragment fn bodyF(i: Body) -> @location(0) vec4f {
-  let N = normalize(i.n); let E = normalize(V.eye.xyz - i.p); let L = normalize(LIGHT);
+  let N = normalize(i.n); let E = normalize(V.eye.xyz - i.p); let L = normalize(LIGHT); let picked = smoothstep(1.3, 1.6, length(i.n));
   var base = i.c; var gloss = 1.0;
   if (V.opt.x == 2.0) {                                      // pressure on the skin, read a little off the wall
     let h = 1.0 / V.px.z;
@@ -79,6 +79,7 @@ struct Body { @builtin(position) at: vec4f, @location(0) p: vec3f, @location(1) 
   var c = base * (0.30 + 0.30 * sky + 0.56 * key);
   c += gloss * 0.22 * pow(max(dot(N, normalize(L + E)), 0.0), 36.0);
   c += gloss * 0.14 * pow(1.0 - max(dot(N, E), 0.0), 3.0) * sky;
+  c = mix(c, vec3f(0.16, 0.80, 1.0), picked * (select(0.20, 0.0, V.opt.x == 2.0) + 0.70 * pow(1.0 - max(dot(N, E), 0.0), 2.0)));
   if (V.puff.w > 0.5) { c *= mix(0.62, 1.0, smoothstep(0.0, 0.10, i.p.y - ground())); }
   return vec4f(c, 1.0);
 }
@@ -204,7 +205,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     let lost = false, complaint = "";
     // The end of this view: it stops listening to the page, so a new one can take over the same buttons.
     const life = new AbortController(), alive = { signal: life.signal };
-    function die(why) { if (lost) return; lost = true; life.abort(); dev.destroy(); host.fail(why); }
+    function die(why) { if (lost) return; if (shop) shop.stop(true); lost = true; life.abort(); dev.destroy(); host.fail(why); }
     dev.lost.then(() => die("lost"));
     dev.addEventListener("uncapturederror", (e) => { if (!complaint) { complaint = e.error.message; console.error(complaint); } });
 
@@ -266,7 +267,9 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     let dirtyShape = true, freshAir = true, dirtyView = true, busy = false, active = false;
     let perFrame = 4, inflight = 0, gpuMs = 8, lastDone = 0, slow = 0, paced = 0, frames = 0, shift = 0, phase = 0, resetSmoke = true;
     let force = null, reading = false, warmFrom = 0, scale = 1, spoken = "", lastRo = 0, fps = 60, lastFrame = 0, lutKey = "";
-    const meshes = {}, clays = {}, skins = {};
+    const meshes = {}, clays = {};
+    let shop = null, cssW = 1, cssH = 1, glide = null, before = null;              // the clay workshop; the size on the page; the camera on its way, and where it was before the workshop
+    const mold = { on: false, skin: null, mesh: null, all: false, todo: null, rough: false, cost: 0 };        // the shape in the workshop
     let dangle = null, lastSway = 0;                 // the parts of the shape that flutter, if it has any
     let skein = null, places = null, lastTurn = 0, lastAir = 0, calmFrom = 0;                  // the geese, when they take turns in front
     let own = null, aim = null, mean = null;         // the visitor's settings while a question is shown; the angle a scene turns to; averaged forces
@@ -335,31 +338,40 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       dev.queue.writeBuffer(mesh.v, 0, data);
       places = T.middles(T.SHAPES[ctl.shape], pose, birds.by); dirtyView = true;
     }
-    // moving: the birds are changing places, so the air and the forces go on as they are
-    function stamp(moving) {
-      const s = T.SHAPES[ctl.shape];
+    // The picture of a shape. An own shape is a new object after every change, so an old picture is noticed by itself.
+    function picture(key) {
+      const s = T.SHAPES[key], old = meshes[key];
+      if (old && old.of === s) return old;
+      if (old) scrap(old);
+      const skin = T.compile(s, true), m = T.surface(skin, s.fine || 0.008), made = meshes[key] = { of: s, v: buffer(m.data, B.VERTEX), i: buffer(m.index, B.INDEX), n: m.index.length };
+      if (s.flock) {                                            // which bird each point of the picture belongs to: the nearest one
+        const who = new Uint8Array(m.count);
+        for (let i = 0; i < m.count; i++) { let near = 9; s.apart.forEach(([x, z], k) => { const d = Math.hypot(m.data[9 * i] - x, m.data[9 * i + 2] - z); if (d < near) { near = d; who[i] = k; } }); }
+        made.flock = { birds: Loose.flock(s.apart), who, home: m.data, data: m.data.slice() };
+      }
+      if (s.loose) made.loose = dangling(s, skin);
+      return made;
+    }
+    const dangling = (s, skin) => { const body = Loose.create(s.loose, skin); return { body, v: buffer(body.data, B.VERTEX), i: buffer(body.index, B.INDEX), n: body.index.length }; };
+    const scrap = (m) => { for (const x of m.loose ? [m, m.loose] : [m]) { x.v.destroy(); x.i.destroy(); } };
+    // moving: the birds are changing places, so the air and the forces go on as they are. rough: clay under a finger, the exact air comes when it is let go
+    function stamp(moving, rough) {
+      const key = ctl.shape, s = T.SHAPES[key];
       if (moving) { fly(); if (performance.now() - lastAir < 7000 / g.n) return; }       // the picture moves in every frame, the air about once for each cell of the way
       lastAir = performance.now();
-      clay = clays[ctl.shape] || (clays[ctl.shape] = T.compile(s));
-      if (!meshes[ctl.shape]) {
-        const skin = skins[ctl.shape] = T.compile(s, true), m = T.surface(skin, s.fine || 0.008), made = meshes[ctl.shape] = { v: buffer(m.data, B.VERTEX), i: buffer(m.index, B.INDEX), n: m.index.length };
-        if (s.flock) {                                          // which bird each point of the picture belongs to: the nearest one
-          const who = new Uint8Array(m.count);
-          for (let i = 0; i < m.count; i++) { let near = 9; s.apart.forEach(([x, z], k) => { const d = Math.hypot(m.data[9 * i] - x, m.data[9 * i + 2] - z); if (d < near) { near = d; who[i] = k; } }); }
-          made.flock = { birds: Loose.flock(s.apart), who, home: m.data, data: m.data.slice() };
-        }
-        if (s.loose) { const body = Loose.create(s.loose, skin); made.loose = { body, v: buffer(body.data, B.VERTEX), i: buffer(body.index, B.INDEX), n: body.index.length }; }
-      }
-      mesh = meshes[ctl.shape];
+      if (!clays[key] || clays[key].shape !== s) clays[key] = T.compile(s);
+      clay = clays[key];
+      if (mold.on) { sculpt(); mesh = mold.mesh; } else mesh = picture(key);
       pose = T.pose(s, ctl.pitch, ctl.yaw);
       if (mesh.loose && mesh.loose !== dangle) mesh.loose.body.reset();
-      dangle = mesh.loose || null;
-      if (dangle) dangle.body.place(pose, T.groundOf(g));
+      hangUp();
       if (skein !== (mesh.flock || null) || (skein && own)) { skein = mesh.flock || null; if (skein) skein.birds.reset(); }     // in a question every bird stays in its place
       if (skein) { clay.shift(skein.birds.by); fly(); } else places = T.middles(s, pose);
-      body = T.buildMask(g, T.voxelize(g, clay, pose, !!skein), !!s.floor, places);
+      body = T.buildMask(g, T.voxelize(g, clay, pose, !!skein || rough), !!s.floor, places);
       flow();
       sim.setShape(body, freshAir);
+      mold.rough = !!rough; mold.cost = performance.now() - lastAir;
+      if (shop) shop.shuts(body.area);
       if (freshAir) { resetSmoke = true; phase = 0; }
       if (!moving) forget();
       freshAir = false; dirtyShape = false; dirtyView = true;
@@ -378,28 +390,120 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       const aspect = w / h, fov = 25 * RAD, to = cam.to || middle(), wide = 1.95 / cam.zoom, d = Math.max(wide / (2 * Math.tan(fov / 2) * aspect), 0.95 / cam.zoom / (2 * Math.tan(fov / 2)));
       const a = cam.yaw * RAD, b = cam.pitch * RAD, eye = [to[0] + d * Math.sin(a) * Math.cos(b), to[1] + d * Math.sin(b), to[2] + d * Math.cos(a) * Math.cos(b)];
       const look = lookAt(eye, to);
-      return { vp: mul(perspective(fov, aspect, 0.05, 12), look.m), eye, x: look.x, y: look.y, unit: 2 * d * Math.tan(fov / 2) / h };
+      return { vp: mul(perspective(fov, aspect, 0.05, 12), look.m), eye, x: look.x, y: look.y, to, d, unit: 2 * d * Math.tan(fov / 2) / h };
     }
-    const turn = (dx, dy) => { cam.yaw = (cam.yaw - dx) % 360; cam.pitch = clamp(cam.pitch + dy, -12, 89); dirtyView = true; };
-    const zoom = (k) => { cam.zoom = clamp(cam.zoom * k, 0.55, 6); dirtyView = true; };
+    const turn = (dx, dy) => { glide = null; cam.yaw = (cam.yaw - dx) % 360; cam.pitch = clamp(cam.pitch + dy, -12, 89); dirtyView = true; };
+    const zoom = (k) => { glide = null; cam.zoom = clamp(cam.zoom * k, 0.55, 6); dirtyView = true; };
     function pan(dx, dy) {                                        // in CSS pixels
       const c = camera(canvas.clientWidth, canvas.clientHeight), to = cam.to || middle();
+      glide = null;
       cam.to = to.map((v, i) => clamp(v - (dx * c.x[i] - dy * c.y[i]) * c.unit, 0, i ? 1 : 2)); dirtyView = true;
     }
-    const goHome = () => { Object.assign(cam, HOME, { to: null }, T.SHAPES[ctl.shape].view); dirtyView = true; };      // a shape may have a view of its own
+    const goHome = () => { glide = null; if (mold.on) { glideTo({ ...HOME, ...closeUp() }); return; } Object.assign(cam, HOME, { to: null }, T.SHAPES[ctl.shape].view); dirtyView = true; };      // a shape may have a view of its own
+
+    // The camera on its way to another place, a third of a second long.
+    function glideTo(o) {
+      const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+      glide = { from: { yaw: cam.yaw, pitch: cam.pitch, zoom: cam.zoom, to: cam.to || middle() }, end: { yaw: cam.yaw, pitch: cam.pitch, ...o }, since: calm ? -1e9 : performance.now() }; dirtyView = true;
+    }
+    function glideOn() {
+      const { from, end, since } = glide, k = clamp((performance.now() - since) / 350, 0, 1), s = k * k * (3 - 2 * k), mix = (a, b) => a + (b - a) * s, goal = end.to || middle();
+      Object.assign(cam, { yaw: mix(from.yaw, end.yaw), pitch: mix(from.pitch, end.pitch), zoom: from.zoom * Math.pow(end.zoom / from.zoom, s), to: from.to.map((v, i) => mix(v, goal[i])) });
+      if (k === 1) { cam.to = end.to; glide = null; }
+      dirtyView = true;
+    }
+
+    /* ---------------- the clay workshop (build3d.js) ---------------- */
+    // From the page to the shape's own coordinates and back.
+    const where = () => { const p = T.pose(T.SHAPES[ctl.shape], ctl.pitch, ctl.yaw); if (p.at[1] === null) p.at[1] = g ? T.groundOf(g) : 0; return p; };
+    function ray(x, y) {
+      const r = canvas.getBoundingClientRect(), c = camera(r.width, r.height), dx = (x - r.left - r.width / 2) * c.unit, dy = (y - r.top - r.height / 2) * c.unit;
+      const d = unit(c.to.map((v, i) => v + c.x[i] * dx - c.y[i] * dy - c.eye[i])), { m, at } = where(), o = sub(c.eye, at), back = (v) => [0, 1, 2].map((k) => m[k] * v[0] + m[3 + k] * v[1] + m[6 + k] * v[2]);
+      return { o: back(o), d: back(d) };
+    }
+    function toScreen(p) {                                       // CSS pixels in the picture, how far away, and pixels for one height of the tunnel there
+      const { m, at } = where(), w = [0, 1, 2].map((r) => m[3 * r] * p[0] + m[3 * r + 1] * p[1] + m[3 * r + 2] * p[2] + at[r]), c = camera(cssW, cssH);
+      const q = [0, 1, 3].map((r) => c.vp[r] * w[0] + c.vp[4 + r] * w[1] + c.vp[8 + r] * w[2] + c.vp[12 + r]);
+      return [(q[0] / q[2] + 1) / 2 * cssW, (1 - q[1] / q[2]) / 2 * cssH, q[2], c.d / (c.unit * q[2])];
+    }
+    // As near as the shape allows, with room left to pull it.
+    function closeUp() {
+      const s = T.SHAPES[ctl.shape], c = T.compile(s, true), { m, at } = where(), mid = [0, 1, 2].map((a) => (c.lo[a] + c.hi[a]) / 2), size = [0, 1, 2].map((a) => c.hi[a] - c.lo[a]);
+      const aspect = cssW / cssH, wide = Math.max(1.75 * Math.max(size[0], size[2]), 1.7 * size[1] * aspect, 0.8);
+      return { zoom: clamp(Math.max(1.95, 0.95 * aspect) / wide, 0.9, 2.6), to: [0, 1, 2].map((r) => m[3 * r] * mid[0] + m[3 * r + 1] * mid[1] + m[3 * r + 2] * mid[2] + at[r]) };
+    }
+    // Brings the picture of the clay up to date: all of it, or the piece around what has changed.
+    function sculpt() {
+      if (!mold.on || !(mold.all || mold.todo)) return;
+      const s = T.SHAPES[ctl.shape], c = T.compile(s, true), whole = mold.all;
+      if (!mold.skin) {                                          // a slow device gets a skin of larger cells, so that it can keep up with the finger
+        const coarse = K.skin(0.0105); coarse.update(c, !!s.floor);
+        const t0 = performance.now(); coarse.update(c, !!s.floor);
+        mold.skin = performance.now() - t0 < 60 ? K.skin() : coarse;
+      }
+      mold.skin.update(c, !!s.floor, whole ? null : mold.todo);
+      mold.all = false; mold.todo = null;
+      pour();
+      if (!whole) return;
+      const m = mold.mesh, now = { pick: (...a) => mold.skin.clay.pick(...a), dist: (...a) => mold.skin.clay.dist(...a) };
+      if (m.loose) { m.loose.v.destroy(); m.loose.i.destroy(); }
+      m.loose = s.loose ? dangling(s, now) : null;
+      if (mesh === m) hangUp();
+    }
+    function hangUp() { dangle = mesh.loose || null; if (dangle) dangle.body.place(pose, T.groundOf(g)); }
+    function pour() {                                            // the mold to the card
+      const { data, index, top, used } = mold.skin, m = mold.mesh || (mold.mesh = { v: null, i: null, n: 0, loose: null });
+      if (!m.v || m.v.size < data.byteLength) { if (m.v) m.v.destroy(); m.v = dev.createBuffer({ size: data.byteLength, usage: B.VERTEX | B.COPY_DST }); }
+      if (!m.i || m.i.size < index.byteLength) { if (m.i) m.i.destroy(); m.i = dev.createBuffer({ size: index.byteLength, usage: B.INDEX | B.COPY_DST }); }
+      dev.queue.writeBuffer(m.v, 0, data, 0, 9 * top); dev.queue.writeBuffer(m.i, 0, index, 0, used);
+      m.n = used; dirtyView = true;
+    }
+    function pick(key, stay) {                                   // stay: the angles to keep, when it is the same shape in other clay
+      const s = T.SHAPES[key], was = T.SHAPES[ctl.shape], other = key !== ctl.shape;
+      ctl.shape = key; ctl.pitch = stay && !s.floor ? stay.pitch : s.pitch || 0; ctl.yaw = stay ? stay.yaw : 0;
+      if (!stay) { if (other && (s.view || was.view)) goHome(); else if (!!was.floor !== !!s.floor) cam.to = null; }             // otherwise the visitor's view stays
+      freshAir = freshAir || (other && !stay); dirtyShape = true; syncUI();
+    }
+    const env = {
+      host, alive, ctl, ray, toScreen, pick, get size() { return [cssW, cssH]; },
+      hit(r) { sculpt(); return mold.skin.hit(r.o, r.d); },
+      reload() { mold.all = true; dirtyShape = dirtyView = true; },
+      changed(box) { mold.todo = K.join(mold.todo, box); mold.rough = true; dirtyView = true; },
+      settled() { if (mold.rough) dirtyShape = true; },
+      glow(i) { if (!mold.on) return; sculpt(); mold.skin.choose(i); pour(); },
+      focus(on) {
+        if (on === mold.on) return;
+        if (on) { host.touched(); before = { zoom: cam.zoom, to: cam.to }; mold.on = mold.all = true; glideTo(closeUp()); return; }
+        sculpt(); mold.skin.choose(-1); pour();
+        const key = ctl.shape, m = mold.mesh, old = meshes[key];
+        if (old) { if (mesh === old) { mesh = m; hangUp(); } scrap(old); }
+        meshes[key] = m; m.of = T.SHAPES[key]; mold.mesh = null; mold.on = false; dirtyShape = true;
+        glideTo(before);
+      },
+    };
 
     const hands = new Map();
     canvas.addEventListener("contextmenu", (e) => e.preventDefault(), alive);
     canvas.addEventListener("pointerdown", (e) => {
       if (hands.size >= 2) return;
-      hands.set(e.pointerId, { x: e.clientX, y: e.clientY, pan: e.button > 0 || e.shiftKey });
+      if (shop.busy) {                                           // one finger holds the clay or a knob already: if it has hardly moved, both belong to the camera
+        const was = shop.yields();
+        if (!was) return;
+        hands.set(was.id, { x: was.x, y: was.y, x0: was.x, y0: was.y });
+        try { canvas.setPointerCapture(was.id); } catch { /**/ }
+      }
+      const first = [...hands.values()][0];
+      if (first) first.two = true;
+      const clay = !first && !e.button && !e.shiftKey && shop.down(e);
+      hands.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, clay, two: !!first, pan: e.button > 0 || e.shiftKey });
       try { canvas.setPointerCapture(e.pointerId); } catch { /**/ }
-      canvas.dataset.cur = "grabbing"; host.touched();
+      canvas.dataset.cur = clay ? "clay" : "grabbing"; host.touched();
     }, alive);
     canvas.addEventListener("pointermove", (e) => {
       const p = hands.get(e.pointerId);
-      if (!p) return;
+      if (!p) { if (shop.on && !hands.size && e.pointerType === "mouse") canvas.dataset.cur = !shop.over(e) ? "grab" : shop.adding ? "add" : "clay"; return; }
       const dx = e.clientX - p.x, dy = e.clientY - p.y;
+      if (p.clay) { p.x = e.clientX; p.y = e.clientY; shop.drag(e); return; }
       if (hands.size === 1) { if (p.pan) pan(dx, dy); else turn(dx * 0.35, dy * 0.3); p.x = e.clientX; p.y = e.clientY; return; }
       const o = [...hands.entries()].find(([id]) => id !== e.pointerId)[1], before = Math.hypot(p.x - o.x, p.y - o.y);
       p.x = e.clientX; p.y = e.clientY;
@@ -407,10 +511,16 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       if (before > 8 && after > 8) zoom(after / before);
       pan(dx / 2, dy / 2);
     }, alive);
-    const release = (e) => { if (hands.delete(e.pointerId) && !hands.size) canvas.dataset.cur = "grab"; };
+    const release = (e) => {
+      const p = hands.get(e.pointerId), up = e.type === "pointerup";
+      if (!p) return;
+      hands.delete(e.pointerId);
+      if (!hands.size) canvas.dataset.cur = "grab";
+      if (p.clay) { if (up) shop.drop(); else shop.cancel(); } else if (up && !p.two && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 6) shop.tapAway();
+    };
     canvas.addEventListener("pointerup", release, alive);
     canvas.addEventListener("pointercancel", release, alive);
-    canvas.addEventListener("dblclick", goHome, alive);
+    canvas.addEventListener("dblclick", (e) => { if (!shop.over(e)) goHome(); }, alive);
     canvas.addEventListener("wheel", (e) => { e.preventDefault(); zoom(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 30 : 1), -120, 120) * 0.0016)); }, { passive: false, signal: life.signal });
     canvas.dataset.cur = "grab";
 
@@ -432,13 +542,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       range: () => host.ends(sl.visc).map((r) => u0Of(ctl.speed) * body.size / nuOf(VISC.set(r))).reverse(),
       set: (re) => { const [a, b] = host.ends(sl.visc).map(VISC.set); sl.visc.use(clamp(viscOf(u0Of(ctl.speed) * body.size / re), a, b)); },
     });
-    all("[data-shape3]").forEach((b) => b.addEventListener("click", () => {
-      const s = T.SHAPES[b.dataset.shape3], was = T.SHAPES[ctl.shape], floor = !!was.floor, other = b.dataset.shape3 !== ctl.shape;
-      ctl.shape = b.dataset.shape3; ctl.pitch = s.pitch || 0; ctl.yaw = 0;
-      if (other && (s.view || was.view)) goHome();              // otherwise the visitor's view stays
-      else if (floor !== !!s.floor) cam.to = null;
-      freshAir = freshAir || other; dirtyShape = true; syncUI();
-    }, alive));
+    all("[data-shape3]").forEach((b) => { if (!el("mine3").contains(b)) b.addEventListener("click", () => pick(b.dataset.shape3), alive); });      // the visitor's own ones: build3d.js
     all("[data-cut3]").forEach((b) => b.addEventListener("click", () => slice(b.dataset.cut3), alive));
     all("[data-level3]").forEach((b) => b.addEventListener("click", () => setLevel(+b.dataset.level3).catch(() => die("memory")), alive));
 
@@ -452,6 +556,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       sl.at.in.disabled = ctl.cut === "none"; el("row3-at").classList.toggle("is-off", ctl.cut === "none");
       for (const k in sl) host.paintSlider(sl[k], ctl[k]);
       notes();
+      if (shop) shop.ui();
       el("hint3-shape").textContent = t(!free ? "hint3_road" : T.SHAPES[ctl.shape].flock ? "hint3_geese" : "hint3_free");
       el("info3").textContent = g ? host.fill("info3", { card, grid: g.nx + " × " + g.ny + " × " + g.nz }) : "";
     }
@@ -486,7 +591,8 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     /* ---------------- one frame ---------------- */
     function resize() {
       const ratio = Math.min(2, root.devicePixelRatio || 1) * scale;
-      const w = Math.max(2, Math.round(canvas.clientWidth * ratio)), h = Math.max(2, Math.round(canvas.clientHeight * ratio));
+      cssW = canvas.clientWidth || 1; cssH = canvas.clientHeight || 1;
+      const w = Math.max(2, Math.round(cssW * ratio)), h = Math.max(2, Math.round(cssH * ratio));
       if (targets && canvas.width === w && canvas.height === h) return;
       canvas.width = w; canvas.height = h;
       if (targets) targets.forEach((x) => x.destroy());
@@ -614,11 +720,14 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
         if (Math.abs(left) <= 4) aim = null;
         host.paintSlider(sl.yaw, ctl.yaw);
       }
+      if (glide) glideOn();
       if (dangle && !host.paused) dirtyView = true;            // it swings even while the air waits
       const run = !host.paused && !host.hold && !busy;
       const turn = Math.min(0.1, Math.max(0, (now - lastTurn) / 1000)); lastTurn = now;
       if (dirtyShape && !busy) stamp();
+      else if (mold.on && mold.todo) { sculpt(); if (!busy && performance.now() - lastAir > Math.max(7000 / g.n, 6 * mold.cost)) stamp(false, true); }      // the clay follows the finger in every frame, the air as often as it can
       else if (skein && run && !own && settled() && skein.birds.move(turn)) { stamp(true); calmFrom = sim.steps; }
+      if (shop.on) shop.place();
       if (!run && !dirtyView) { readings(now); return; }
       dirtyView = false; frames++; sway(now);
       const enc = dev.createCommandEncoder();
@@ -650,6 +759,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     const KEEP = ["shape", "pitch", "yaw", "speed", "visc", "cut", "at"];
     function settle(o, view) {
       const floor = !!T.SHAPES[ctl.shape].floor;
+      glide = null;
       Object.assign(ctl, { push: false, lock: [] }, o); Object.assign(cam, HOME, { to: null }, view);
       if (floor !== !!T.SHAPES[ctl.shape].floor && !(view && view.to)) cam.to = null;
       aim = null; freshAir = dirtyShape = true; forget(); syncUI();
@@ -684,17 +794,20 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     const api = {
       frame, restart, goHome, show, back, state, slice, tame, turnTo(yaw) { aim = yaw; },
       enter() { active = true; dirtyView = true; lastFrame = performance.now(); spoken = ""; syncUI(); },
-      leave() { active = false; hands.clear(); if (own) back(); },
-      refresh() { dirtyView = true; lastRo = 0; spoken = ""; syncUI(); },     // language, theme, colour or a switch has changed
+      leave() { shop.stop(true); active = false; hands.clear(); if (own) back(); },
+      get shop() { return shop; },
+      refresh() { dirtyView = true; lastRo = 0; spoken = ""; syncUI(); shop.refresh(); },     // language, theme, colour or a switch has changed
       key(k, shift_) {
+        if (shop.key(k)) return true;
         const s = shift_ ? 12 : 4, way = { arrowleft: [s, 0], arrowright: [-s, 0], arrowup: [0, s], arrowdown: [0, -s] }[k];
         if (way) turn(way[0], way[1]); else if (k === "+" || k === "=") zoom(1.12); else if (k === "-") zoom(1 / 1.12); else if (k === "0") goHome(); else return false;
         return true;
       },
       // test hook: the state in numbers, and frames by hand in a hidden tab
-      debug: { ctl, cam, setLevel, dev, get sim() { return sim; }, get body() { return body; }, get force() { return force; }, get flock() { return skein && skein.birds; }, get loose() { return dangle && dangle.body; }, get stats() { return { n: g.n, perFrame, gpuMs, mlups: saved.mlups, scale, fps, card, complaint, settled: settled(), Re: reynolds() }; },
+      debug: { ctl, cam, setLevel, dev, mold, toScreen, ray, get sim() { return sim; }, get body() { return body; }, get force() { return force; }, get flock() { return skein && skein.birds; }, get loose() { return dangle && dangle.body; }, get stats() { return { n: g.n, perFrame, gpuMs, mlups: saved.mlups, scale, fps, card, complaint, settled: settled(), Re: reynolds() }; },
         async tick(k) { for (let i = 0; i < k; i++) { frame(performance.now()); await dev.queue.onSubmittedWorkDone(); } } },
     };
+    shop = root.WindTunnelBuild.create(env);
     await setLevel(ctl.level);
     return api;
   }

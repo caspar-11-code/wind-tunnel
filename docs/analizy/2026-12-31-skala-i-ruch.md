@@ -74,6 +74,15 @@ Opór samolotu rośnie w strumieniu śmigła z 1,59 na 1,88. Ciąg podajemy osob
   1,00, 1,05, 1,19, 1,36. Opór zmienił się o najwyżej 4%, a siła nośna na siatkach 64 i 96 o mniej niż 1%.
 - Kąt odrzutowca to teraz 12° zamiast 10°. Na siatce 48 przy 10° pracujące silniki zabierały tyle siły nośnej, że strona pokazałaby „brak”.
 
+## 4a. Koszt i testy
+
+Ruchome części spowalniają obliczenia na zintegrowanej karcie Intela o około 1%, a na RTX, która ma duży zapas, o 6-9% (siatka 64).
+
+Sprawdzone na obu kartach: siły każdego kształtu (`#forces`: 48 i 64 na Intelu, od 48 do 128 na RTX), skrajne wiatry (`#limits`), pytania i zadania 3D
+(`#quiz`: 48 i 64 na Intelu, 96 i 128 na RTX), ruch (`#moves`: 48 i 64 na Intelu, 48 i 96 na RTX, na 128 tylko odrzutowiec), w tym awionetka i odrzutowiec
+w dziesięciu ustawieniach w rzadkim powietrzu. Do tego w całości `verify-ui.js`, `verify-3d.js`, `verify-clay.js`, `verify-loose.js`, `verify-model.js`, `verify-quiz.js`
+i `verify-wide.js`.
+
 ## 5. Modele
 
 Cieńsze i szersze skrzydła gęsi, klucz trochę węższy (skrajne ptaki stały za blisko ściany), wentylator odrzutowca z łopatami i spiralą,

@@ -9,7 +9,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
    A lump is the shape while it is being worked on:
      floor   it stands on the road
-     parts   { k, at, size, turn, edge, soft, pair, color }, see sim3d.js
+     parts   { k, at, size, turn, edge, soft, pair, color, draw }, see sim3d.js
              pair: away from the middle it has a twin on the other side
      air     parts only the wind sees (stand-ins for the cow's tail)
      marks   spots of paint; loose: tail, udder, tongue
@@ -22,15 +22,19 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
 (function (root) {
   const T = typeof module !== "undefined" && module.exports ? require("./sim3d.js") : root.WindTunnel3D;
-  const KINDS = ["ball", "box", "disc", "wing"];              // the order is part of the saved text: add at the end only
+  const S2 = typeof module !== "undefined" && module.exports ? require("./sim.js") : root.WindTunnelSim;
+  const KINDS = ["ball", "box", "disc", "wing", "cut", "spin"];              // the order is part of the saved text: add at the end only
   const MIN = 0.012, MAX = 0.4;                               // half sizes; anything thinner would fall between the cells of the coarsest grid
   const MOST = 48;                                            // parts in one lump
+  const LINES = 8, DOTS = 96, ALL = 500;                      // drawings: outlines and points in one, points in the whole lump
+  const SHARP = 0.006, SOFT = 0.06;                           // the edge a new angular body gets; the widest joint
   const CLAY = "#d9a27e";                                     // the colour of a new lump
   const magnet = (p) => clamp(0.4 * p.size[2], 0.012, 0.03);  // this close to the middle a part jumps onto it and has no twin
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   // Where clay may be, in the shape's own coordinates: far enough from the walls, however the shape is turned.
   const room = (floor) => ({ lo: [-0.42, floor ? -0.004 : -0.35, -0.4], hi: [0.42, floor ? 0.7 : 0.35, 0.4] });
 
+  const drawn = (k) => k === "cut" || k === "spin";
   const copy = (p) => ({ ...p, at: p.at.slice(), size: p.size && p.size.slice(), turn: p.turn && p.turn.slice() });
   const reach = (p) => { const m = T.rotation(p.turn); return [0, 1, 2].map((r) => Math.abs(m[3 * r]) * p.size[0] + Math.abs(m[3 * r + 1]) * p.size[1] + Math.abs(m[3 * r + 2]) * p.size[2]); };
   const twinned = (p) => p.pair && (Math.abs(p.at[2]) > 1e-4 || !!p.turn[0] || !!p.turn[1]);
@@ -98,7 +102,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
   // The lump as a shape for sim3d.js, loose3d.js and the picture.
   function toShape(lump) {
-    const part = (p) => ({ k: p.k, at: p.at, size: p.size, turn: p.turn, edge: Math.min(p.edge, 0.98 * Math.min(...p.size)), soft: p.soft, color: p.color, twin: twinned(p) });
+    const part = (p) => ({ k: p.k, at: p.at, size: p.size, turn: p.turn, edge: Math.min(p.edge, 0.98 * Math.min(...p.size)), soft: p.soft, color: p.color, draw: p.draw, twin: twinned(p) });
     return {
       mine: true, floor: lump.floor, color: lump.parts[0].color, view: null,
       parts: [...lump.parts.map(part), ...lump.air.map((p) => ({ ...part(p), twin: false, flow: true }))],
@@ -117,16 +121,18 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     for (let a = 0; a < 3; a++) p.at[a] = r[a] * 2 >= R.hi[a] - R.lo[a] ? p.at[a] : clamp(at[a], Math.min(R.lo[a] + r[a], p.at[a]), Math.max(R.hi[a] - r[a], p.at[a]));
     carry(lump, i);
   }
+  // The axis that is always as long as axis a, because the body is round there: -1 when there is none.
+  const mate = (p, a) => (p.k === "disc" && a < 2 ? 1 - a : p.k === "spin" && a > 0 ? 3 - a : -1);
   const axisOf = (p, a) => { const m = T.rotation(p.turn); return [m[a], m[3 + a], m[6 + a]]; };
   // both ends move together: across the mirror when the part sits on it
   const even = (p, a) => p.pair && Math.abs(p.at[2]) < 1e-4 && Math.abs(axisOf(p, a)[2]) > 0.9;
   // Pulls one end of part i outwards by d along its own axis a; the other end stays. Returns how much of d there was room for.
   function stretch(lump, i, a, end, d) {
-    const p = lump.parts[i], size = p.size.slice(), at = p.at.slice(), dir = axisOf(p, a), both = even(p, a), round = p.k === "disc" && a < 2;
+    const p = lump.parts[i], size = p.size.slice(), at = p.at.slice(), dir = axisOf(p, a), both = even(p, a), too = mate(p, a);
     const least = Math.min(MIN, size[a]), slack = inside(p, lump.floor, 1e-6) ? 1e-6 : 1;                // what is already outside may stay there
     const go = (k) => {
       const v = clamp(size[a] + (both ? k : k / 2), least, MAX), grown = v - size[a];
-      p.size[a] = v; if (round) p.size[1 - a] = v;
+      p.size[a] = v; if (too >= 0) p.size[too] = v;
       for (let c = 0; c < 3; c++) p.at[c] = at[c] + (both ? 0 : dir[c] * end * grown);
       if (p.pair && p.at[2] < 0) p.at[2] = 0;
       return (both ? 1 : 2) * grown;
@@ -142,7 +148,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   }
   // A new half size for axis a of part i, around its middle; at a wall the part steps back as far as it can.
   function resize(lump, i, a, half) {
-    const p = lump.parts[i], R = room(lump.floor), was = p.size.slice(), most = (v) => { p.size[a] = v; if (p.k === "disc" && a < 2) p.size[1 - a] = v; const r = reach(p); return r.every((x, c) => 2 * x <= R.hi[c] - R.lo[c] + 1e-9); };
+    const p = lump.parts[i], R = room(lump.floor), was = p.size.slice(), too = mate(p, a), most = (v) => { p.size[a] = v; if (too >= 0) p.size[too] = v; const r = reach(p); return r.every((x, c) => 2 * x <= R.hi[c] - R.lo[c] + 1e-9); };
     let v = clamp(half, Math.min(MIN, was[a]), MAX);
     if (!most(v)) { let lo = Math.min(was[a], v), hi = v; for (let k = 0; k < 16; k++) { const mid = (lo + hi) / 2; if (most(mid)) lo = mid; else hi = mid; } most(v = lo); }
     const r = reach(p);
@@ -150,16 +156,129 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     carry(lump, i);
     return v;
   }
-  // A new ball half sunk into the clay at this point. Returns its number, or -1 when the lump is full.
-  function add(lump, at, normal, from) {
-    if (lump.parts.length >= MOST) return -1;
-    const near = lump.parts[from] || lump.parts[0], r = clamp(0.62 * Math.cbrt(near.size[0] * near.size[1] * near.size[2]), 0.026, 0.06);
-    const R = room(lump.floor), c = at.map((v, a) => clamp(v + 0.35 * r * normal[a], R.lo[a] + r, R.hi[a] - r)), side = c[2] < 0 ? -1 : 1;
-    lump.parts.push(newPart({ at: [c[0], c[1], near.pair ? Math.abs(c[2]) : c[2]], size: [r, r, r], soft: 0.7 * r, pair: near.pair, color: near.color }));
+  // The bodies one can choose from. Some are drawings that everybody needs: a wedge pulled out, a cone turned around.
+  const RAMP = [[[-1, -1], [1, -1], [1, 1]]], NOSE = [[[-1, 0], [1, 1], [1, -1]]];
+  const BODIES = {
+    ball: { k: "ball", form: [1, 1, 1] }, box: { k: "box", form: [0.85, 0.85, 0.85] }, tube: { k: "disc", form: [0.9, 0.9, 0.8] },
+    cone: { k: "spin", form: [1.2, 0.8, 0.8], draw: NOSE }, wedge: { k: "cut", form: [1.1, 0.7, 0.9], draw: RAMP }, wing: { k: "wing", form: [1.4, 0.24, 1.7] },
+  };
+  const bodyOf = (p) => (!drawn(p.k) ? { ball: "ball", box: "box", disc: "tube", wing: "wing" }[p.k] : p.k === "cut" && alike(p.draw, RAMP) ? "wedge" : p.k === "spin" && alike(p.draw, NOSE) ? "cone" : "draw");
+  const alike = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const dots = (lump) => lump.parts.reduce((n, p) => n + (p.draw ? p.draw.reduce((m, l) => m + l.length, 0) : 0), 0);
+  const heavy = (lump, draw, but) => !!draw && dots(lump) - (but && but.draw ? but.draw.reduce((m, l) => m + l.length, 0) : 0) + draw.reduce((m, l) => m + l.length, 0) > ALL;
+  // A new body half sunk into the clay at this point. Returns its number, or -1 when the lump is full.
+  function add(lump, at, normal, from, body = "ball") {
+    const o = BODIES[body];
+    if (lump.parts.length >= MOST || heavy(lump, o.draw)) return -1;
+    const near = lump.parts[from] || lump.parts[0], r = clamp(0.62 * Math.cbrt(near.size[0] * near.size[1] * near.size[2]), 0.026, 0.06), size = o.form.map((v) => Math.max(MIN, v * r));
+    const R = room(lump.floor), c = at.map((v, a) => clamp(v + 0.35 * size[a] * normal[a], R.lo[a] + size[a], R.hi[a] - size[a])), side = c[2] < 0 ? -1 : 1, round = body === "ball";
+    lump.parts.push(newPart({ k: o.k, draw: o.draw, at: [c[0], c[1], near.pair ? Math.abs(c[2]) : c[2]], size, edge: round || o.k === "wing" || o.k === "spin" ? 0 : SHARP, soft: round ? 0.7 * r : 0.2 * r, pair: near.pair, color: near.color }));
     const i = lump.parts.length - 1;
     move(lump, i, near.pair ? side : 1, c);
     return i;
   }
+  // Part i becomes another body of about the same size. draw: for a drawing of the visitor's own.
+  function become(lump, i, body, draw) {
+    const p = lump.parts[i], o = body === "draw" || body === "spin" ? { k: body === "spin" ? "spin" : "cut", draw } : BODIES[body], was = p.k;
+    if (heavy(lump, o.draw, p)) return false;
+    p.k = o.k; p.draw = o.draw;
+    if (p.k === "disc") p.size[0] = p.size[1] = Math.sqrt(p.size[0] * p.size[1]);
+    if (p.k === "spin") p.size[1] = p.size[2] = Math.sqrt(p.size[1] * p.size[2]);
+    if (p.k === "wing") p.size[1] = Math.max(MIN, Math.min(p.size[1], 0.16 * p.size[0]));
+    if (p.k !== was) {
+      p.edge = p.k === "box" || p.k === "disc" || p.k === "cut" ? SHARP : 0;
+      if (i) p.soft = p.k === "ball" ? Math.max(p.soft, 0.4 * Math.min(...p.size)) : Math.min(p.soft, 0.2 * Math.min(...p.size));
+    }
+    fit(lump, p); carry(lump, i);
+    return true;
+  }
+  // Brings a part back between the walls, smaller if it has to be.
+  function fit(lump, p) {
+    const R = room(lump.floor);
+    let r = reach(p);
+    const k = Math.min(1, ...r.map((v, a) => (R.hi[a] - R.lo[a]) / (2 * v)));
+    if (k < 1) { p.size = p.size.map((v) => Math.max(0.004, v * k * 0.999)); r = reach(p); }
+    for (let a = 0; a < 3; a++) p.at[a] = clamp(p.at[a], R.lo[a] + r[a], R.hi[a] - r[a]);
+    if (p.pair && p.at[2] < 0) p.at[2] = 0;
+  }
+  // Turns part i about one of the shape's axes, to this angle. False, and nothing changes, when it has no room to turn.
+  function turn(lump, i, axis, deg) {
+    const p = lump.parts[i], was = p.turn[axis], R = room(lump.floor), before = reach(p);
+    p.turn[axis] = clamp(deg, -180, 180);
+    const r = reach(p);
+    if (r.some((v, a) => 2 * v > R.hi[a] - R.lo[a] + 1e-9 && v > before[a] + 1e-9)) { p.turn[axis] = was; return false; }
+    for (let a = 0; a < 3; a++) if (2 * r[a] <= R.hi[a] - R.lo[a]) p.at[a] = clamp(p.at[a], Math.min(R.lo[a] + r[a], p.at[a] + Math.max(0, r[a] - before[a])), Math.max(R.hi[a] - r[a], p.at[a] - Math.max(0, r[a] - before[a])));
+    if (p.pair && p.at[2] < 0) p.at[2] = 0;
+    carry(lump, i);
+    return true;
+  }
+  // How sharp its edges are and how far it melts into the parts before it.
+  function finish(lump, i, o) {
+    const p = lump.parts[i];
+    if (o.edge !== undefined) p.edge = clamp(o.edge, 0, Math.min(0.1, 0.98 * Math.min(...p.size)));
+    if (o.soft !== undefined) p.soft = clamp(o.soft, 0, SOFT);
+  }
+
+  /* ---------------- drawings ---------------- */
+  const PI = Math.PI, ring = (n, f) => Array.from({ length: n }, (v, i) => f(i / n * 2 * PI));
+  const foil = () => {                                         // the profile of the sandbox, its nose to the wind
+    const up = [], low = [], n = 22;
+    for (let i = 0; i <= n; i++) { const x = (1 - Math.cos(PI * i / n)) / 2, m = S2.nacaCamber(x), h = S2.nacaThickness(x); up.push([2 * x - 1, 2 * (m + h)]); if (i && i < n) low.unshift([2 * x - 1, 2 * (m - h)]); }
+    return [...up, ...low];
+  };
+  // the ready-made flat shapes, the longer side from -1 to 1
+  const FLAT = {
+    circle: ring(48, (a) => [Math.cos(a), Math.sin(a)]), airfoil: foil(), square: [[-1, -1], [1, -1], [1, 1], [-1, 1]], ellipse: ring(48, (a) => [Math.cos(a), 0.385 * Math.sin(a)]),
+    triangle: [[-1, 0], [0.9, 1], [0.9, -1]], star: ring(10, (a) => { const r = Math.round(a / PI * 5) % 2 ? 0.45 : 1; return [r * Math.sin(a), r * Math.cos(a)]; }),
+  };
+  const awayFrom = (p, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy, k = l ? clamp(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l, 0, 1) : 0; return Math.hypot(p[0] - a[0] - k * dx, p[1] - a[1] - k * dy); };
+  // Leaves out the points of a closed outline that lie within `tol` of the line without them.
+  function thin(loop, tol) {
+    const keep = new Uint8Array(loop.length), n = loop.length;
+    let far = 0, d = -1;
+    loop.forEach((p, i) => { const v = Math.hypot(p[0] - loop[0][0], p[1] - loop[0][1]); if (v > d) { d = v; far = i; } });
+    keep[0] = keep[far] = 1;
+    const cut = (a, b) => { let m = -1, w = tol; for (let i = a + 1; i < b; i++) { const v = awayFrom(loop[i], loop[a], loop[b % n]); if (v > w) { w = v; m = i; } } if (m > 0) { keep[m] = 1; cut(a, m); cut(m, b); } };
+    cut(0, far); cut(far, n);
+    return loop.filter((p, i) => keep[i]);
+  }
+  // A line drawn by hand has a tremble. Points at equal steps, each the mean of its neighbours.
+  function calm(loop) {
+    const n = loop.length, len = [0];
+    for (let i = 0; i < n; i++) len.push(len[i] + Math.hypot(loop[(i + 1) % n][0] - loop[i][0], loop[(i + 1) % n][1] - loop[i][1]));
+    const all = len[n], count = clamp(Math.round(all / 0.006), 24, 400), out = [];
+    if (!(all > 0)) return loop;
+    for (let k = 0, i = 0; k < count; k++) { const at = all * k / count; while (len[i + 1] < at) i++; const f = (at - len[i]) / (len[i + 1] - len[i] || 1), a = loop[i], b = loop[(i + 1) % n]; out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]); }
+    return out.map((p, i) => [0, 1].map((c) => { let s = 0; for (let j = -2; j <= 2; j++) s += out[(i + j + count) % count][c] * (3 - Math.abs(j)); return s / 9; }));
+  }
+  // Outlines in the measure of the tunnel become a drawing and the place and size it had: { draw, at: [x, y], size: [x, y] }. Null when it is too small.
+  function flat(loops) {
+    let list = loops.map((l) => thin(l, 0.0004)).filter((l) => l.length > 2).slice(0, LINES);
+    const count = () => list.reduce((n, l) => n + l.length, 0);
+    for (let tol = 0.0008; count() > DOTS && tol < 0.02; tol *= 1.3) list = list.map((l) => thin(l, tol)).filter((l) => l.length > 2);
+    const over = Math.ceil(count() / (DOTS - LINES)); if (count() > DOTS) list = list.map((l) => l.filter((p, i) => i % over === 0)).filter((l) => l.length > 2);       // a scribble: every so many points
+    if (!list.length) return null;
+    const all = list.flat(), lo = [0, 1].map((c) => Math.min(...all.map((p) => p[c]))), hi = [0, 1].map((c) => Math.max(...all.map((p) => p[c]))), at = [0, 1].map((c) => (lo[c] + hi[c]) / 2), size = [0, 1].map((c) => (hi[c] - lo[c]) / 2);
+    if (size.some((v) => v < MIN * 0.8)) return null;
+    const grid = (v) => Math.round(clamp(v, -1, 1) * 2047) / 2047;
+    return { draw: list.map((l) => l.map((p) => [0, 1].map((c) => grid((p[c] - at[c]) / size[c])))), at, size: size.map((v) => Math.min(MAX, Math.max(MIN, v))) };
+  }
+  // Puts a drawing into the lump where it was drawn, or in place of the drawing of part i.
+  function sketch(lump, loops, spin, i) {
+    const f = flat(loops), old = i >= 0 ? lump.parts[i] : null;
+    if (!f || (!old && lump.parts.length >= MOST) || heavy(lump, f.draw, old)) return -1;
+    const k = spin ? "spin" : "cut", deep = clamp(0.4 * Math.max(...f.size), 0.03, 0.12), first = lump.parts[0];
+    const p = old || newPart({ color: first.color, soft: 0.006, turn: [0, 0, 0] });
+    const depth = old && old.k === "cut" ? old.size[2] : deep;
+    Object.assign(p, { k, draw: f.draw, at: [f.at[0], f.at[1], old ? old.at[2] : 0], size: [f.size[0], f.size[1], spin ? f.size[1] : depth], edge: spin ? 0 : Math.min(SHARP, 0.5 * Math.min(...f.size)) });
+    if (!old) lump.parts.push(p);
+    const n = old ? i : lump.parts.length - 1;
+    fit(lump, p); carry(lump, n);
+    return n;
+  }
+  // The outlines of a drawn part where they are in the shape, to go on drawing.
+  const lines = (p) => p.draw.map((l) => l.map(([x, y]) => [p.at[0] + x * p.size[0], p.at[1] + y * p.size[1]]));
+
   function remove(lump, i) {
     if (lump.parts.length < 2) return false;
     lump.parts.splice(i, 1);
@@ -191,6 +310,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       if (turned) p.turn.forEach((v) => n16(v * 10));
       if (p.edge) n8(p.edge * FINE);
       if (p.soft) n8(p.soft * FINE);
+      if (drawn(p.k)) { n8(p.draw.length); for (const l of p.draw) { n8(l.length); for (const q of l) { const [x, y] = q.map((v) => clamp(Math.round(v * 2047), -2047, 2047) + 2048); b.push(x >> 4, (x & 15) << 4 | y >> 8, y & 255); } } }       // 12 bits for each number
     };
     n8(lump.parts.length); lump.parts.forEach(part);
     n8(lump.air.length); lump.air.forEach((p) => { part(p); hold(p); });
@@ -203,7 +323,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   // Back from text. A link may come from anywhere, so nothing in it is trusted: null when it is not a sound lump.
   function decode(code) {
     try {
-      if (typeof code !== "string" || !/^[\w-]{20,6000}$/.test(code)) return null;
+      if (typeof code !== "string" || !/^[\w-]{20,8000}$/.test(code)) return null;
       const raw = atob(code.replace(/-/g, "+").replace(/_/g, "/")), bad = () => { throw new Error("not a shape"); };
       let i = 0;
       const n8 = () => (i < raw.length ? raw.charCodeAt(i++) : bad()), n16 = () => { const v = n8() << 8 | n8(); return v > 32767 ? v - 65536 : v; };
@@ -214,14 +334,18 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       const near = (at) => (at.every((v) => Math.abs(v) <= 0.9) ? at : bad());
       const part = () => {
         const f = n8(), color = hue(n8()), k = KINDS[f & 15] || bad(), at = near(spot()), s = size(0.004);
-        return newPart({ k, pair: !!(f & 16), color, at, size: s, turn: f & 32 ? [n16() / 10, n16() / 10, n16() / 10] : [0, 0, 0], edge: f & 64 ? n8() / FINE : 0, soft: f & 128 ? n8() / FINE : 0 });
+        const p = newPart({ k, pair: !!(f & 16), color, at, size: s, turn: f & 32 ? [n16() / 10, n16() / 10, n16() / 10] : [0, 0, 0], edge: f & 64 ? n8() / FINE : 0, soft: f & 128 ? n8() / FINE : 0 });
+        if (!drawn(k)) return p;
+        p.draw = Array.from({ length: upTo(LINES, 1) }, () => Array.from({ length: upTo(DOTS, 3) }, () => { const u = n8(), v = n8(), w = n8(), q = [(u << 4 | v >> 4) - 2048, ((v & 15) << 8 | w) - 2048]; return q.every((x) => Math.abs(x) <= 2047) ? q.map((x) => x / 2047) : bad(); }));
+        if (p.draw.reduce((n, l) => n + l.length, 0) > DOTS || (k === "spin" && Math.abs(s[1] - s[2]) > 1e-3)) bad();
+        return p;
       };
       const parts = Array.from({ length: upTo(MOST, 1) }, part);
       const hold = () => { const v = n8(); return (v & 127) < parts.length ? { hold: v & 127, side: v & 128 ? -1 : 1 } : bad(); };
       const air = Array.from({ length: upTo(16) }, () => ({ ...part(), ...hold() }));
       const marks = Array.from({ length: upTo(64) }, () => { const f = n8(); return { color: hue(f), twin: !!(f & 16), at: near(spot()), size: size(0.0005), ...hold() }; });
       const loose = Array.from({ length: upTo(8) }, () => ({ id: upTo(T.SHAPES.cow.loose.length - 1), at: near(spot()), ...hold() }));
-      if (i !== raw.length || !parts.every((p) => inside(p, floor, 0.03))) return null;
+      if (i !== raw.length || dots({ parts }) > ALL || !parts.every((p) => inside(p, floor, 0.03))) return null;
       return hang({ floor, parts, air, marks, loose });
     } catch { return null; }
   }
@@ -378,13 +502,16 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   /* ---------------- a small picture for the list ---------------- */
   // Seen from the side, far parts first: simple figures the page turns into SVG. y points down, as on a page.
   function outline(lump) {
-    const list = lump.parts.map((p) => ({ k: p.k, x: p.at[0], y: -p.at[1], a: p.size[0], b: p.k === "disc" ? p.size[0] : p.size[1], turn: -p.turn[2], color: p.color, z: Math.abs(p.at[2]) + p.size[2] })).sort((a, b) => a.z - b.z);
+    const list = lump.parts.map((p) => {
+      const lean = !!(p.turn[0] || p.turn[1]), r = lean ? reach(p) : p.size;       // turned out of the picture: about as much as it covers
+      return { k: lean && p.k !== "ball" ? "box" : p.k, x: p.at[0], y: -p.at[1], a: r[0], b: r[1], turn: lean ? 0 : -p.turn[2], color: p.color, z: Math.abs(p.at[2]) + r[2], path: !lean && p.draw ? p.draw.map((l) => l.map(([x, y]) => [x * p.size[0], -y * p.size[1]])) : null };
+    }).sort((a, b) => a.z - b.z);
     const lo = [1, 1], hi = [-1, -1];
     for (const f of list) { const r = f.turn * Math.PI / 180, w = Math.hypot(f.a * Math.cos(r), f.b * Math.sin(r)), v = Math.hypot(f.a * Math.sin(r), f.b * Math.cos(r)); lo[0] = Math.min(lo[0], f.x - w); hi[0] = Math.max(hi[0], f.x + w); lo[1] = Math.min(lo[1], f.y - v); hi[1] = Math.max(hi[1], f.y + v); }
     return { list, box: [lo[0], lo[1], hi[0] - lo[0], hi[1] - lo[1]] };
   }
 
-  const api = { KINDS, MIN, MAX, MOST, magnet, room, reach, twinned, fresh, fromShape, single, toShape, copy, move, stretch, resize, add, remove, mirror, even, axisOf, around, join, encode, decode, history, skin, outline };
+  const api = { KINDS, MIN, MAX, MOST, SOFT, DOTS, LINES, FLAT, BODIES, bodyOf, become, turn, finish, flat, calm, sketch, lines, mate, magnet, room, reach, twinned, fresh, fromShape, single, toShape, copy, move, stretch, resize, add, remove, mirror, even, axisOf, around, join, encode, decode, history, skin, outline };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WindTunnelClay = api;
 })(typeof window !== "undefined" ? window : this);

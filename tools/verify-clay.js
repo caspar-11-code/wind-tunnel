@@ -23,7 +23,8 @@ function sound(lump, was) {
     if (r.some((v, a) => p.at[a] - v < R.lo[a] - 1e-4 || p.at[a] + v > R.hi[a] + 1e-4)) bad.push(i + " outside " + p.at.map((v) => v.toFixed(3)) + " r " + r.map((v) => v.toFixed(3)));
     if (p.size.some((v) => v < was - 1e-9 || v > K.MAX + 1e-9)) bad.push(i + " size " + p.size);
     if (p.pair && p.at[2] < 0) bad.push(i + " a twin on the wrong side");
-    if (p.k === "disc" && !near(p.size[0], p.size[1], 1e-9)) bad.push(i + " an oval disc");
+    if ((p.k === "disc" && !near(p.size[0], p.size[1], 1e-9)) || (p.k === "spin" && !near(p.size[1], p.size[2], 1e-9))) bad.push(i + " an oval " + p.k);
+    if ((p.k === "cut" || p.k === "spin") !== !!p.draw) bad.push(i + " " + p.k + " and its drawing");
   });
   for (const h of [...lump.air, ...lump.marks, ...lump.loose]) if (!lump.parts[h.hold] || !h.at.every(Number.isFinite)) bad.push("something hangs on nothing");
   return bad;
@@ -62,7 +63,7 @@ function series(name, seed, steps) {
   skin.update(compiled(lump), lump.floor);
   const times = [], done = {};
   for (let s = 0; s < steps; s++) {
-    const what = ["move", "move", "stretch", "stretch", "resize", "add", "add", "remove", "mirror"][pick(9)], i = pick(lump.parts.length);
+    const what = ["move", "move", "stretch", "stretch", "resize", "add", "add", "remove", "mirror", "become", "turn", "turn", "finish", "sketch"][pick(14)], i = pick(lump.parts.length);
     let box = null, whole = false;
     done[what] = (done[what] || 0) + 1;
     if (what === "add") {
@@ -70,12 +71,22 @@ function series(name, seed, steps) {
       if (!hit) { notes.push("no clay where part " + i + " is"); continue; }
       if (Math.abs(skin.clay.dist(...hit.at)) > 0.007)               // a ray that only brushes the clay stops within one cell of it
         notes.push("the ray stopped " + skin.clay.dist(...hit.at) + " from the skin");
-      const k = K.add(lump, hit.at, hit.normal, hit.id);
+      const k = K.add(lump, hit.at, hit.normal, hit.id, Object.keys(K.BODIES)[pick(6)]);
       if (k < 0) continue;
       box = K.around(lump, k);
     } else if (what === "remove") { if (K.remove(lump, i)) whole = true; else if (lump.parts.length > 1) notes.push("a part would not go"); }
     else if (what === "mirror") { K.mirror(lump, i, !lump.parts[i].pair, r() < 0.5 ? 1 : -1); whole = true; }
-    else {
+    else if (what === "sketch") {
+      const c = [some(0.25), lump.floor ? 0.3 + some(0.2) : some(0.2)], n = 3 + pick(30), w = 0.03 + 0.2 * r(), loop = (k) => Array.from({ length: n }, (v, j) => { const a = j / n * 2 * Math.PI, q = k * w * (0.6 + 0.4 * r()); return [c[0] + q * Math.cos(a), c[1] + q * Math.sin(a)]; });
+      const k = K.sketch(lump, r() < 0.3 ? [loop(1), loop(0.4)] : [loop(1)], r() < 0.4, r() < 0.2 && lump.parts[i].draw ? i : -1);
+      if (k < 0) continue;
+      whole = true;
+    } else if (what === "become" || what === "turn" || what === "finish") {
+      const before = K.around(lump, i), p = lump.parts[i];
+      if (what === "become") K.become(lump, i, Object.keys(K.BODIES)[pick(6)]); else if (what === "turn") K.turn(lump, i, pick(3), Math.round(some(180))); else K.finish(lump, i, r() < 0.5 ? { edge: r() * 0.05 } : { soft: r() * K.SOFT });
+      if (p.size.some((v) => v < 0.004)) notes.push("too thin after " + what);
+      box = K.join(before, K.around(lump, i));
+    } else {
       const before = K.around(lump, i), p = lump.parts[i], side = K.twinned(p) && r() < 0.5 ? -1 : 1;
       if (what === "move") { const far = r() < 0.2 ? 1 : 0.08; K.move(lump, i, side, [p.at[0] + some(far), p.at[1] + some(far), side * p.at[2] + some(far)]); }
       else if (what === "stretch") {
@@ -149,6 +160,35 @@ else (async () => {
   check("4000 damaged links: refused, or a sound shape, never an error", !wrong.length, wrong.length ? wrong.slice(0, 3) : opened + " still opened");
   check("nonsense is refused", ["", "x", "#", null, undefined, 5, "A".repeat(7000), "AQABAAAA", whole.slice(4), whole + "AA", " " + whole, "<script>alert(1)</script>"].every((c) => K.decode(c) === null));
   const paint = K.decode(whole); check("colours from a link are only colours", paint.parts.every((p) => /^#[0-9a-f]{6}$/.test(p.color)));
+
+  // ---- bodies: the drawn ones against the same ones by formula
+  { const g = T.grid(64), at0 = { at: [0, 0, 0], color: "#d9a27e" }, fills = (part) => { const s = { color: "#d9a27e", parts: [{ ...at0, ...part }] }; return T.voxelize(g, T.compile(s), T.pose(s, 0, 0)); };
+    const differ = (a, b) => { let d = 0, all = 0; for (let i = 0; i < a.length; i++) { d += a[i] !== b[i]; all += b[i]; } return { d, all }; }, volume = (a) => a.reduce((n, v) => n + v, 0) / 64 ** 3;
+    let d = differ(fills({ k: "cut", draw: [K.FLAT.square], size: [0.21, 0.13, 0.1], edge: 0.02, turn: [0, 0, 25] }), fills({ k: "box", size: [0.21, 0.13, 0.1], edge: 0.02, turn: [0, 0, 25] })); check("a square pulled out is a box", d.d <= d.all * 0.02, d);
+    d = differ(fills({ k: "spin", draw: [K.FLAT.circle], size: [0.3, 0.12, 0.12] }), fills({ k: "ball", size: [0.3, 0.12, 0.12] })); check("a circle turned around is a ball", d.d <= d.all * 0.02, d);
+    const cone = volume(fills({ k: "spin", draw: K.BODIES.cone.draw, size: [0.3, 0.2, 0.2] })), want = Math.PI * 0.04 * 0.6 / 3, ramp = volume(fills({ k: "cut", draw: K.BODIES.wedge.draw, size: [20 / 64, 12 / 64, 10 / 64] })), pipe = volume(fills({ k: "cut", draw: [K.FLAT.circle, K.FLAT.circle.map(([x, y]) => [x / 2, y / 2])], size: [0.2, 0.2, 0.2] }));
+    check("a cone, a wedge and a pipe with a hole hold as much as they should", near(cone / want, 1, 0.03) && near(ramp / (4 * 20 * 12 * 10 / 64 ** 3), 1, 0.03) && near(pipe / (Math.PI * 0.03 * 0.4), 1, 0.03), { cone, want, ramp, pipe });
+    // the table against the distance worked out line by line
+    const draw = [K.FLAT.star, [[-0.2, -0.2], [0.2, -0.2], [0, 0.2]]], size = [0.33, 0.27, 0.9], c = T.compile({ color: "#d9a27e", parts: [{ k: "cut", at: [0, 0, 0], size, draw, color: "#d9a27e" }] }), rnd = dice(4); let worst = 0, signs = 0;
+    for (let k = 0; k < 3000; k++) {
+      const x = (rnd() - 0.5) * 0.8, y = (rnd() - 0.5) * 0.68; let m = 9, odd = false;
+      for (const l of draw) l.forEach((a, i) => { const b = l[(i + 1) % l.length], A = [a[0] * size[0], a[1] * size[1]], B = [b[0] * size[0], b[1] * size[1]], ex = B[0] - A[0], ey = B[1] - A[1], f = Math.max(0, Math.min(1, ((x - A[0]) * ex + (y - A[1]) * ey) / (ex * ex + ey * ey))); m = Math.min(m, Math.hypot(x - A[0] - f * ex, y - A[1] - f * ey)); if ((A[1] > y) !== (B[1] > y) && x < A[0] + (y - A[1]) / (B[1] - A[1]) * ex) odd = !odd; });
+      const v = c.dist(x, y, 0); worst = Math.max(worst, Math.abs(Math.abs(v) - m)); if ((v < 0) !== odd && m > 0.004) signs++;
+    }
+    check("a star with a hole: the distances are right to half a millimetre", worst < 0.005 && !signs, { worst, signs }); }
+  // ---- drawings by hand
+  { const l = K.fresh(), hand = Array.from({ length: 300 }, (v, i) => { const a = i / 300 * 2 * Math.PI; return [0.05 + (0.2 + 0.002 * Math.sin(40 * a)) * Math.cos(a), -0.02 + (0.12 + 0.002 * Math.sin(37 * a)) * Math.sin(a)]; }), i = K.sketch(l, [K.calm(hand)], false, -1), p = l.parts[i], dots = p.draw[0].length;
+    check("a line with a tremble becomes a calm outline where it was drawn", i === 1 && near(p.at[0], 0.05, 0.004) && near(p.at[1], -0.02, 0.004) && near(p.size[0], 0.2, 0.006) && near(p.size[1], 0.12, 0.006) && dots >= 16 && dots <= K.DOTS, { at: p.at, size: p.size, dots });
+    const back = K.lines(p)[0]; check("its lines come back to the same place", back.every(([x, y]) => near(Math.hypot((x - 0.05) / 0.2, (y + 0.02) / 0.12), 1, 0.05)));
+    const j = K.sketch(l, [back.map(([x, y]) => [x, y + 0.05])], true, i); check("drawn again it stays the same part, now turned around", j === i && l.parts.length === 2 && p.k === "spin" && near(p.size[1], p.size[2], 1e-9) && near(p.at[1], 0.03, 0.005) && !sound(l, K.MIN).length, p);
+    check("a dot is no drawing, and neither is a line", K.sketch(l, [[[0, 0], [0.001, 0], [0, 0.001]]], false, -1) === -1 && K.sketch(l, [[[0, 0], [0.2, 0.0], [0.1, 0.0]]], false, -1) === -1 && K.sketch(l, [], false, -1) === -1);
+    const wild = Array.from({ length: 400 }, (v, i) => [0.3 * Math.sin(i * 1.7), 0.3 * Math.cos(i * 2.9)]), w = K.sketch(l, [wild, wild.map(([x, y]) => [y, x])], false, -1); check("a scribble is cut down to what a link can carry", w > 0 && l.parts[w].draw.flat().length <= K.DOTS && K.encode(K.decode(K.encode(l))) === K.encode(l));
+    let n = 0; while (K.sketch(l, [wild], false, -1) >= 0) n++; check("a lump takes drawings until its text would be too long, and it can still be read", n > 3 && K.encode(l).length < 8000 && !!K.decode(K.encode(l)), { n, text: K.encode(l).length }); }
+  // ---- turning and joints
+  { const l = K.fresh(), p = l.parts[0]; K.become(l, 0, "box"); check("the lump becomes a box with sharp edges and stays as large", p.k === "box" && near(p.size[0], 0.14, 1e-9) && p.edge > 0 && p.edge < 0.01);
+    K.turn(l, 0, 2, 30); check("turned by thirty degrees, seen from the side", near(p.turn[2], 30, 1e-9) && T.compile(K.toShape(l), true).dist(0.14 * Math.cos(Math.PI / 6), 0.14 * Math.sin(Math.PI / 6), 0) < 0.001);
+    p.size = [0.4, 0.05, 0.05]; K.turn(l, 0, 2, 0); check("a long part does not turn into the ceiling", !K.turn(l, 0, 2, 90) && p.turn[2] === 0 && K.turn(l, 0, 1, 60) && !sound(l, K.MIN).length, p);
+    check("every body can become every other", Object.keys(K.BODIES).every((a) => Object.keys(K.BODIES).every((b) => { const q = K.fresh(); K.become(q, 0, a); K.become(q, 0, b); return K.bodyOf(q.parts[0]) === b && !sound(q, K.MIN).length && K.encode(K.decode(K.encode(q))) === K.encode(q); }))); }
 
   // ---- a soft joint may swell out of the room, the skin stays closed
   { const l = K.fresh(), s = K.skin(); Object.assign(l.parts[0], { at: [-0.312, 0, 0.009], size: [0.012, 0.35, 0.39], soft: 0.042 }); s.update(compiled(l), false); const m = mesh(s); check("a huge thin plate against the wall has a closed skin", m.open === 0 && m.vol > 0, m); }

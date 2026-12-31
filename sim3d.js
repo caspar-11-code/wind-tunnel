@@ -54,7 +54,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
   /* ---------------- clay ---------------- */
   // part: { k, at, size, turn, edge, soft, twin, color }
-  //   k      "ball" (ellipsoid), "box", "disc" (a wheel, axis along z), "wing" (a cambered profile)
+  //   k      "ball" (ellipsoid), "box", "disc" (a wheel, axis along z), "wing" (a cambered profile),
+  //          "cut" (a drawing seen from the side, pulled out along z), "spin" (its upper half turned around the x axis)
+  //   draw   for those two: closed outlines [[x, y], ...] within -1..1; one inside another is a hole
   //   at     centre; size: half sizes along x, y, z; turn: degrees about x, y, z
   //   edge   radius of the rounded edges (box, disc); soft: how far it melts into the parts before it
   //   twin   the same part once more, mirrored to the other side (z -> -z)
@@ -94,13 +96,57 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const flat = out > 0 ? Math.sqrt(out * out + (dy > 0 ? dy * dy : 0)) : dy * 0.92;
     return Math.max(flat, Math.abs(z) - s[2]);
   }
-  const KIND = { ball: 0, box: 1, disc: 2, wing: 3 };
+  // A drawing becomes a table of distances once, and then a body with sixty corners costs as much as a ball.
+  const RIM = 0.08, CELL = 0.0065, tables = new WeakMap();    // how far around the drawing the table goes, and its step
+  function table(draw, sx, sy, spin) {
+    const made = tables.get(draw) || [], key = sx + " " + sy + " " + spin, old = made.find((t) => t.key === key);
+    if (old) return old;
+    const walls = [], x0 = -sx - RIM, y0 = spin ? 0 : -sy - RIM, nx = Math.ceil(2 * (sx + RIM) / CELL) + 2, ny = Math.ceil((spin ? sy + RIM : 2 * (sy + RIM)) / CELL) + 2;
+    for (const loop of draw) {
+      let pts = loop.map(([x, y]) => [x * sx, y * sy]);
+      if (spin) {                                              // only what is above the axis
+        const cut = [];
+        pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length]; if (a[1] >= 0) cut.push(a); if ((a[1] < 0) !== (b[1] < 0) && a[1] !== 0 && b[1] !== 0) cut.push([a[0] + (b[0] - a[0]) * a[1] / (a[1] - b[1]), 0]); });
+        pts = cut;
+      }
+      pts.forEach((a, i) => { const b = pts[(i + 1) % pts.length]; if (a[0] !== b[0] || a[1] !== b[1]) walls.push([a[0], a[1], b[0], b[1]]); });
+    }
+    const skin = spin ? walls.filter((w) => w[1] > 0 || w[3] > 0) : walls;       // a line along the axis is inside the body, not on its skin
+    const val = new Float32Array(nx * ny), B = 8, half = B / 2 * CELL * Math.SQRT2;
+    const far = (w, x, y) => { const dx = w[2] - w[0], dy = w[3] - w[1], k = Math.max(0, Math.min(1, ((x - w[0]) * dx + (y - w[1]) * dy) / (dx * dx + dy * dy))), a = x - w[0] - k * dx, b = y - w[1] - k * dy; return Math.sqrt(a * a + b * b); };
+    for (let yb = 0; yb < ny; yb += B) for (let xb = 0; xb < nx; xb += B) {
+      const cx = x0 + (xb + B / 2) * CELL, cy = y0 + (yb + B / 2) * CELL, d = skin.map((w) => far(w, cx, cy)), least = Math.min(...d) + 2 * half, close = skin.filter((w, i) => d[i] <= least);
+      for (let y = yb; y < Math.min(ny, yb + B); y++) for (let x = xb; x < Math.min(nx, xb + B); x++) { let m = 9; for (const w of close) m = Math.min(m, far(w, x0 + x * CELL, y0 + y * CELL)); val[x + nx * y] = m; }
+    }
+    for (let y = 0; y < ny; y++) {                             // inside after an odd number of lines
+      const py = y0 + y * CELL, xs = walls.filter((w) => (w[1] <= py) !== (w[3] <= py)).map((w) => w[0] + (w[2] - w[0]) * (py - w[1]) / (w[3] - w[1])).sort((a, b) => a - b);
+      for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.ceil((xs[k] - x0) / CELL)); x < nx && x0 + x * CELL < xs[k + 1]; x++) val[x + nx * y] *= -1;
+    }
+    const t = { key, val, nx, ny, x0, y0, sx, sy };
+    tables.set(draw, [t, ...made.slice(0, 3)]);
+    return t;
+  }
+  function flatDist(t, x, y) {
+    const u = (x - t.x0) / CELL, v = (y - t.y0) / CELL;
+    if (u >= 0 && v >= 0 && u < t.nx - 1 && v < t.ny - 1) {
+      const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = i + t.nx * j, d = t.val;
+      return (d[k] * (1 - a) + d[k + 1] * a) * (1 - b) + (d[k + t.nx] * (1 - a) + d[k + t.nx + 1] * a) * b;
+    }
+    const X = Math.max(0, Math.abs(x) - t.sx), Y = Math.max(0, Math.abs(y) - t.sy);       // far away the box around it will do
+    return Math.sqrt(X * X + Y * Y);
+  }
+  function cutDist(x, y, z, p) {
+    const e = p.e, a = flatDist(p.t, x, y) + e, c = Math.abs(z) - p.s[2] + e, u = Math.max(a, 0), v = Math.max(c, 0);
+    return Math.sqrt(u * u + v * v) + Math.min(Math.max(a, c), 0) - e;
+  }
+  const drawnDist = (x, y, z, p) => (p.kind === 4 ? cutDist(x, y, z, p) : flatDist(p.t, x, Math.sqrt(y * y + z * z)));
+  const KIND = { ball: 0, box: 1, disc: 2, wing: 3, cut: 4, spin: 5 };
   // The distance from one part, in its own axes. One plain function instead of a table of them: twice as fast.
   function local(p, x, y, z) {
     const at = p.at, m = p.m, X = x - at[0], Y = y - at[1], Z = z - at[2];
-    if (p.even) return p.kind === 0 ? ballDist(X, Y, Z, p.s) : p.kind === 3 ? wingDist(X, Y, Z, p.s) : p.kind === 1 ? boxDist(X, Y, Z, p.s, p.e) : discDist(X, Y, Z, p.s, p.e);
+    if (p.even) return p.kind === 0 ? ballDist(X, Y, Z, p.s) : p.kind === 3 ? wingDist(X, Y, Z, p.s) : p.kind === 1 ? boxDist(X, Y, Z, p.s, p.e) : p.kind === 2 ? discDist(X, Y, Z, p.s, p.e) : drawnDist(X, Y, Z, p);
     const a = m[0] * X + m[3] * Y + m[6] * Z, b = m[1] * X + m[4] * Y + m[7] * Z, c = m[2] * X + m[5] * Y + m[8] * Z;
-    return p.kind === 0 ? ballDist(a, b, c, p.s) : p.kind === 1 ? boxDist(a, b, c, p.s, p.e) : p.kind === 2 ? discDist(a, b, c, p.s, p.e) : wingDist(a, b, c, p.s);
+    return p.kind === 0 ? ballDist(a, b, c, p.s) : p.kind === 1 ? boxDist(a, b, c, p.s, p.e) : p.kind === 2 ? discDist(a, b, c, p.s, p.e) : p.kind === 3 ? wingDist(a, b, c, p.s) : drawnDist(a, b, c, p);
   }
 
   // `skin`: the shape for the picture. Parts marked `flow` are only in the air (a thick stand-in for something thin or
@@ -115,7 +161,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         const m = rotation(turn), soft = p.soft || 0;
         const reach = [0, 1, 2].map((r) => Math.abs(m[3 * r]) * p.size[0] + Math.abs(m[3 * r + 1]) * p.size[1] + Math.abs(m[3 * r + 2]) * p.size[2]
           + (p.k === "wing" ? 0.08 * p.size[0] : 0) + soft * 0.5);
-        parts.push({ id, side, even: !turn[0] && !turn[1] && !turn[2], bird: p.bird || 0, home: at.slice(), kind: KIND[p.k], s: Float64Array.from(p.size), e: p.edge || 0, soft, at: Float64Array.from(at), m: Float64Array.from(m), reach, color: shade(p.color || shape.color) });
+        parts.push({ id, side, even: !turn[0] && !turn[1] && !turn[2], bird: p.bird || 0, home: at.slice(), kind: KIND[p.k], s: Float64Array.from(p.size), e: p.edge || 0, t: p.draw ? table(p.draw, p.size[0], p.size[1], p.k === "spin") : null, soft, at: Float64Array.from(at), m: Float64Array.from(m), reach, color: shade(p.color || shape.color) });
       }
     }
     const lo = [0, 0, 0], hi = [0, 0, 0];
@@ -146,7 +192,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
           const X = x - p.at[0], Y = y - p.at[1], Z = z - p.at[2], m = p.m, s = p.s, a = m[0] * X + m[3] * Y + m[6] * Z, b = m[1] * X + m[4] * Y + m[7] * Z, c = m[2] * X + m[5] * Y + m[8] * Z;
           if (p.kind === 0) { const A = a / s[0], B = b / s[1], C = c / s[2]; v = (Math.sqrt(A * A + B * B + C * C) - 1) * Math.min(s[0], s[1], s[2]); }
           else { const A = Math.max(0, Math.abs(a) - s[0]), B = Math.max(0, Math.abs(b) - 1.02 * s[1] - 0.06 * s[0] - 0.0045), C = Math.max(0, Math.abs(c) - s[2]); v = Math.sqrt(A * A + B * B + C * C); }       // the box around the wing; inside it anything is possible
-        } else v = local(p, x, y, z);
+        } else { v = local(p, x, y, z); if (p.kind > 3) v = v > 0 ? Math.max(0, v - CELL) : Math.min(0, v + CELL); }       // between the points of its table a drawing is that exact
         out = Math.min(out, v); deep = Math.min(deep, v); melt = Math.max(melt, p.soft);
       }
       return deep < 0 ? deep : Math.max(0, list.length > 1 ? out - melt / 2 : out);

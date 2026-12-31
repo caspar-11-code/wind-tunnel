@@ -98,6 +98,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5.2v13.600M5.200 12h13.600"/></symbol>
     <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8.400 5.200 4.200 9.400l4.200 4.200"/><path d="M4.600 9.400h9.200a5.200 5.200 0 0 1 0 10.400H9.400"/></symbol>
     <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15.600 5.200 4.200 4.200-4.200 4.200"/><path d="M19.400 9.400h-9.200a5.200 5.200 0 0 0 0 10.400h4.400"/></symbol>
+    <symbol id="i-rim" viewBox="0 0 24 24"><path d="M4.500 20V13A8.500 8.500 0 0 1 13 4.500h7"/><path d="M4.500 8.800V4.500h4.300" stroke-dasharray="2.100 2.100"/></symbol>
+    <symbol id="i-rim-sharp" viewBox="0 0 24 24"><path d="M4.500 20V4.500H20"/></symbol>
+    <symbol id="i-rim-both" viewBox="0 0 24 24"><path d="M3.500 19v-8A5.500 5.500 0 0 1 9 5.500"/><path d="M20.500 19v-8A5.500 5.500 0 0 0 15 5.500"/><path d="M12 4v2.500M12 10v2.500M12 16v2.500"/></symbol>
+    <symbol id="i-rim-all" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="5.500"/></symbol>
     <symbol id="i-mirror" viewBox="0 0 24 24"><path d="M12 3.600v2.800M12 9.200v2.400M12 14.400v2.400M12 19.200v1.200"/><path d="M8.800 7.200v9.600L3.400 16.800Z"/><path d="M15.200 7.200v9.600l5.400 0Z"/></symbol>
     <symbol id="i-clay" viewBox="0 0 24 24"><path d="M4.200 15.600c-.9-3 1-5.700 3.900-6 .4-3 2.700-5 5.600-4.800 2.900.2 4.800 2.500 4.700 5.200 2 .9 2.900 3 2.200 5.200-.8 2.500-3.200 3.800-6.400 3.900-4.700.2-9-.3-10-3.500Z"/><path d="M8.200 9.600c1.500 0 2.700.6 3.500 1.700"/></symbol>
     <symbol id="i-b-ball" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M7.400 11.200a4.800 4.800 0 0 1 3.600-3.900"/></symbol>
@@ -265,6 +269,15 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
             <button class="chip" type="button" data-body="draw" aria-pressed="false" title="Drawing" data-i18n-title="clay_b_draw"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-draw"></use></svg><span data-i18n="clay_b_draw">Drawing</span></button>
           </div>
         </div>
+        <div class="bar claybar claybar--bodies claybar--rims" id="clay-rims" hidden role="group" aria-labelledby="clay-rims-lbl">
+          <span class="bar__lbl" id="clay-rims-lbl">All edges</span>
+          <div class="bar__grp">
+            <button class="chip" type="button" data-rim="all" aria-pressed="false" title="All edges of this piece at once" data-i18n-title="clay_rim_all_t"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-rim-all"></use></svg><span data-i18n="clay_rim_all">All</span></button>
+            <button class="chip" type="button" data-rim="both" aria-pressed="false" title="The left and the right edge together, so that the shape stays symmetric" data-i18n-title="clay_rim_both_t"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-rim-both"></use></svg><span data-i18n="clay_rim_both">Both sides</span></button>
+            <button class="chip" type="button" data-rim="sharp" aria-pressed="false" title="No rounding" data-i18n-title="clay_rim_sharp_t"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-rim-sharp"></use></svg><span data-i18n="clay_rim_sharp">Sharp</span></button>
+            <button class="chip" type="button" data-rim="round" aria-pressed="false" title="A large rounding" data-i18n-title="clay_rim_round_t"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-rim"></use></svg><span data-i18n="clay_rim_round">Round</span></button>
+          </div>
+        </div>
         <div class="bar claybar padbar" id="padbar" hidden role="group" aria-label="Drawing tools" data-i18n-aria="aria_padbar">
           <div class="bar__grp padbar__tools">
             <button class="chip chip--icon" type="button" data-pad="pen" aria-pressed="false" title="Freehand" data-i18n-title="pad_pen" aria-label="Freehand" data-i18n-aria="pad_pen"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-draw"></use></svg></button>
@@ -299,6 +312,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <div class="bar claybar" id="claybar" hidden role="group" aria-label="Clay tools" data-i18n-aria="aria_claybar">
           <div class="bar__grp">
             <button id="clay-add" class="chip" type="button" aria-pressed="false" title="Add a piece (N)" data-i18n-title="clay_add_t"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-plus"></use></svg><span data-i18n="clay_add">Add</span></button>
+            <button id="clay-rim" class="chip" type="button" aria-pressed="false" title="Round the edges (E)" data-i18n-title="clay_rim_t"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-rim"></use></svg><span data-i18n="clay_rim">Edges</span></button>
             <button id="clay-mirror" class="chip" type="button" aria-pressed="false" title="The same on both sides" data-i18n-title="clay_mirror_t"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-mirror"></use></svg><span data-i18n="clay_mirror">Mirror</span></button>
             <button id="clay-del" class="chip" type="button" title="Remove this piece (Delete)" data-i18n-title="clay_del_t"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-trash"></use></svg><span data-i18n="clay_del">Remove</span></button>
           </div>
@@ -468,8 +482,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
             <span class="slider__top"><span data-i18n="clay_roll">Turn, seen from the front</span><output id="out3-roll" for="in3-roll">–</output></span>
             <input id="in3-roll" type="range" min="-180" max="180" step="5" value="0" />
           </label>
-          <label class="slider expert-only" for="in3-edge">
-            <span class="slider__top"><span data-i18n="clay_edge">Rounding of the edges</span><output id="out3-edge" for="in3-edge">–</output></span>
+          <label class="slider" for="in3-edge">
+            <span class="slider__top"><span id="clay-edge-name" data-i18n="clay_edge">Rounding of the edges</span><output id="out3-edge" for="in3-edge">–</output></span>
             <input id="in3-edge" type="range" min="0" max="10" step="0.1" value="0" />
           </label>
           <label class="slider expert-only" for="in3-soft">

@@ -204,7 +204,7 @@ h1, h2, h3, p { margin: 0; }
 .msg3 .btn { margin-top: 6px; }
 /* the clay workshop: knobs around the chosen part, the bar under the picture */
 .view[data-cur="clay"] { cursor: move; }
-.view[data-cur="add"] { cursor: copy; }
+.view[data-cur="add"] { cursor: copy; } .view[data-cur="rim"] { cursor: pointer; }
 .knobs { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .knobs[hidden] { display: none; }
 .knobs.is-held .knob, .knobs.is-armed .knob { pointer-events: none; }
@@ -219,10 +219,19 @@ h1, h2, h3, p { margin: 0; }
 .knob--mid::before { background: #ffffff; border-color: var(--solid); }
 .knob--mid .ic { color: #1d5fe0; }
 @media (hover: none) { .knob { width: 48px; height: 48px; margin: -24px 0 0 -24px; } .knob::before { inset: 10px; } .knob:hover::before { inset: 10px; } .knob:active::before { inset: 6px; } }
+/* the edges of the chosen part: thin lines over the picture, the chosen ones thick */
+.edges { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.edges__shade { stroke: #0b1220; stroke-opacity: .45; stroke-width: 4; }
+.edges__near { stroke: #ffffff; stroke-width: 1.8; }
+.edges__far { stroke: #ffffff; stroke-opacity: .45; stroke-width: 1.2; stroke-dasharray: 1 5; }
+.edges__hot { stroke: #ffffff; stroke-width: 4; stroke-opacity: .85; }
+.edges__rim { stroke: #ffffff; stroke-width: 7; } .edges__on { stroke: var(--solid); stroke-width: 4; }
+.edges__back { stroke: var(--solid); stroke-width: 3; stroke-dasharray: 1 6; }
 .claybar { border-bottom: 0; border-top: 1px solid var(--line); }
 .claybar--bodies { padding-block: 7px; } .claybar--bodies .bar__grp { flex: 1; } .claybar--bodies .bar__lbl { min-width: 5.6em; }
 .claybar--bodies .chip { flex: 1; justify-content: center; }
-.claybar--bodies + .padbar + .claybar { border-top: 0; padding-top: 2px; }
+.claybar--rims .bar__lbl { min-width: 13.5em; font-variant-numeric: tabular-nums; }
+.claybar--rims + .padbar + .claybar { border-top: 0; padding-top: 2px; }
 .padbar .seg__btn { display: inline-flex; align-items: center; gap: 6px; } .padbar .seg__btn .ic { width: 17px; height: 17px; }
 .padbar__how { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; } .padbar__end { margin-left: auto; }
 /* the drawing pad: a sheet of glass over the picture */
@@ -300,7 +309,7 @@ h1, h2, h3, p { margin: 0; }
   .tool-btn { padding: 6px 9px; }
 }
 @container vp (max-width: 860px) {
-  .claybar--bodies .chip span { display: none; }
+  .claybar--bodies:not(.claybar--rims) .chip span { display: none; }
   .claybar--bodies .bar__lbl { display: block; }
   .bar__grp--run span { display: none; }
   .bar__grp--run .chip { padding: 6px 9px; }
@@ -318,12 +327,14 @@ h1, h2, h3, p { margin: 0; }
 }
 @container vp (max-width: 520px) {
   .claybar { gap: 8px; padding-inline: 10px; flex-wrap: nowrap; justify-content: space-between; }
-  .claybar .chip { padding: 8px 9px; } .claybar .chip span { display: none; }
+  .claybar .chip { padding: 8px 9px; } .claybar:not(.claybar--rims) .chip span { display: none; }
+  .claybar--rims .chip { gap: 5px; } .claybar--rims .chip .ic { width: 16px; height: 16px; }
   .claybar__done { margin-left: 0; padding: 8px 12px; }
   .claybar--bodies { gap: 6px; flex-wrap: wrap; } .claybar--bodies .bar__lbl { display: block; flex: 1 0 100%; margin: 0; }
   .claybar--bodies .bar__grp, .padbar__tools { flex: 1 1 100%; gap: 5px; } .claybar--bodies .chip, .padbar__tools .chip { flex: 1; justify-content: center; padding-inline: 4px; }
   .claybar.padbar { flex-wrap: wrap; } .padbar__how { display: contents; } .padbar__how > .seg { order: 1; } .padbar__back { order: 2; } .padbar__end { order: 3; } .padbar .seg__btn span { display: none; } .padbar .seg__btn { padding: 6px 10px; }
 }
+@container vp (max-width: 420px) { .claybar { gap: 5px; } .claybar .bar__grp { gap: 5px; } #claybar .chip { padding: 8px 6px; } .claybar__done { padding: 8px 9px; gap: 5px; } }
 @container vp (max-width: 340px) { .claybar__done span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 @container vp (max-width: 480px) {
   .legend__fps { display: none; }

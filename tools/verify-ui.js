@@ -9,7 +9,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
    with mouse, touch and keyboard. life: the 3D tab from start to stop. expert: real units and typing by hand.
    tasks: the questions and the chapter in the 3D tunnel. clay: building own shapes, the list, links.
    draw: boxes and other bodies, drawings pulled out or turned around, files. own: names, the road or the air, drawings
-   from three sides, lines of smoke, the same flow in ordinary air. No packages needed, Node 22 or newer. */
+   from three sides, lines of smoke, the same flow in ordinary air. rims: single edges made round. No packages needed, Node 22 or newer. */
 "use strict";
 const { spawn } = require("child_process"), fs = require("fs"), http = require("http"), os = require("os"), path = require("path");
 const ROOT = path.join(__dirname, ".."), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -286,12 +286,12 @@ async function draw({ send, run, size, open, enter3d, errors }) {
   check("bodies: a new lump is a ball, already chosen", a.sel === 0 && a.body === "ball" && a.word === "Ta część" && a.bars === "110", a);
   const seen = []; for (const k of ["box", "tube", "cone", "wedge", "wing", "ball", "box"]) { await click(`[data-body="${k}"]`); b = await now(); seen.push([k, b.body, b.parts[0].k, b.parts.length]); }
   check("bodies: the chosen part becomes each of them", seen.every(([k, body, kind, n]) => k === body && n === 1 && kind === { ball: "ball", box: "box", tube: "disc", cone: "spin", wedge: "cut", wing: "wing" }[k]) && b.undo, seen);
-  await slide("in3-tilt", 30); a = await now(); check("bodies: turned by the slider", a.parts[0].turn[2] === 30 && (await run(`return document.getElementById("in3-swivel").offsetParent === null && document.getElementById("in3-edge").offsetParent === null`)), a.parts);
+  await slide("in3-tilt", 30); a = await now(); check("bodies: turned by the slider", a.parts[0].turn[2] === 30 && (await run(`return document.getElementById("in3-swivel").offsetParent === null && document.getElementById("in3-soft").offsetParent === null`)), a.parts);
   const cells = () => run(`await new Promise((r) => setTimeout(r, 300)); return __wt.three.debug.body.area`), area = await cells(); await slide("in3-tilt", 0); check("bodies: the air sees the turn", near(area, 4 * 0.09 * (0.09 * Math.cos(Math.PI / 6) + 0.14 * Math.sin(Math.PI / 6)), 0.006) && near(await cells(), 4 * 0.09 * 0.09, 0.004), area);
   await click("#clay-add"); await click('[data-body="cone"]'); a = await now(); check("bodies: while adding, the row chooses what grows", a.adding && a.body === "cone" && a.word === "Dolepiasz" && a.parts.length === 1, a);
   p = await at([0, 0.09, 0.03]); await mouse("mousePressed", p); await mouse("mouseReleased", p, { buttons: 0 }); await sleep(150); b = await now(); check("bodies: a cone grows on the box", b.parts.length === 2 && b.parts[1].k === "spin" && b.sel === 1 && !b.adding && b.parts[1].soft < 0.02, b.parts);
   await click("#controls-3d [data-expert]"); await slide("in3-roll", 45); await slide("in3-swivel", -90); await slide("in3-soft", 3); await run(`const f = document.getElementById("ty-in3-tilt"); f.focus(); f.value = "-12,5"; f.dispatchEvent(new Event("change")); f.blur()`); await sleep(450); b = await now();
-  check("expert: all three turns and the joint, by slider and typed in", b.parts[1].turn.join() === "45,-90,-12.5" && near(b.parts[1].soft, 0.03) && (await run(`return document.getElementById("in3-edge").disabled`)), b.parts[1]);
+  check("expert: all three turns and the joint, by slider and typed in", b.parts[1].turn.join() === "45,-90,-12.5" && near(b.parts[1].soft, 0.03) && !(await run(`return document.getElementById("in3-edge").disabled`)), b.parts[1]);
   await key("."); await slide("in3-edge", 5); b = await now(); check("expert: rounder edges of the box", b.sel === 0 && near(b.parts[0].edge, 0.05), b.parts[0]);
   await click("#controls-3d [data-expert]"); await click("#clay-done", 300); a = await now(); check("bodies: saved with everything", a.saved.length === 1 && (await run(`const l = WindTunnelClay.decode(${JSON.stringify(a.saved[0].code)}); return l.parts.length === 2 && l.parts[1].turn[1] === -90 && Math.abs(l.parts[0].edge - 0.05) < 0.001`)), a.saved);
 
@@ -440,6 +440,52 @@ async function own({ send, run, size, open, enter3d, errors }) {
 const WAITING = `window.__waits = new Map(); { let id = 0; const watch = (o, m) => { if (!o) return; const f = o.prototype[m]; o.prototype[m] = function (...a) { const k = ++id, r = f.apply(this, a), done = () => __waits.delete(k); __waits.set(k, [m, performance.now()]); r.then(done, done); return r; }; };
   watch(self.GPU, "requestAdapter"); watch(self.GPUAdapter, "requestDevice"); watch(self.GPUQueue, "onSubmittedWorkDone"); watch(self.GPUBuffer, "mapAsync");
   for (const m of ["createComputePipelineAsync", "createRenderPipelineAsync", "popErrorScope"]) watch(self.GPUDevice, m); }`;
+
+// Single edges: with the mouse, by keyboard, with a finger, with the buttons and the slider.
+async function rims({ send, run, size, open, enter3d, errors }) {
+  const mouse = (type, [x, y], o = {}) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: 1, clickCount: 1, ...o });
+  const touch = (type, pts) => send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
+  const key = async (k, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: k, modifiers }); await sleep(70); };
+  const press = async (q) => { await mouse("mouseMoved", q, { button: "none", buttons: 0 }); await mouse("mousePressed", q); await mouse("mouseReleased", q, { buttons: 0 }); await sleep(120); };
+  const drag = async (a, b) => { await mouse("mousePressed", a); for (let i = 1; i <= 8; i++) { await mouse("mouseMoved", [a[0] + (b[0] - a[0]) * i / 8, a[1] + (b[1] - a[1]) * i / 8]); await sleep(12); } await mouse("mouseReleased", b, { buttons: 0 }); await sleep(150); };
+  const click = (sel) => run(`document.querySelector(${JSON.stringify(sel)}).click(); await new Promise((r) => setTimeout(r, 80))`);
+  const now = () => run(`const s = __wt.three.shop, p = s.lump && s.lump.parts[s.sel], K = WindTunnelClay, c = __wt.three.debug.cam, id = (x) => document.getElementById(x), shown = (e) => !!e.offsetParent; return { on: s.on, rimming: s.rimming, rim: s.rim, sel: s.sel, both: s.both, r: p ? K.rimIds(p).map((i) => +K.rimOf(p, i).r.toFixed(4)) : [], size: p && [...p.size], at: p && [...p.at],
+    cam: [c.yaw, c.pitch], knobs: [...document.querySelectorAll(".knob:not([hidden])")].filter(shown).map((b) => b.dataset.knob).join(), bars: [shown(id("clay-bodies")), shown(id("clay-rims"))].join(), label: id("clay-rims-lbl").textContent, slider: [id("out3-edge").textContent, +id("in3-edge").max, shown(id("in3-edge")), id("clay-edge-name").textContent], tip: id("clay-tip").classList.contains("is-hidden") ? "" : id("clay-tip").textContent, undo: !id("clay-undo").disabled, on2: id("clay-rim").getAttribute("aria-pressed") }`);
+  // the middle of an edge on the screen, and a step out of the clay there
+  const edge = (i) => run(`const s = __wt.three.shop, D = __wt.three.debug, r = document.getElementById("view3d").getBoundingClientRect(), g = WindTunnelClay.rimLines(s.lump.parts[s.sel]).find((l) => l.id === ${i}).segs, [a, b, u, v] = g[g.length >> 1], m = a.map((x, k) => (x + b[k]) / 2), p = D.toScreen(m), q = D.toScreen(m.map((x, k) => x + 0.04 * (u[k] + v[k]))); return [r.x + p[0], r.y + p[1], q[0] - p[0], q[1] - p[1]]`);
+  await size(1280, 860, false); await open("pl");
+  if (!(await enter3d())) { check("3D starts (this check needs a browser with WebGPU)", false); return; }
+  await click("#clay-new"); await click('[data-body="box"]'); await sleep(200); let a = await now(), b;
+  check("rims: before the button there are the bodies, the knobs and one slider for all edges, without expert mode too", a.bars === "true,false" && a.slider[2] && a.r.length === 12 && !a.rimming, a);
+  const button = await run(`const r = document.getElementById("clay-rim").getBoundingClientRect(); return [r.x + 9, r.y + 9]`); await press(button); a = await now();
+  check("rims: the button shows the edges, their bar and a tip, the other knobs step aside", a.rimming && a.rim === -1 && a.bars === "false,true" && a.knobs === "" && a.tip.length > 10 && a.on2 === "true" && (await run(`return document.querySelector(".edges__near").getAttribute("d").length > 100 && getComputedStyle(document.querySelector(".edges")).display !== "none"`)), a);
+  let e = await edge(3); await mouse("mouseMoved", e, { button: "none", buttons: 0 }); await sleep(80); check("rims: under the mouse an edge lights up", (await run(`return document.querySelector(".edges__hot").getAttribute("d").length > 5 && document.getElementById("view3d").dataset.cur`)) === "rim");
+  await press(e); b = await now(); check("rims: a click chooses an edge with its partner and shows its knob, nothing has changed", b.rim === 3 && b.knobs === "e" && b.label.startsWith("Obie") && String(b.r) === String(a.r) && String(b.at) === String(a.at) && b.slider[3].includes("obu"), b);
+  await drag(e, [e[0] - e[2], e[1] - e[3]]); a = await now();
+  check("rims: pulled inwards it gets round, on both sides, and nothing else moves", a.r[3] > 0.03 && a.r[1] === a.r[3] && a.r.filter((v) => v !== b.r[0]).length === 2 && String(a.size) === String(b.size) && String(a.at) === String(b.at) && String(a.cam) === String(b.cam) && a.tip === "", a);
+  await key("z", 2); b = await now(); check("rims: undo makes it sharp again and the edge stays chosen", b.r[3] === b.r[0] && b.rim === 3 && b.rimming, b); await key("y", 2); b = await now(); check("rims: and redo round", String(b.r) === String(a.r), b);
+  let k = await run(`const r = document.querySelector('[data-knob="e"]').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]`); await drag(k, [k[0] + e[2] / 2, k[1] + e[3] / 2]); b = await now(); check("rims: its knob pulled outwards makes it sharper", b.r[3] < a.r[3] - 0.01, b);
+  await click('[data-rim="sharp"]'); a = await now(); check("rims: Sharp", a.r[3] === 0 && a.r[1] === 0 && a.r[0] > 0, a); await click('[data-rim="both"]'); await click('[data-rim="round"]'); b = await now(); check("rims: Round, on this side only", b.r[3] > 0.04 && b.r[1] === 0 && !b.both && b.label.startsWith("Ta"), b);
+  await run(`const s = document.getElementById("in3-edge"); s.value = 2; s.dispatchEvent(new Event("input", { bubbles: true }))`); a = await now(); check("rims: the slider works on the chosen edge, up to what the body allows", Math.abs(a.r[3] - 0.02) < 1e-4 && a.r[1] === 0 && a.slider[1] > 8 && a.slider[0].startsWith("2"), a);
+  await click('[data-rim="both"]'); await click('[data-rim="all"]'); await click('[data-rim="round"]'); b = await now(); check("rims: all edges at once", b.rim === -1 && b.r.every((v) => v === b.r[0] && v > 0.04) && b.label.startsWith("Wszystkie"), b);
+  // beside an edge
+  const face = await run(`const s = __wt.three.shop, p = s.lump.parts[0], r = document.getElementById("view3d").getBoundingClientRect(), q = __wt.three.debug.toScreen([p.at[0], p.at[1], p.at[2] + p.size[2]]); return [r.x + q[0], r.y + q[1]]`);
+  await drag(face, [face[0] + 60, face[1] + 10]); a = await now(); check("rims: beside the edges the finger turns the camera, on the clay too", a.cam[0] !== b.cam[0] && String(a.at) === String(b.at) && a.rimming, a);
+  await run(`document.getElementById("view3d").focus()`); await key("."); await key("."); a = await now(); const step = await run("return document.activeElement.dataset.knob"); await key("ArrowUp"); await key("ArrowUp"); b = await now();
+  check("rims: by keyboard, a full stop goes to the next edge and the arrows make it rounder", a.rim === 1 && step === "e" && Math.abs(b.r[1] - a.r[1] - 0.01) < 2e-4 && b.r[3] === b.r[1], [a, b, step]);
+  await key("Escape"); a = await now(); await key("Escape"); b = await now(); check("rims: Escape lets the edge go, then the edges", a.rimming && a.rim === -1 && !b.rimming && b.on && b.sel === 0 && b.bars === "true,false" && b.knobs.includes("x+"), [a, b]);
+  await click('[data-body="ball"]'); await key("e"); b = await now(); check("rims: a ball has none and says so", b.rimming && b.tip.includes("nie ma") && (await run(`return [...document.querySelectorAll("[data-rim]")].every((x) => x.disabled) && document.getElementById("in3-edge").disabled`)), b); await click("#clay-rim");
+  await click("#clay-done"); await click('[data-shape3="car"]'); await click("#clay-edit"); await sleep(300); await click("#clay-rim"); const roof = await run(`const s = __wt.three.shop, p = s.lump.parts[1], r = document.getElementById("view3d").getBoundingClientRect(), q = __wt.three.debug.toScreen([p.at[0], p.at[1] + 0.6 * p.size[1], p.size[2]]); return [r.x + q[0], r.y + q[1]]`);
+  await press(roof); b = await now(); check("rims: a touch on another part shows its edges, the hull of a car has two", b.rimming && b.r.length === 2 && b.sel >= 0, b); await click("#clay-done"); check("rims: Done ends it", !(await now()).rimming);
+  // ---- with a finger
+  await size(390, 844, true); await run(`document.getElementById("clay-new").click(); await new Promise((r) => setTimeout(r, 200)); document.querySelector('[data-body="box"]').click(); document.getElementById("clay-rim").click()`); await run("scrollTo(0, 0)"); await sleep(400);
+  const fit = await run(`const b = document.getElementById("clay-rims").getBoundingClientRect(), t = [...document.querySelectorAll("[data-rim]")].map((x) => [x.scrollWidth <= x.clientWidth + 1, x.getBoundingClientRect().height >= 34, x.querySelector("span").offsetWidth > 10, x.getBoundingClientRect().right <= innerWidth]); return [b.width <= innerWidth, document.documentElement.scrollWidth <= innerWidth, t.flat().every(Boolean)]`); check("rims: on a phone the four buttons fit, with their names", fit.every(Boolean), fit);
+  e = await edge(3); a = await now(); await touch("touchStart", [[e[0], e[1] - 9]]); for (let i = 1; i <= 8; i++) { await touch("touchMove", [[e[0] - e[2] * i / 6, e[1] - 9 - e[3] * i / 6]]); await sleep(16); } await touch("touchEnd", []); await sleep(200); b = await now();
+  check("rims: a finger takes an edge a little beside it and makes it round", b.rim === 3 && b.r[3] > a.r[3] + 0.02 && b.r[1] === b.r[3] && String(a.cam) === String(b.cam), [a.r, b]);
+  const text = await run(`const s = __wt.three.shop, l = s.lump, c = WindTunnelClay.encode(l); s.stop(); return c`); await open("en"); await run(`location.hash = "#3d=${text}"`); for (let i = 0; i < 60 && !(await run("return !!(__wt.three && __wt.three.debug.ctl.shape.startsWith('my'))")); i++) await sleep(150);
+  check("rims: in a link the edges stay round", await run(`const s = WindTunnel3D.SHAPES[__wt.three.debug.ctl.shape]; return !!s && Object.values(s.parts[0].rims || {}).filter((v) => v > 0.02).length === 2`));
+  check("rims: no errors on the page", !errors.length, errors);
+}
 
 async function life({ before, run, size, open, enter3d, errors }) {
   await before(WAITING);
@@ -611,7 +657,7 @@ async function tasks({ run, size, open, errors }) {
   const wanted = process.argv.slice(2), pick = (parts) => Object.entries(parts).filter(([k]) => !wanted.length || wanted.includes(k.split(" ")[0]));
   const one = ([name, job]) => browser(job).catch((e) => check(name + " ran to the end", false, String(e)));
   // The layout needs no graphics card, so both languages run beside the rest. The 3D parts go two at a time, or the pictures get too slow to measure.
-  const queue = pick({ tasks, life, clay, draw, own, gestures, expert }), worker = async () => { while (queue.length) await one(queue.shift()); };
+  const queue = pick({ tasks, life, clay, draw, own, rims, gestures, expert }), worker = async () => { while (queue.length) await one(queue.shift()); };
   await Promise.all([...pick({ "layout pl": layout("pl"), "layout en": layout("en") }).map(one), worker(), worker()]);
   server.close();
   console.log((failed ? failed + " checks failed, " : "All checks passed, ") + Math.round((Date.now() - t0) / 1000) + " s");

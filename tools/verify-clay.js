@@ -63,7 +63,7 @@ function series(name, seed, steps) {
   skin.update(compiled(lump), lump.floor);
   const times = [], done = {};
   for (let s = 0; s < steps; s++) {
-    const what = ["move", "move", "stretch", "stretch", "resize", "add", "add", "remove", "mirror", "become", "turn", "turn", "finish", "sketch", "stand"][pick(15)], i = pick(lump.parts.length);
+    const what = ["move", "move", "stretch", "stretch", "resize", "add", "add", "remove", "mirror", "become", "turn", "turn", "finish", "sketch", "stand", "rim", "rim"][pick(17)], i = pick(lump.parts.length);
     let box = null, whole = false;
     done[what] = (done[what] || 0) + 1;
     if (what === "add") {
@@ -86,6 +86,13 @@ function series(name, seed, steps) {
       const up = lump.parts.map((p, k) => p.at[1] - from[k][1]), want = on ? -span[0] : -(span[0] + span[1]) / 2;
       if (lump.parts.some((p, k) => p.at[0] !== from[k][0] || p.at[2] !== from[k][2]) || up.some((v) => Math.abs(v - up[0]) > 0.0045) || Math.abs(up[0] - want) > 0.12) notes.push("the shape came apart on the way " + up.map((v) => v.toFixed(3)) + " instead of " + want.toFixed(3));
       whole = true;
+    } else if (what === "rim") {
+      const before = K.around(lump, i), p = lump.parts[i], ids = K.rimIds(p);
+      if (!ids.length) continue;
+      const id = ids[pick(ids.length)], other = K.partner(p, id), v = K.rim(lump, i, id, r() < 0.2 ? 1 : r() * 0.08), o = K.rimOf(p, id);
+      if (!near(o.r, v, 1e-6) || v > o.most + 1e-9 || !ids.includes(other) || K.partner(p, other) !== id) notes.push("edge " + id + " of a " + p.k + ": " + JSON.stringify([v, o, other]));
+      if (r() < 0.7) K.rim(lump, i, other, v);
+      box = K.join(before, K.around(lump, i));
     } else if (what === "become" || what === "turn" || what === "finish") {
       const before = K.around(lump, i), p = lump.parts[i];
       if (what === "become") K.become(lump, i, Object.keys(K.BODIES)[pick(6)]); else if (what === "turn") K.turn(lump, i, pick(3), Math.round(some(180))); else K.finish(lump, i, r() < 0.5 ? { edge: r() * 0.05 } : { soft: r() * K.SOFT });
@@ -151,14 +158,14 @@ else (async () => {
   const goose = K.fromShape("geese"), birds = T.SHAPES.geese;
   check("geese: one large goose, without the skein", goose.parts.length > 5 && goose.parts.length <= birds.parts.filter((p) => !p.bird && !p.flow).length && goose.air.length === 0 && !goose.parts.some((p) => p.skin) && !K.toShape(goose).flock, { parts: goose.parts.length });
   check("every shape opens inside the room, and no part of it jumps to the middle", READY.every((n) => { const l = K.fromShape(n), was = K.encode(l); l.parts.forEach((p, i) => K.move(l, i, 1, p.at.slice())); return K.encode(l) === was; }));
-  check("the texts are short enough for a link", READY.every((n) => K.encode(K.fromShape(n)).length < 2600), READY.map((n) => n + " " + K.encode(K.fromShape(n)).length).join(", "));
+  check("the texts are short enough for a link", READY.every((n) => K.encode(K.fromShape(n)).length < 3000), READY.map((n) => n + " " + K.encode(K.fromShape(n)).length).join(", "));
 
   // ---- links that are out there must work for ever: these were written by version 2.6, the last three by 2.8
   const OLD = require("./clay-links.json");
-  for (const { name, code, parts, sum, turns, air, marks, keel } of OLD) {
+  for (const { name, code, parts, sum, turns, air, marks, keel, rims } of OLD) {
     const l = K.decode(code), all = l ? l.parts.reduce((s, p) => s + p.at.reduce((a, v) => a + v, 0) + 3 * p.size.reduce((a, v) => a + v, 0) + p.soft + p.edge + p.turn[2] / 100, 0) : NaN;
     check("an old link still opens: " + name, !!l && l.parts.length === parts && near(all, sum, 1e-3) && (!turns || l.parts.every((p, i) => p.turn.join() === turns[i]))
-      && (!marks || (l.air.length === air && l.marks.map((m) => (m.k || "ball")[0] + (m.turn ? "t" : "") + (m.line ? "l" : "")).join() === marks && l.parts.map((p) => (p.keel === undefined ? "" : p.keel)).join() === keel && K.encode(l) === code)), { parts: l && l.parts.length, sum: all });
+      && (!rims || (JSON.stringify(l.parts.map((p) => p.rims || 0)) === rims && K.encode(l) === code)) && (!marks || (l.air.length === air && l.marks.map((m) => (m.k || "ball")[0] + (m.turn ? "t" : "") + (m.line ? "l" : "")).join() === marks && l.parts.map((p) => (p.keel === undefined ? "" : p.keel)).join() === keel && K.encode(l) === code)), { parts: l && l.parts.length, sum: all });
   }
 
   // ---- damaged links
@@ -279,6 +286,35 @@ else (async () => {
   { const l = K.fromShape("car"), p = l.parts[0], c = T.compile(K.toShape(l), true); check("a hull is no drawing for the pad, and it can become any other body", p.k === "hull" && K.bodyOf(p) === "hull" && ["ball", "box", "tube", "wedge"].every((b) => { const m = K.fromShape("car"); return K.become(m, 0, b) && K.bodyOf(m.parts[0]) === b && m.parts[0].keel === undefined && !sound(m, 0.004).length; }));
     const top = K.outline(l).list.find((f) => f.k === "hull"); check("in the list it shows its side", top.path.length === 1 && c.dist(0, 0.09, 0) < 0);
     K.finish(l, 0, { edge: 0.01 }); check("its edges are rounded above and below at once", p.edge === 0.01 && p.keel === 0.01 && near(K.decode(K.encode(l)).parts[0].keel, 0.01, 1e-9)); }
+  // ---- single edges
+  { const bodies = ["box", "tube", "cone", "wedge", "wing"], one = (k) => { const l = K.fresh(); if (k !== "ball") K.become(l, 0, k); return l; }, vol = (l) => { const s = K.skin(); s.update(compiled(l), l.floor); return mesh(s); };
+    check("a ball has no edges, a box twelve, the others as many as one sees", ["ball", ...bodies].map((k) => K.rimIds(one(k).parts[0]).length).join() === "0,12,2,2,5,2", ["ball", ...bodies].map((k) => K.rimIds(one(k).parts[0]).length).join());
+    for (const k of bodies) {
+      const l = one(k), p = l.parts[0], ids = K.rimIds(p), was = vol(l), plain = K.encode(l), less = ids.map((id) => { const c = K.decode(plain); K.rim(c, 0, id, 0.6 * K.rimOf(c.parts[0], id).most); const m = vol(c); return m.open ? NaN : was.vol - m.vol; });
+      check(k + ": every edge made round takes clay away, and the skin stays closed", less.every((v) => v > 1e-6 && v < 0.3 * was.vol), less);
+      // the lines a finger touches lie on the clay
+      ids.forEach((id, n) => K.rim(l, 0, id, 0.01 + 0.006 * n)); const c = compiled(l); let far = 0;
+      for (const { segs } of K.rimLines(p)) for (const [a, b, u, v] of segs) { far = Math.max(far, Math.abs(c.dist(...a)), Math.abs(c.dist(...b))); if (![...a, ...b, ...u, ...v].every(Number.isFinite) || !near(Math.hypot(...u), 1, 1e-6)) far = 9; }
+      check(k + ": the lines of its edges lie on the skin, half a millimetre at the most", far < 0.006, far);
+      const text = K.encode(l), back = K.decode(text); check(k + ": its edges come back from the text", !!back && K.encode(back) === text && ids.every((id) => near(K.rimOf(back.parts[0], id).r, K.rimOf(p, id).r, 1e-4)) && text.length > plain.length);
+      K.finish(l, 0, { edge: 0.02 }); check(k + ": all edges at once are the same again", ids.every((id) => near(K.rimOf(p, id).r, k === "cone" && id < T.NOOK ? 0 : Math.min(0.02, K.rimOf(p, id).most), 1e-6)) && (!p.rims || k === "cone" || k === "wedge"), p.rims);
+    }
+    { const l = one("box"), p = l.parts[0], q = K.partner(p, 3); K.rim(l, 0, 3, 0.05); const c = compiled(l), m = [p.size[1] - 0.003, p.size[2] - 0.003];
+      check("one edge of a box is round, its neighbours stay sharp", c.dist(0, m[0], m[1]) > 0.01 && c.dist(0, m[0], -m[1]) < 0 && c.dist(0, -m[0], m[1]) < 0 && q !== 3);
+      K.rim(l, 0, q, 0.05); const d = compiled(l), r = dice(5); let uneven = 0; for (let i = 0; i < 4000; i++) { const w = [0, 1, 2].map((a) => (r() - 0.5) * 2.4 * p.size[a]); uneven = Math.max(uneven, Math.abs(d.dist(...w) - d.dist(w[0], w[1], -w[2]))); }
+      check("with its partner the body is the same on both sides", uneven < 1e-9, uneven);
+      check("no edge gets rounder than the body allows", K.rim(l, 0, 3, 9) <= 0.98 * Math.min(p.size[1], p.size[2]) + 1e-9); }
+    { const l = one("box"), p = l.parts[0]; K.move(l, 0, 1, [0, 0, 0.2]); p.soft = 0; K.turn(l, 0, 0, 20); K.turn(l, 0, 1, 30); K.rim(l, 0, 7, 0.04); K.rim(l, 0, 0, 0.02); const both = compiled(l), r = dice(6); K.mirror(l, 0, false, -1); const lone = compiled(l); let off = 0;
+      for (let i = 0; i < 4000; i++) { const w = [0, 1, 2].map((a) => l.parts[0].at[a] + (r() - 0.5) * 0.3); if (w[2] > -0.05) continue; const a = both.dist(...w), b = lone.dist(...w); if (Math.abs(b) < 0.02) off = Math.max(off, Math.abs(a - b)); }
+      check("a turned part on the other side has its edges mirrored", off < 1e-6, off); }
+    { const l = K.fresh(), sq = K.FLAT.square.map(([x, y]) => [0.2 * x, 0.1 * y]), i = K.sketch(l, [sq], false, -1), p = l.parts[i];
+      check("a drawing pulled out has softened sides from the start", K.rimOf(p, 0).r > 0.004 && near(K.rimOf(p, 0).r, K.rimOf(p, 1).r, 1e-9), K.rimOf(p, 0));
+      K.rim(l, i, 0, 0.03); K.rim(l, i, 1, 0.03); K.rim(l, i, T.NOOK, 0.05); K.sketch(l, [sq], false, i); const kept = K.rimOf(p, T.NOOK).r; K.sketch(l, [K.FLAT.circle.map(([x, y]) => [0.2 * x, 0.1 * y])], false, i);
+      check("opened in the pad and not changed it keeps its edges, drawn anew it keeps only the sides", near(kept, 0.05, 1e-4) && near(K.rimOf(p, 0).r, 0.03, 1e-4) && !K.rimIds(p).some((id) => id >= T.NOOK && K.rimOf(p, id).r > 0), [kept, p.rims]); }
+    { const l = K.fromShape("car"); K.rim(l, 0, 1, 0.04); K.rim(l, 0, 0, 0.02); const air = l.air.find((h) => h.k === "hull"); check("car: what the air sees gets the same edges", near(air.edge, 0.04, 1e-9) && near(air.keel, 0.02, 1e-9), air); }
+    // texts with edges that cannot be
+    { const l = one("box"); K.rim(l, 0, 5, 0.03); K.rim(l, 0, 9, 0.03); const raw = atob(K.encode(l).replace(/-/g, "+").replace(/_/g, "/")), put = (at, v) => btoa(raw.slice(0, raw.length + at) + String.fromCharCode(v) + (at === -1 ? "" : raw.slice(raw.length + at + 1))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+      check("an edge that is not there, twice the same edge or a negative rounding is refused", !!K.decode(put(-1, raw.charCodeAt(raw.length - 1))) && !K.decode(put(-3, 40)) && !K.decode(put(-3, 5)) && !K.decode(put(-2, 200)) && !K.decode(K.encode(l).slice(0, -3))); } }
   // ---- many colours
   { const l = K.fresh(); while (l.parts.length < 30) K.add(l, [0.14, 0, 0], [1, 0, 0], 0); l.parts.forEach((p, i) => { p.color = "#" + (0x102030 + i * 0x070503).toString(16).padStart(6, "0"); }); l.marks = Array.from({ length: 20 }, (v, i) => ({ hold: 0, side: 1, twin: i % 2 > 0, at: [0, 0, 0], size: [0.01, 0.01, 0.01], color: "#" + (0xf01020 - i * 0x010203).toString(16) }));
     const b = K.decode(K.encode(l)); check("fifty colours in one lump, all of them come back", !!b && b.parts.every((p, i) => p.color === l.parts[i].color) && b.marks.every((m, i) => m.color === l.marks[i].color && m.twin === l.marks[i].twin)); }

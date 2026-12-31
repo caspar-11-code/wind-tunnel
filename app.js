@@ -682,6 +682,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     range: () => ends(sliders.visc).map((r) => u0Of(sim.ctl.speed) * sim.charLength() / nuOf(VISC.set(r))).reverse(),
     set: (re) => setFlow({ visc: VISC.set(clamp(mm2(u0Of(sim.ctl.speed) * sim.charLength() / re, CELL_MM), ...ends(sliders.visc))) }),
   });
+  // Where the far end of a slider depends on what it works on.
+  function limit(s, max) { const f = s.typed; if (f.max === max) return; s.max = f.max = max; if (!f.far) s.in.max = max; }
   // v: the exact value, when it was typed in or set by the page
   function paintSlider(s, exact) {
     const v = s.v = exact === undefined ? s.read() : exact;
@@ -1666,7 +1668,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   /* ---------------- the 3D tab (sim3d.js + view3d.js, loaded when first opened) ---------------- */
   let three = null, loading3d = null;
   const host3d = {
-    el, all, t, fill, num, clamp, store, press, paintSlider, percent, announce, icon,
+    el, all, t, fill, num, clamp, store, press, paintSlider, limit, percent, announce, icon,
     slider, reynoldsField, degrees, windText, viscText, viscosity, u0Of, nu3Of, visc3Of, WIND, PLAIN, ANGLE, TUNNEL_MM, AIR, ends, sameAir, wideNote, paintForces, reText, legend: renderLegend, lattice: window.WindTunnelSim.lattice, get expert() { return expert; },
     get lang() { return lang; }, get theme() { return theme; }, get pal() { return PAL[theme]; }, lut: (f) => lutFor(theme, f),
     get field() { return field; }, get smoke() { return smokeOn; }, get forces() { return forcesOn; }, get paused() { return paused; }, get hold() { return hold; }, get quiet() { return mode === "quiz"; },
@@ -1789,7 +1791,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       if ((e.ctrlKey || e.metaKey) && !e.altKey && shop && (k === "z" || k === "y")) { e.preventDefault(); if (k === "y" || e.shiftKey) shop.redo(); else shop.undo(); return; }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (space === "3d") {
-        if (tag === "INPUT" ? shop && /^(delete|escape|n)$/.test(k) && shop.key(k) : three && three.key(k, e.shiftKey)) { e.preventDefault(); host3d.touched(); return; }
+        if (tag === "INPUT" ? shop && /^(delete|escape|n|e)$/.test(k) && shop.key(k) : three && three.key(k, e.shiftKey)) { e.preventDefault(); host3d.touched(); return; }
         if ("dem".includes(k)) return;         // the drawing tools belong to the 2D tunnel
       }
       const way = tool === "move" && tag !== "INPUT" && { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, 1], arrowdown: [0, -1] }[k];

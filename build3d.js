@@ -30,6 +30,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     let sel = -1, side = 1, adding = false, body = "ball", grab = null, last = null, waiting = 0, sure = 0, hushed = false;       // body: what is added next
     const nameOf = (id) => "my" + id, title = (e) => e.name || fill("clay_name", { n: e.id });
     const entry = (key) => list.find((e) => nameOf(e.id) === key) || (guest && nameOf(guest.id) === key ? guest : null);
+    let rimming = false, rim = -1, both = true;              // the edges can be touched; the chosen one, -1: all of them; its partner on the other side goes along
     let guest = null;                                         // a shape from a link that there was no room to keep
 
     /* ---------------- memory ---------------- */
@@ -80,7 +81,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       return true;
     }
     function begin(e, from) {
-      open = e; born = from; lump = K.decode(e.code); log = K.history(e.code); sel = -1; side = 1; adding = false; say("");
+      open = e; born = from; lump = K.decode(e.code); log = K.history(e.code); sel = -1; side = 1; adding = false; rimming = false; rim = -1; say("");
       register(e, lump);
       env.reload(); env.focus(true); ui();
       tip(store.get(KEY + ".seen") ? "" : "clay_tip");
@@ -92,7 +93,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       if (look) { sheet.close(); sketching = null; }
       flush(); cancel();
       const e = open, from = born, untouched = born && !log.back && !log.forth && !e.name;
-      open = null; born = null; sel = -1; adding = false; el("knobs").hidden = true; env.glow(-1); env.focus(false, look); tip("");
+      open = null; born = null; sel = -1; adding = false; rimming = false; rim = -1; el("knobs").hidden = true; env.glow(-1); env.focus(false, look); tip("");
       if (untouched) { list = list.filter((o) => o !== e); env.pick(from, pose()); delete T.SHAPES[nameOf(e.id)]; }       // nothing was changed, so there is nothing to keep
       save(); ui(); tiles();
       if (!quiet) announce(t("a_clay_off"));
@@ -101,6 +102,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     /* ---------------- changes ---------------- */
     // The part being worked on has changed: only the clay around its old and its new place is made again.
     function changed() {
+      lines = null;
       const now = K.around(lump, sel);
       register(open, lump); env.changed(K.join(last, now)); last = now;
     }
@@ -117,7 +119,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       const was = lump.floor;
       open.code = code; lump = K.decode(code); register(open, lump);
       if (sel >= lump.parts.length) sel = -1;
-      env.reload(); if (lump.floor !== was) env.stands(); choose(sel, side); save(); env.settled(); ui();
+      env.reload(); if (lump.floor !== was) env.stands(); choose(sel, side, true); save(); env.settled(); ui();
     }
     function undo() { if (!open) return; if (sheet.on) { sheet.undo(); return; } flush(); cancel(); if (!log.back) return; travel(log.undo()); announce(t("a_clay_undo")); }
     function redo() { if (!open || sheet.on) return; flush(); cancel(); if (!log.forth) return; travel(log.redo()); announce(t("a_clay_redo")); }
@@ -127,7 +129,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       flush(); cancel(); arm(false); say("");
       K.stand(lump, floor, env.span()); register(open, lump); env.stands(); choose(sel, side); commit(); announce(t(floor ? "a_clay_road" : "a_clay_air"));
     }
-    function choose(i, s = 1) { sel = i; side = i >= 0 && K.twinned(lump.parts[i]) ? s : 1; last = i >= 0 ? K.around(lump, i) : null; env.glow(i); ui(); }
+    function choose(i, s = 1, keep) {                         // keep: the chosen edge stays, if there still is one
+      lines = null; if (!keep || i < 0 || !K.rimIds(lump.parts[i]).includes(rim)) rim = -1;
+      sel = i; side = i >= 0 && K.twinned(lump.parts[i]) ? s : 1; last = i >= 0 ? K.around(lump, i) : null; env.glow(i); if (rimming) rimTip(); ui();
+    }
     function removePart() {
       if (!open || sel < 0) return;
       flush();
@@ -142,6 +147,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     // Armed, the next press on the clay grows a new part there. The knobs step aside, or a press on the middle of the chosen part would move it.
     function arm(yes) {
       adding = yes && !!open;
+      if (adding) edges(false, true);
       if (adding && lump.parts.length >= K.MOST) { adding = false; say(fill("clay_most", { n: K.MOST })); }
       tip(adding ? "clay_tip_add" : ""); ui();
     }
@@ -177,7 +183,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     function startSketch(i, fresh) {
       if (!open || sheet.on) return;
       if (i < 0 && lump.parts.length >= K.MOST) { say(fill("clay_most", { n: K.MOST })); return; }
-      flush(); cancel(); if (adding) arm(false);
+      flush(); cancel(); if (adding) arm(false); edges(false, true);
       const p = i >= 0 ? lump.parts[i] : null;
       sketching = { i, was: sel, fresh: !!fresh, view: env.view, way: p ? null : "side" };
       choose(-1); say(""); tip("");
@@ -220,6 +226,95 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       sheet.close(); sketching = null; env.go(view); choose(was); announce(t("a_pad_off"));
     }
 
+    /* ---------------- edges ---------------- */
+    // The edges of the chosen part lie over the picture as lines. One of them can be touched and pulled inwards, and it gets rounder.
+    let lines = null, seen = "", hot = -1, spot = null, onClay = false;       // lines: the edges in the shape and on the screen; seen: the view they were drawn for; hot: under the mouse; spot: where the chosen edge was touched
+    const drawn = {};
+    function edges(yes, quiet) {
+      if (rimming === !!yes) return;
+      rimming = !!yes; rim = -1; hot = -1; spot = null; lines = null;
+      if (rimming) { if (adding) arm(false); rimTip(); }
+      if (!quiet) { if (!rimming) tip(""); ui(); announce(t(rimming ? "a_clay_rim" : "a_clay_rim_off")); }
+    }
+    const rimTip = () => tip(sel < 0 ? "clay_tip_rim_part" : !K.rimIds(lump.parts[sel]).length ? "clay_tip_rim_none" : store.get(KEY + ".rims") ? "" : "clay_tip_rim");
+    const twins = () => { const p = lump.parts[sel], q = rim < 0 ? -1 : K.partner(p, rim); return both && q !== rim && K.rimIds(p).includes(q) ? q : -1; };
+    // How round the chosen edge is. With none chosen: the roundest one of the part.
+    function roundness() {
+      const p = lump.parts[sel];
+      if (rim >= 0) return K.rimOf(p, rim);
+      return { r: Math.max(0, ...K.rimIds(p).map((id) => K.rimOf(p, id).r)), most: p.k === "hull" || p.k === "spin" ? K.ROUND : Math.min(K.ROUND, 0.98 * Math.min(...p.size)) };
+    }
+    function setRound(r) {
+      if (rim < 0) K.finish(lump, sel, { edge: r });
+      else { const q = twins(), v = K.rim(lump, sel, rim, r); if (q >= 0) K.rim(lump, sel, q, v); }
+      changed();
+    }
+    function chooseRim(id, at) { rim = id; spot = at || null; seen = ""; ui(); }
+    // The lines on the screen: made anew only when the part or the camera has changed.
+    function project() {
+      if (!lines) { lines = K.rimLines(lump.parts[sel]).map(({ id, segs }) => ({ id, segs: side < 0 ? segs.map((s) => s.map(([x, y, z]) => [x, y, -z])) : segs })); seen = ""; }
+      const p = lump.parts[sel], c = middle(), look = [c, [c[0] + 0.1, c[1], c[2]], [c[0], c[1] + 0.1, c[2]], [c[0], c[1], c[2] + 0.1]].map((q) => env.toScreen(q).map((v) => v.toFixed(2)).join()).join() + [rim, hot, both, p.k];
+      if (look === seen) return;
+      seen = look;
+      const eye = env.ray(0, 0).o, q = twins(), d = { near: "", far: "", on: "", back: "", hot: "" };
+      for (const l of lines) {
+        l.flat = l.segs.map(([a, b, u, v]) => {
+          const A = env.toScreen(a), B = env.toScreen(b), to = eye.map((x, i) => x - (a[i] + b[i]) / 2), faces = (n) => n[0] * to[0] + n[1] * to[1] + n[2] * to[2] > 0;
+          return { A, B, a, b, u, v, near: faces(u) || faces(v) };
+        });
+        const on = l.id === rim || l.id === q;
+        for (const { A, B, near } of l.flat) {
+          const line = "M" + A[0].toFixed(1) + " " + A[1].toFixed(1) + "L" + B[0].toFixed(1) + " " + B[1].toFixed(1);
+          if (on) d[near ? "on" : "back"] += line; else { d[near ? "near" : "far"] += line; if (l.id === hot && near) d.hot += line; }
+        }
+      }
+      for (const [k, v] of [["shade", d.near], ["far", d.far], ["near", d.near], ["hot", d.hot], ["back", d.back], ["rim", d.on], ["on", d.on]]) drawn[k].setAttribute("d", v);
+    }
+    // The edge under the finger, if no other clay lies in front of it.
+    function edgeAt(e, hit) {
+      if (!rimming || sel < 0) return null;
+      project();
+      const r = el("view3d").getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top, reach = e.pointerType === "mouse" ? 12 : 24;
+      let best = null, least = reach;
+      for (const l of lines) for (const { A, B, a, b, near } of l.flat) {
+        if (!near) continue;
+        const vx = B[0] - A[0], vy = B[1] - A[1], k = clamp(((x - A[0]) * vx + (y - A[1]) * vy) / (vx * vx + vy * vy || 1), 0, 1), far = Math.hypot(A[0] + k * vx - x, A[1] + k * vy - y);
+        if (far < least) { least = far; best = { id: l.id, at: a.map((v, i) => v + k * (b[i] - v)), deep: A[2] + k * (B[2] - A[2]) }; }
+      }
+      if (best && hit && (hit.id !== sel || hit.side !== side) && env.toScreen(hit.at)[2] < best.deep - 0.02) return null;
+      return best;
+    }
+    // The place on the chosen edge closest to where it was touched, and which way is out of the clay there, on the screen for one height of the tunnel.
+    function grip() {
+      const l = rim >= 0 && lines && lines.find((o) => o.id === rim);
+      if (!l || !l.flat) return null;
+      const list = l.flat.some((s) => s.near) ? l.flat.filter((s) => s.near) : l.flat;
+      let best = null, least = Infinity;
+      for (const s of list) {
+        const w = s.b.map((v, i) => v - s.a[i]), n = w[0] ** 2 + w[1] ** 2 + w[2] ** 2, k = spot && n ? clamp(w.reduce((m, v, i) => m + v * (spot[i] - s.a[i]), 0) / n, 0, 1) : 0.5, at = s.a.map((v, i) => v + k * w[i]);
+        const far = spot ? Math.hypot(...at.map((v, i) => v - spot[i])) : -Math.min(1, Math.hypot(s.B[0] - s.A[0], s.B[1] - s.A[1]) / 40) + 1e-3 * s.A[2];
+        if (far < least) { least = far; best = { s, at }; }
+      }
+      const out = best.s.u.map((v, i) => v + best.s.v[i]), n = Math.hypot(...out) || 1, P = env.toScreen(best.at), Q = env.toScreen(best.at.map((v, i) => v + out[i] / n * 0.05));
+      let x = (Q[0] - P[0]) / 0.05, y = (Q[1] - P[1]) / 0.05; const len = Math.hypot(x, y), least2 = 0.35 * P[3];
+      if (len < 1e-3 * P[3]) { x = 0; y = -least2; } else if (len < least2) { x *= least2 / len; y *= least2 / len; }          // it points at the eye: any pull counts as if from a little aside
+      return { P, x, y };
+    }
+    const pullRim = (e) => { project(); const g = grip(); take(e, { what: "rim", way: g ? [g.x, g.y] : [0, -200], r: roundness().r }); };
+    function nextRim(step) {
+      if (sel < 0) { choose(0); if (!K.rimIds(lump.parts[0]).length) return; }
+      const ids = K.rimIds(lump.parts[sel]);
+      if (!ids.length) { announce(t("clay_tip_rim_none")); return; }
+      flush(); chooseRim(ids[(ids.indexOf(rim) + (rim < 0 && step < 0 ? 0 : step) + ids.length) % ids.length]); toKnob("e"); announce(fill("clay_rim_nr", { n: ids.indexOf(rim) + 1, m: ids.length }));
+    }
+    function pressRim(what) {
+      if (!open || !rimming || sel < 0) return;
+      flush();
+      if (what === "both") { both = !both; seen = ""; ui(); return; }
+      if (what === "all") { chooseRim(-1); return; }
+      setRound(what === "sharp" ? 0 : 0.6 * roundness().most); numbers(); commit();
+    }
+
     /* ---------------- fingers on the clay ---------------- */
     // Clay moves in one of the three planes of the shape, the one that faces the camera most. So a part of a symmetric
     // body seen from the side never drifts off its middle.
@@ -234,6 +329,14 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       if (!open || grab || sheet.on) return false;
       flush();
       const ray = env.ray(e.clientX, e.clientY), hit = env.hit(ray);
+      if (rimming) {                                          // an edge is taken; beside the edges the finger turns the camera
+        let edge = edgeAt(e, hit);
+        onClay = !!hit || !!edge;
+        if (!edge && hit && (hit.id !== sel || hit.side !== side)) { choose(hit.id, hit.side); edge = edgeAt(e, hit); }
+        if (!edge) { if (hit && rim >= 0) chooseRim(-1); return false; }
+        chooseRim(edge.id, edge.at); pullRim(e);
+        return true;
+      }
       if (!hit) return false;
       if (adding) { if (!grow(hit.at, hit.normal, hit.id, hit.side)) return true; hold(e, ray, hit.at, true); return true; }
       choose(hit.id, hit.side); hold(e, ray, hit.at, false);
@@ -243,11 +346,15 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       if (!grab) return;
       const dx = e.clientX - grab.x, dy = e.clientY - grab.y;
       grab.now = [e.clientX, e.clientY]; grab.far = Math.max(grab.far, Math.hypot(dx, dy));
-      if (!grab.moved && grab.what === "move" && grab.far < (e.pointerType === "mouse" ? 3 : 7)) return;
+      if (!grab.moved && grab.what !== "stretch" && grab.far < (e.pointerType === "mouse" ? 3 : 7)) return;
       grab.moved = true;
       if (grab.what === "move") {
         const now = meet(env.ray(e.clientX, e.clientY), grab.plane);
         K.move(lump, sel, side, grab.home.map((v, i) => v + now[i] - grab.from[i]));
+      } else if (grab.what === "rim") {
+        const d = (dx * grab.way[0] + dy * grab.way[1]) / (grab.way[0] ** 2 + grab.way[1] ** 2);
+        setRound(Math.max(0, grab.r - d)); numbers(); tip(""); store.set(KEY + ".rims", "1");
+        return;
       } else {
         const p = lump.parts[sel], d = (dx * grab.way[0] + dy * grab.way[1]) / (grab.way[0] ** 2 + grab.way[1] ** 2);
         p.size.splice(0, 3, ...grab.size); p.at.splice(0, 3, ...grab.at);
@@ -271,18 +378,24 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
     /* ---------------- knobs ---------------- */
     el("knobs").replaceChildren();
-    const rough = matchMedia("(hover: none)"), knobs = new Map(), toKnob = () => { place(); knobs.get("c").el.focus({ preventScroll: true }); };          // for the keyboard: straight to the knob that moves the part
+    const rough = matchMedia("(hover: none)"), knobs = new Map(), toKnob = (id = "c") => { place(); knobs.get(id).el.focus({ preventScroll: true }); };          // for the keyboard: straight to the knob that moves the part
+    {
+      const s = document.createElementNS(NS, "svg"); s.setAttribute("class", "edges"); s.setAttribute("aria-hidden", "true"); s.style.display = "none";
+      for (const k of ["shade", "far", "near", "hot", "back", "rim", "on"]) { drawn[k] = document.createElementNS(NS, "path"); drawn[k].setAttribute("class", "edges__" + k); s.append(drawn[k]); }
+      drawn.svg = s; el("knobs").append(s);
+    }
     const dirOf = (a) => { const d = K.axisOf(lump.parts[sel], a); return [d[0], d[1], side * d[2]]; };
-    for (const [name, axis, end] of [...KNOBS, ["c", -1, 0]]) {
-      const b = document.createElement("button"), id = axis < 0 ? "c" : name + (end > 0 ? "+" : "-"), o = { el: b, axis, end, x: NaN, y: NaN, shown: null };
-      b.type = "button"; b.className = "knob" + (axis < 0 ? " knob--mid" : ""); b.dataset.knob = id; b.append(host.icon(axis < 0 ? "i-move" : "i-next"));
-      if (axis >= 0) b.setAttribute("role", "slider");
+    for (const [name, axis, end] of [...KNOBS, ["c", -1, 0], ["e", -2, 0]]) {
+      const b = document.createElement("button"), id = name + (axis < 0 ? "" : end > 0 ? "+" : "-"), o = { el: b, axis, end, x: NaN, y: NaN };
+      b.type = "button"; b.className = "knob" + (axis === -1 ? " knob--mid" : ""); b.dataset.knob = id; b.append(host.icon(axis === -2 ? "i-rim" : axis < 0 ? "i-move" : "i-next"));
+      if (axis !== -1) b.setAttribute("role", "slider");
       el("knobs").append(b); knobs.set(id, o);
       b.addEventListener("pointerdown", (e) => {
         if (!open || sel < 0 || grab || e.button > 0) return;
         e.preventDefault(); e.stopPropagation(); flush(); b.focus({ preventScroll: true });
         try { b.setPointerCapture(e.pointerId); } catch { /**/ }
         o.pointer = e.pointerId;
+        if (axis === -2) { pullRim(e); return; }
         if (axis < 0) { const ray = env.ray(e.clientX, e.clientY), p = plane(ray, middle()); take(e, { what: "move", plane: p, from: meet(ray, p), home: middle() }); return; }
         const c = middle(), d = dirOf(axis), A = env.toScreen(c), Z = env.toScreen(c.map((v, i) => v + d[i] * end * 0.05)), p = lump.parts[sel];
         take(e, { what: "stretch", axis, end, way: [(Z[0] - A[0]) / 0.05, (Z[1] - A[1]) / 0.05], size: p.size.slice(), at: p.at.slice() });
@@ -293,6 +406,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       b.addEventListener("keydown", (e) => {
         const s = (e.shiftKey ? 5 : 1) / MM, way = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
         if (!open || sel < 0) return;
+        if (axis === -2) { if (!way || rim < 0) return; e.preventDefault(); e.stopPropagation(); setRound(Math.max(0, roundness().r + way * s / 2)); numbers(); later(); return; }
         if (axis >= 0) { if (!way) return; K.stretch(lump, sel, axis, end, way * s); }
         else {
           const m = { ArrowRight: [s, 0, 0], ArrowLeft: [-s, 0, 0], ArrowUp: [0, s, 0], ArrowDown: [0, -s, 0], PageUp: [0, 0, s], PageDown: [0, 0, -s] }[e.key];
@@ -309,11 +423,17 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       sheet.follow();
       const box = el("knobs"), live = !!open && sel >= 0;
       if (box.hidden === live) box.hidden = !live;
+      const showing = rimming ? "block" : "none";
+      if (drawn.svg.style.display !== showing) drawn.svg.style.display = showing;
       if (!live) return;
+      if (rimming) project();
       const p = lump.parts[sel], c = middle(), C = env.toScreen(c), [W, H] = env.size, least = rough.matches ? 46 : 38;
       for (const o of knobs.values()) {
-        let x = C[0], y = C[1], shown = true;
-        if (o.axis >= 0) {
+        let x = C[0], y = C[1], shown = !rimming;
+        if (o.axis === -2) {                                  // beside the chosen edge, on the outside
+          const g = rimming ? grip() : null; shown = !!g;
+          if (g) { const l = Math.hypot(g.x, g.y), far = rough.matches ? 30 : 24; x = g.P[0] + g.x / l * far; y = g.P[1] + g.y / l * far; }
+        } else if (o.axis >= 0 && shown) {
           const d = dirOf(o.axis), tipP = env.toScreen(c.map((v, i) => v + d[i] * o.end * p.size[o.axis])), one = env.toScreen(c.map((v, i) => v + d[i] * o.end * 0.05));
           let vx = one[0] - C[0], vy = one[1] - C[1]; const l = Math.hypot(vx, vy), facing = one[2] < C[2];
           shown = l > 0.05 * 0.24 * C[3] && !(K.even(p, o.axis) && !facing);
@@ -324,7 +444,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
           if (r !== o.r) { o.r = r; o.el.style.setProperty("--r", r + "deg"); }
         }
         x = Math.round(clamp(x, 16, W - 16)); y = Math.round(clamp(y, 16, H - 16));
-        if (shown !== o.shown) { o.shown = shown; o.el.hidden = !shown && document.activeElement !== o.el; }
+        // a knob the keyboard holds stays, even when it points at the eye, but not one of the other mode
+        const gone = !shown && !(document.activeElement === o.el && rimming === (o.axis === -2));
+        if (o.el.hidden !== gone) o.el.hidden = gone;
         if (x !== o.x || y !== o.y) { o.x = x; o.y = y; o.el.style.transform = "translate(" + x + "px," + y + "px)"; }
       }
     }
@@ -345,9 +467,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       const stuck = k < 24; if (stuck !== tight) { tight = stuck; say(stuck ? t("clay_tight") : ""); }
       changed(); numbers(); later();
     }) }));
-    const finish = [["edge", (p) => ["box", "disc", "cut", "hull"].includes(p.k)], ["soft", () => sel > 0]].map(([k, fits]) => ({ k, fits, s: host.slider("in3-" + k, "out3-" + k, mm, REAL, (v) => {
+    const finish = [["edge", (p) => K.rimIds(p).length > 0], ["soft", () => sel > 0]].map(([k, fits]) => ({ k, fits, s: host.slider("in3-" + k, "out3-" + k, mm, REAL, (v) => {
       if (!open || sel < 0) return;
-      K.finish(lump, sel, { [k]: v / MM }); changed(); numbers(); later();
+      if (k === "edge") setRound(v / MM); else { K.finish(lump, sel, { [k]: v / MM }); changed(); }
+      numbers(); later();
     }) }));
     const bars = [...sizes, ...turns.map((o) => o.s), ...finish.map((o) => o.s)];
     bars.forEach((s) => s.in.addEventListener("input", () => s.use(s.read()), alive));
@@ -357,22 +480,33 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       const lies = p && K.lies(p);                              // a drawing made from above has its height where others have their width
       sizes.forEach((s, a) => show(s, !!p, p && 2 * MM * p.size[lies[a]]));
       turns.forEach(({ s, a }) => show(s, !!p, p && p.turn[a]));
-      finish.forEach(({ s, k, fits }) => show(s, !!p && fits(p), p && MM * (k === "edge" ? Math.min(p.edge, 0.98 * Math.min(...p.size)) : p.soft)));
+      const has = !!p && K.rimIds(p).length > 0, now = has ? roundness() : { r: 0, most: K.ROUND }, two = has && rim >= 0 && (twins() >= 0 || p.k === "hull");
+      host.limit(finish[0].s, MM * Math.max(0.002, now.most));       // a thin part takes a small rounding only
+      { const n = el("clay-edge-name"), key = rim < 0 ? "clay_edge" : two ? "clay_edge_two" : "clay_edge_one"; if (n.dataset.i18n !== key) { n.dataset.i18n = key; n.textContent = t(key); } }
+      finish.forEach(({ s, k, fits }) => show(s, !!p && fits(p), p && MM * (k === "edge" ? now.r : p.soft)));
+      el("clay-rims-lbl").textContent = has ? fill(rim < 0 ? "clay_rims_all" : two ? "clay_rims_two" : "clay_rims_one", { v: mm(MM * now.r) }) : t("clay_rims_none");
+      if (rimming) for (const [k, v] of [["sharp", has && now.r < 5e-4], ["round", has && now.r > 0.5 * now.most]]) mark(rims[k], v);
       if (!p) return;
       for (const [id, o] of knobs) {
+        if (o.axis === -2) {
+          o.el.setAttribute("aria-label", t("clay_knob_e")); o.el.title = t("clay_knob_e"); o.el.setAttribute("aria-valuemin", "0"); o.el.setAttribute("aria-valuemax", (MM * now.most).toFixed(1));
+          o.el.setAttribute("aria-valuenow", (MM * now.r).toFixed(1)); o.el.setAttribute("aria-valuetext", mm(MM * now.r)); continue;
+        }
         if (o.axis < 0) { o.el.setAttribute("aria-label", t("clay_knob_c")); o.el.title = t("clay_knob_c"); continue; }
         const v = 2 * MM * p.size[o.axis], to = lies.indexOf(o.axis), on = o.end * K.axisOf(p, o.axis)[to] * (to === 2 ? side : 1) > 0;
         o.el.setAttribute("aria-label", t("clay_knob_" + "xyz"[to] + (on ? "2" : "1"))); o.el.setAttribute("aria-valuemin", "2"); o.el.setAttribute("aria-valuemax", "80");
         o.el.setAttribute("aria-valuenow", v.toFixed(1)); o.el.setAttribute("aria-valuetext", mm(v));
       }
     }
+    const mark = (b, v) => { b.setAttribute("aria-pressed", String(!!v)); b.classList.toggle("is-on", !!v); }, rims = {};
+    document.querySelectorAll("[data-rim]").forEach((b) => { rims[b.dataset.rim] = b; b.addEventListener("click", () => pressRim(b.dataset.rim), alive); });
     function tip(key) { const b = el("clay-tip"); b.classList.toggle("is-hidden", !key); if (key) { b.dataset.key = key; b.querySelector("span").textContent = t(key); } }
     function say(text) { el("clay-note").textContent = text; el("clay-note").hidden = !text; if (text) announce(text); }
     function ui() {
       const p = open && sel >= 0 ? lump.parts[sel] : null, mine = entry(env.ctl.shape), press = (id, v) => { el(id).setAttribute("aria-pressed", String(v)); el(id).classList.toggle("is-on", v); };
       document.getElementById("stage").toggleAttribute("data-build", !!open);
       el("knobs").classList.toggle("is-armed", adding);
-      el("claybar").hidden = el("clay-bodies").hidden = !open || sheet.on; el("clay-panel").hidden = !open; el("clay-form").hidden = sheet.on; el("clay-whole").hidden = !open; el("clay-pick").hidden = !!open;
+      el("claybar").hidden = !open || sheet.on; el("clay-bodies").hidden = !open || sheet.on || rimming; el("clay-rims").hidden = !open || sheet.on || !rimming; el("clay-panel").hidden = !open; el("clay-form").hidden = sheet.on; el("clay-whole").hidden = !open; el("clay-pick").hidden = !!open;
       el("grp3-shape").textContent = t(open ? "clay" : "grp_shape");
       el("clay-own").hidden = !mine || !!open;
       const own = mine && mine !== guest ? mine : null, field = el("clay-name"), slot = el(open ? "clay-panel" : "clay-named-slot");
@@ -385,10 +519,11 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       el("pad-from").hidden = !sketching || sketching.i >= 0;
       document.querySelectorAll("[data-pad-from]").forEach((b) => host.press(b, !!sketching && b.dataset.padFrom === sketching.way));
       el("clay-edit").querySelector("span").textContent = t(mine && mine !== guest ? "clay_go_on" : "clay_edit");
-      press("clay-add", adding); press("clay-mirror", !!(p && p.pair));
+      press("clay-add", adding); press("clay-rim", rimming);
+      { const ids = p ? K.rimIds(p) : [], pair = p && (rim < 0 ? ids.some((id) => K.partner(p, id) !== id) : K.partner(p, rim) !== rim); mark(rims.all, ids.length && rim < 0); mark(rims.both, both && pair); for (const k in rims) rims[k].disabled = !ids.length || (k === "both" && !pair); } press("clay-mirror", !!(p && p.pair));
       el("clay-mirror").disabled = el("clay-del").disabled = !p; el("clay-del").disabled = !p || lump.parts.length < 2;
       el("clay-undo").disabled = !(open && (log.back || waiting)); el("clay-redo").disabled = !(open && log.forth);
-      el("clay-hint").textContent = (sheet.on ? t("pad_see_" + (sketching.way || "own")) + " " : "") + t(sheet.on ? (host.expert ? "pad_hint_expert" : "pad_hint") : p ? "clay_hint_part" : "clay_hint_none");
+      el("clay-hint").textContent = (sheet.on ? t("pad_see_" + (sketching.way || "own")) + " " : "") + t(sheet.on ? (host.expert ? "pad_hint_expert" : "pad_hint") : rimming ? "clay_hint_rim" : p ? "clay_hint_part" : "clay_hint_none");
       el("clay-body").textContent = t(adding ? "clay_body_add" : p ? "clay_body_part" : "clay_body_next");
       const now = adding ? body : p ? K.bodyOf(p) : "";
       document.querySelectorAll("[data-body]").forEach((b) => { const yes = b.dataset.body === now; b.setAttribute("aria-pressed", String(yes)); b.classList.toggle("is-on", yes); });
@@ -515,6 +650,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     on("clay-done", "click", () => { stop(); el("clay-edit").focus({ preventScroll: true }); });
     on("clay-add", "click", (e) => { if (!open) return; flush(); if (e.detail === 0) { arm(true); if (adding) growOnTop(); } else arm(!adding); });       // detail 0: pressed with the keyboard
     on("clay-del", "click", removePart);
+    on("clay-rim", "click", (e) => { if (!open) return; flush(); edges(!rimming); if (rimming && e.detail === 0) nextRim(1); });
     on("clay-mirror", "click", () => { if (open && sel >= 0) setMirror(!lump.parts[sel].pair); });
     on("clay-undo", "click", undo); on("clay-redo", "click", redo);
     on("clay-file", "click", () => { const e = entry(env.ctl.shape); if (e) download([e], fileOf(e)); });
@@ -533,16 +669,29 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
     return {
       get on() { return !!open; }, get busy() { return !!grab; }, get adding() { return adding; }, get sel() { return open ? sel : -1; }, get lump() { return lump; }, get list() { return list; }, get sheet() { return sheet; }, get body() { return body; },
+      get rimming() { return rimming; }, get rim() { return rim; }, get both() { return both; },
       down, drag, drop, cancel, yields, place, start, stop, undo, redo, receive, ui, make: () => make(K.fresh(), null),
-      tapAway() { if (open && !adding && !sheet.on && sel >= 0) { flush(); choose(-1); } },
+      tapAway() {
+        if (!open || adding || sheet.on || (rimming && onClay)) return;
+        flush();
+        if (rimming && rim >= 0) chooseRim(-1); else if (rimming) edges(false); else if (sel >= 0) choose(-1);
+      },
       // is the pointer over clay? for the cursor
       over(e) { return !!open && !!env.hit(env.ray(e.clientX, e.clientY)); },
+      cursor(e) {
+        const hit = env.hit(env.ray(e.clientX, e.clientY));
+        if (!rimming) return !hit ? "grab" : adding ? "add" : "clay";
+        const edge = edgeAt(e, hit); hot = edge ? edge.id : -1;
+        return edge || (hit && (hit.id !== sel || hit.side !== side)) ? "rim" : "grab";
+      },
       key(k) {
         if (!open) return false;
         if (sheet.on) return sheet.key(k);
         if (k === "delete" || k === "backspace") removePart();
-        else if (k === "escape") { if (adding) arm(false); else if (sel >= 0) choose(-1); else stop(); }
+        else if (k === "e") { flush(); edges(!rimming); if (rimming) nextRim(1); }
+        else if (k === "escape") { if (adding) arm(false); else if (rimming && rim >= 0) chooseRim(-1); else if (rimming) edges(false); else if (sel >= 0) choose(-1); else stop(); }
         else if (k === "n") growOnTop();
+        else if (rimming && (k === "." || k === ",")) nextRim(k === "." ? 1 : -1);
         else if (k === "." || k === ",") { flush(); const c = lump.parts.length; choose((sel + (k === "." ? 1 : c - 1) + (sel < 0 && k === "," ? 1 : 0)) % c); toKnob(); }
         else return false;
         return true;

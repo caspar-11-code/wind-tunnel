@@ -566,7 +566,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     }, alive);
     canvas.addEventListener("pointermove", (e) => {
       const p = hands.get(e.pointerId);
-      if (!p) { if (shop.on && !hands.size && e.pointerType === "mouse") canvas.dataset.cur = !shop.over(e) ? "grab" : shop.adding ? "add" : "clay"; return; }
+      if (!p) { if (shop.on && !hands.size && e.pointerType === "mouse") canvas.dataset.cur = shop.cursor(e); return; }
       const dx = e.clientX - p.x, dy = e.clientY - p.y;
       if (p.clay) { p.x = e.clientX; p.y = e.clientY; shop.drag(e); return; }
       if (hands.size === 1) { if (p.pan) pan(dx, dy); else turn(dx * 0.35, dy * 0.3); p.x = e.clientX; p.y = e.clientY; return; }

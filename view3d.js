@@ -21,7 +21,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   const T = root.WindTunnel3D, Loose = root.WindTunnelLoose, K = root.WindTunnelClay;
   const LEVELS = [48, 64, 96, 128];             // cells per height of the tunnel
   const QKEY = "gt.tunnel.3d";                  // the chosen accuracy and the measured speed of the card
-  const FILAMENTS = { rows: 8, cols: 9, points: 300, life: 3 };   // life: heights of the tunnel a puff of smoke travels
+  const SMOKING = { points: 300, life: 3, usual: 72, most: 3000 };   // puffs in a line and the heights of the tunnel one travels; lines at first and at most
+  // The slider of the lines: every 20 steps twice as many. Expert mode goes further both ways.
+  const LINES = { unit: "", digits: 0, wide: [12, SMOKING.most], get: (v) => 36 * Math.pow(2, v / 20), set: (r) => 20 * Math.log2(r / 36) };
   const WARM = 2;                               // heights of wind before the forces are shown
   const RAD = Math.PI / 180;
 
@@ -157,7 +159,7 @@ struct Flat { @builtin(position) at: vec4f, @location(0) c: vec4f };
 
   // Smoke comes out of a grid of nozzles at a steady rate, so every thread is what a real smoke wand would draw.
   const SMOKE = `
-struct S { nozzle: vec4f, step_: vec4f, t: vec4f };
+struct S { nozzle: vec4f, area: vec4f, t: vec4f };         // the lowest nozzle and the puffs in a line; height, width, lines, rows; phase, life, way, all anew
 @group(0) @binding(0) var<storage, read_write> parts: array<vec4f>;
 @group(0) @binding(1) var airT: texture_3d<f32>;
 @group(0) @binding(2) var smooth_: sampler;
@@ -165,17 +167,21 @@ struct S { nozzle: vec4f, step_: vec4f, t: vec4f };
 @group(0) @binding(4) var<storage, read> m: array<u32>;
 fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2.0, 1.0, 1.0), 0.0).xyz; }
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) g: vec3u) {
-  let i = g.x; let points = u32(s.nozzle.w); let cols = u32(s.step_.w);
+  let i = g.x; let points = u32(s.nozzle.w); let lines = u32(s.area.z); let rows = u32(s.area.w); let line = i / points;
   if (i >= arrayLength(&parts)) { return; }
-  let thread = i / points; let age = fract(s.t.x + f32(i % points) / f32(points)); let gone = age * s.t.y;
-  let home = s.nozzle.xyz + vec3f(0.0, s.step_.y * f32(thread / cols), s.step_.z * f32(thread % cols));
+  if (line >= lines) { parts[i] = vec4f(-1.0); return; }         // fewer lines than a moment ago
+  let age = fract(s.t.x + f32(i % points) / f32(points)); let gone = age * s.t.y;
+  let row = line * rows / lines; let first = (row * lines + rows - 1u) / rows; let cols = ((row + 1u) * lines + rows - 1u) / rows - first;
+  // every row stands a little aside of the one below, so from above the lines do not hide behind each other
+  let way = vec2f(f32(row) / f32(rows - 1u), (f32(line - first) + fract(0.5 + f32(row) * 0.618034)) / f32(cols));
+  let home = s.nozzle.xyz + vec3f(0.0, s.area.xy * way);
   var p = parts[i];
   if (s.t.w > 0.5 || gone < s.t.z) { p = vec4f(home + vec3f(gone, 0.0, 0.0), age); }
   else if (p.w >= 0.0) {
     let v = air(p.xyz); let half_ = air(p.xyz + v * 0.5 * s.t.z);
     p = vec4f(p.xyz + half_ * s.t.z, age);
   }
-  let n = u32(s.step_.x);
+  let n = textureDimensions(airT).y;
   if (p.x > 2.0 || p.x < 0.0 || p.y < 0.0 || p.y > 1.0 || p.z < 0.0 || p.z > 1.0) { p.w = -1.0; }
   else {
     let c = min(vec3u(p.xyz * f32(n)), vec3u(2u * n - 1u, n - 1u, n - 1u));
@@ -216,8 +222,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     const viewU = dev.createBuffer({ size: 240, usage: B.UNIFORM | B.COPY_DST }), smokeU = dev.createBuffer({ size: 48, usage: B.UNIFORM | B.COPY_DST });
     const sampler = dev.createSampler({ magFilter: "linear", minFilter: "linear" });
     const lut = dev.createTexture({ size: [1024, 1], format: "rgba8unorm", usage: X.TEXTURE_BINDING | X.COPY_DST });
-    const count = FILAMENTS.rows * FILAMENTS.cols * FILAMENTS.points;
-    const puffs = dev.createBuffer({ size: 16 * count, usage: B.STORAGE });
+    const puffs = dev.createBuffer({ size: 16 * SMOKING.most * SMOKING.points, usage: B.STORAGE });
     const arrows = dev.createBuffer({ size: 24 * 18 * 8, usage: B.VERTEX | B.COPY_DST });      // up to eight arrows
 
     const VS = GPUShaderStage.VERTEX, FS = GPUShaderStage.FRAGMENT, both = VS | FS;
@@ -260,12 +265,12 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     const lineB = buffer(new Float32Array(lines), B.VERTEX), lineN = lines.length / 5;
 
     /* ---------------- state ---------------- */
-    const ctl = { lock: [], push: false, shape: "car", pitch: 0, yaw: 0, speed: 88, visc: 22, cut: "side", at: 50, level: LEVELS.includes(saved.level) ? saved.level : 0 };
+    const ctl = { lock: [], push: false, shape: "car", pitch: 0, yaw: 0, speed: 88, visc: 22, cut: "side", at: 50, level: LEVELS.includes(saved.level) ? saved.level : 0, lines: LINES.set(clamp(+saved.lines || SMOKING.usual, ...LINES.wide)) };
     const HOME = { yaw: -24, pitch: 12, zoom: 1 };
     const cam = { ...HOME, to: null };
     let g = null, sim = null, body = null, clay = null, pose = null, mesh = null, scene = null, smokeGroup = null, targets = null;
     let dirtyShape = true, freshAir = true, dirtyView = true, busy = false, active = false;
-    let perFrame = 4, inflight = 0, gpuMs = 8, lastDone = 0, slow = 0, paced = 0, frames = 0, shift = 0, phase = 0, resetSmoke = true;
+    let perFrame = 4, inflight = 0, gpuMs = 8, lastDone = 0, slow = 0, paced = 0, frames = 0, shift = 0, phase = 0, resetSmoke = true, swept = SMOKING.most, owed = 0;            // smoke: lines to be cleared or made by the next step, and the way it still has to go while the air is stopped
     let force = null, reading = false, warmFrom = 0, scale = 1, spoken = "", lastRo = 0, fps = 60, lastFrame = 0, lutKey = "";
     const meshes = {}, clays = {};
     let shop = null, cssW = 1, cssH = 1, glide = null, before = null;              // the clay workshop; the size on the page; the camera on its way, and where it was before the workshop
@@ -275,6 +280,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     let own = null, aim = null, mean = null;         // the visitor's settings while a question is shown; the angle a scene turns to; averaged forces
     const forget = () => { force = mean = null; warmFrom = sim ? sim.steps : 0; calmFrom = 0; };
     const u0Of = host.u0Of, nuOf = host.nu3Of, viscOf = host.visc3Of;
+    const threads = () => Math.round(LINES.get(ctl.lines));
     const cap = (n) => Math.round(n * 3 / 16);   // more steps than this and the wind is too quick for the eye
 
     /* ---------------- accuracy ---------------- */
@@ -561,12 +567,14 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     const slider = (k, fmt, real) => host.slider("in3-" + k, "out3-" + k, fmt, real, (v) => {
       ctl[k] = v; host.paintSlider(sl[k], v); dirtyView = true;
       if (k === "pitch" || k === "yaw") dirtyShape = true;
+      if (k === "lines") { saved.lines = threads(); save(); owed = SMOKING.life; }
       if (k === "speed" || k === "visc") { if (sim && !busy) { flow(); forget(); } notes(); }
     });
     function notes() { host.legend(); host.wideNote("wide3-note", nuOf(ctl.visc) * Math.min(1, 0.09 / u0Of(ctl.speed)) < 0.999e-5); }
     const sl = {
       pitch: slider("pitch", host.degrees, host.ANGLE), yaw: slider("yaw", host.degrees, host.ANGLE),
       speed: slider("speed", host.windText, host.WIND), visc: slider("visc", host.viscText(VISC), VISC), at: slider("at", host.percent, host.PLAIN),
+      lines: slider("lines", (v) => host.num(LINES.get(v), 0), LINES),
     };
     for (const k in sl) sl[k].in.addEventListener("input", () => sl[k].use(sl[k].read()), alive);
     const reField = host.reynoldsField("ty3-re", {
@@ -585,6 +593,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       all("[data-level3]").forEach((b) => { host.press(b, +b.dataset.level3 === ctl.level); b.disabled = +b.dataset.level3 > 0 && !fits(+b.dataset.level3); });
       for (const k in sl) sl[k].in.disabled = ctl.lock.includes(k);          // a task may hold the wind still
       sl.pitch.in.disabled = !free; el("row3-pitch").classList.toggle("is-off", !free);
+      sl.lines.in.disabled = !host.smoke; el("row3-lines").classList.toggle("is-off", !host.smoke);
       sl.at.in.disabled = ctl.cut === "none"; el("row3-at").classList.toggle("is-off", ctl.cut === "none");
       for (const k in sl) host.paintSlider(sl[k], ctl[k]);
       notes();
@@ -640,9 +649,9 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       v.set([...c.eye, 1], 32);
       v.set([canvas.width, canvas.height, g.n, shift], 36);
       v.set([FIELD[host.field], CUT[ctl.cut], ctl.at / 100, dark ? 1 : 0], 40);
-      const gap = FILAMENTS.life / FILAMENTS.points;
-      v.set([0.0042, gap * 0.8, FILAMENTS.points, s.floor ? 1 : 0], 44);
-      v.set(dark ? [0.86, 0.92, 1, 0.42] : [0.10, 0.17, 0.30, 0.40], 48);
+      const gap = SMOKING.life / SMOKING.points, thin = Math.min(1, Math.pow(SMOKING.usual / threads(), 0.5));
+      v.set([0.0042, gap * 0.8, SMOKING.points, s.floor ? 1 : 0], 44);
+      v.set(dark ? [0.86, 0.92, 1, 0.42 * thin] : [0.10, 0.17, 0.30, 0.40 * thin], 48);
       v.set(dark ? [0.45, 0.56, 0.74, 0.55] : [0.42, 0.51, 0.66, 0.60], 52);
       v.set([...hexRgb(pal.neutral), dark ? 0.38 : 0.16], 56);
       dev.queue.writeBuffer(viewU, 0, v);
@@ -650,14 +659,15 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       if (key !== lutKey) { lutKey = key; dev.queue.writeTexture({ texture: lut }, host.lut(host.field), { bytesPerRow: 4096 }, [1024, 1]); }
     }
     function smokeStep(enc, dist) {
-      const h = 1 / g.n, b = body.box, floor = T.SHAPES[ctl.shape].floor, { rows, cols, points, life } = FILAMENTS;
+      const h = 1 / g.n, b = body.box, floor = T.SHAPES[ctl.shape].floor, { points, life } = SMOKING, n = threads();
       const y0 = floor ? 0.018 : Math.max(0.03, b.y0 * h - 0.10), y1 = Math.min(0.97, (b.y1 + 1) * h + 0.11);
       const zc = (b.z0 + b.z1 + 1) / 2 * h, zr = Math.min(0.46, (b.z1 - b.z0 + 1) / 2 * h + 0.07);
+      const z0 = clamp(zc - zr, 0.02, 0.98), z1 = clamp(zc + zr, 0.02, 0.98), rows = clamp(Math.round(Math.sqrt(n * (y1 - y0) / (z1 - z0))), 2, n >> 1);      // as far from each other upwards as sideways
       phase = (phase + dist / life) % 1;
-      dev.queue.writeBuffer(smokeU, 0, new Float32Array([0.012, y0, clamp(zc - zr, 0.02, 0.98), points, g.n, (y1 - y0) / (rows - 1), 2 * zr / (cols - 1), cols, phase, life, dist, resetSmoke ? 1 : 0]));
+      dev.queue.writeBuffer(smokeU, 0, new Float32Array([0.012, y0, z0, points, y1 - y0, z1 - z0, n, rows, phase, life, dist, resetSmoke ? 1 : 0]));
       const c = enc.beginComputePass();
-      c.setPipeline(pSmoke); c.setBindGroup(0, smokeGroup); c.dispatchWorkgroups(Math.ceil(count / 64)); c.end();
-      resetSmoke = false;
+      c.setPipeline(pSmoke); c.setBindGroup(0, smokeGroup); c.dispatchWorkgroups(Math.ceil(Math.max(n, swept) * points / 64)); c.end();
+      resetSmoke = false; swept = n; owed -= dist;
     }
     // drag and lift as flat arrows, laid over the picture
     function arrowData(c) {
@@ -705,7 +715,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       if (s.floor && c.eye[1] > 0) { p.setPipeline(pShade); p.setStencilReference(0); solid(); }
       p.setPipeline(pLine); p.setVertexBuffer(0, lineB); p.draw(lineN);
       if (ctl.cut !== "none" && host.field !== "none") { p.setPipeline(pCut); p.draw(4); }
-      if (host.smoke) { p.setPipeline(pPuff); p.draw(4, count); }
+      if (host.smoke) { p.setPipeline(pPuff); p.draw(4, swept * SMOKING.points); }
       const a = arrowData(c);
       if (a.length) { dev.queue.writeBuffer(arrows, 0, new Float32Array(a)); p.setPipeline(pFlat); p.setVertexBuffer(0, arrows); p.draw(a.length / 6); }
       p.end();
@@ -771,7 +781,11 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
         smokeStep(enc, dist);
         shift = (shift + dist) % 0.1;
         if (frames % 3 === 0) read = measure(enc);
-      } else { sim.picture(enc); if (resetSmoke) smokeStep(enc, 0); }
+      } else {
+        sim.picture(enc);
+        if (resetSmoke) smokeStep(enc, 0);
+        else if (host.paused && owed > 0) { smokeStep(enc, 0.015); dirtyView = true; }        // other lines while the air is stopped: the smoke alone goes through it once
+      }
       draw(enc);
       const sent = performance.now();
       dev.queue.submit([enc.finish()]);
@@ -806,6 +820,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     // Expert mode is off: what was typed beyond the sliders comes back to the nearest end.
     function tame() {
       if (!host.expert) {
+        ctl.lines = clamp(ctl.lines, sl.lines.min, sl.lines.max);
         const o = own ? own.set : ctl, was = o.pitch;
         for (const k of ["pitch", "yaw", "speed", "visc"]) o[k] = clamp(o[k], sl[k].min, sl[k].max);
         if (!own) { if (o.pitch !== was) dirtyShape = true; if (sim && !busy) { flow(); forget(); } dirtyView = true; }

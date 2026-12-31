@@ -25,7 +25,8 @@ theme. Part of [gamestheory.org](https://gamestheory.org).
   With clay it opens free drawing, turning in every direction, edges and joints.
 - **Something to compare with**: under the wind there are km/h and its name on the Beaufort
   scale, under the viscosity the real fluids it lies between (water, air, olive oil,
-  glycerine, thick honey).
+  glycerine, thick honey). Another line says which wind, or which size of the model, gives
+  the same flow in ordinary air.
 - **Guess the flow**: 42 cases, six a round, from a humming wire and a kite to
   cyclists riding in line. You predict, then the tunnel shows who was right. No
   question comes back until you have seen them all. A second deck has 12 cases in the
@@ -34,7 +35,7 @@ theme. Part of [gamestheory.org](https://gamestheory.org).
   wing of your own design. The last chapter is in 3D and needs WebGPU.
 - **3D** (beta): a ball, a cube, a wing, a car, a racing car, a skein of geese or a
   cow (a crazy one) in a whole tunnel of air. Look around with a finger or the mouse, slide a coloured slice
-  through the air, turn the shape to the wind. The geese take turns in front, because the leader gets
+  through the air, turn the shape to the wind, set how many lines of smoke there are. The geese take turns in front, because the leader gets
   tired. It runs on the graphics card and
   needs a browser with WebGPU. Without it the other tabs work as usual.
 - **Your own shapes** (in the 3D tab): start from a lump of clay or open any ready-made shape
@@ -42,10 +43,11 @@ theme. Part of [gamestheory.org](https://gamestheory.org).
   a new one, keep both sides alike with the mirror, undo as much as you like. A part can be a
   ball, a box, a cylinder, a cone, a wedge or a wing, and it can be turned. The wind
   blows all the time, so you see what each change does. Up to 12 shapes stay in your
-  browser. A link holds a whole shape, and a file holds one shape or the whole list, so
-  you can send or keep them without any server.
-- **Drawing in 3D**: the camera looks straight from the side and you draw on the picture, or
-  choose a ready outline. The drawing is then pulled out into a body or turned around its
+  browser. A switch puts a shape on the road or into the air. Give it a name if you like.
+  A link holds a whole shape with its name, and a file holds one shape or the whole list,
+  so you can send or keep them without any server.
+- **Drawing in 3D**: the camera looks straight from the side, from above or from the front, and
+  you draw on the picture or choose a ready outline. The drawing is then pulled out into a body or turned around its
   middle line, like on a lathe. Expert mode adds corners put down by tapping, several outlines
   at once, holes, and points that can be moved.
 
@@ -161,7 +163,7 @@ compares shapes and does not predict the drag of a real car.
 | `tools/verify-loose.js` | checks that the dangling parts do not stretch, sink into the body, stop moving or cost much time |
 | `tools/verify-clay.js` | builds at random for hundreds of steps and checks that the skin is closed, that made in pieces it is the same as made at once, that undo and the text of a shape bring back the same clay; opens the old links from `tools/clay-links.json` |
 | `tools/verify-3d.html` | checks the 3D solver on the graphics card, against the processor and for drag and lift; with `#quiz` every 3D question and task, with `#limits` the wide ranges of expert mode |
-| `tools/verify-ui.js` | uses the page like a visitor: layout, mouse, touch, keys, typing, the 3D tab, the clay, drawings and files, questions and tasks |
+| `tools/verify-ui.js` | uses the page like a visitor: layout, mouse, touch, keys, typing, the 3D tab, the clay, drawings, names and files, questions and tasks |
 | `tools/bench-3d/` | the early speed test that decided whether 3D makes sense |
 | `404.html` | the page for addresses that do not exist, with its own `404.css` and `404.js` |
 
@@ -195,7 +197,7 @@ node tools/verify-ui.js
 
 `verify-ui.js` also checks the layout of the whole page, so it is worth running after
 any change of the look. It needs Node 22 and Chrome. One part alone:
-`node tools/verify-ui.js tasks` (or `layout`, `gestures`, `life`, `expert`, `clay`).
+`node tools/verify-ui.js tasks` (or `layout`, `gestures`, `life`, `expert`, `clay`, `draw`, `own`).
 `node tools/verify-clay.js 7` runs another random series.
 
 ## License

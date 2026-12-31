@@ -570,7 +570,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     const slider = (k, fmt, real) => host.slider("in3-" + k, "out3-" + k, fmt, real, (v) => {
       ctl[k] = v; host.paintSlider(sl[k], v); dirtyView = true;
       if (k === "pitch" || k === "yaw") dirtyShape = true;
-      if (k === "lines") { saved.lines = threads(); save(); owed = SMOKING.life; }
+      if (k === "lines") { el("lines-note").hidden = true; saved.lines = threads(); save(); owed = SMOKING.life; }
       if (k === "speed" || k === "visc") { if (sim && !busy) { flow(); forget(); } notes(); }
     });
     function notes() { host.legend(); host.sameAir("same3-air", u0Of(ctl.speed), VISC.get(ctl.visc)); host.wideNote("wide3-note", nuOf(ctl.visc) * Math.min(1, 0.09 / u0Of(ctl.speed)) < 0.999e-5); }
@@ -747,9 +747,11 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       slow = perFrame < top * 0.25 && gpuMs > 17 ? slow + dt : Math.max(0, slow - 2 * dt);
       if (slow < 5000) return;                 // five seconds of a jerky picture
       slow = 0;
+      const thick = host.smoke && threads() > 1.5 * SMOKING.usual;                    // the visitor's own choice, so they decide, and the air keeps its grid
+      if (thick && el("lines-note").hidden) { el("lines-note").hidden = false; return; }
       if (scale > 0.6 && canvas.width > 900) { scale *= 0.75; return; }
       const k = LEVELS.indexOf(g.n);
-      if (ctl.level || k < 1 || busy) return;
+      if (thick || ctl.level || k < 1 || busy) return;
       while (saved.mlups > 1 && bestFor(saved.mlups) >= g.n) saved.mlups = Math.round(saved.mlups * 0.7);     // remembered for the next visit
       save();
       busy = true;

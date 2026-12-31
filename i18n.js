@@ -53,7 +53,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       hint3_road: "Stands on a road that runs along with the wind, as under a moving car. That is why it only turns.",
       grp3_cut: "Slice through the air",
       cut3_side: "Side", cut3_top: "Top", cut3_front: "Front",
-      cut3_at: "Position", lines3: "Lines of smoke",
+      cut3_at: "Position", lines3: "Lines of smoke", lines_slow: "The picture is slowing down. Fewer lines of smoke will help.",
       grp3_level: "Accuracy: cells per height of the tunnel",
       level3_auto: "Auto",
       info3: "Computed by: {card}, {grid} cells. More cells show finer vortices, but the wind may move slower.",
@@ -487,7 +487,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       hint3_road: "Stoi na drodze, która przesuwa się razem z wiatrem, jak pod jadącym autem. Dlatego tylko się obraca.",
       grp3_cut: "Przekrój powietrza",
       cut3_side: "Z boku", cut3_top: "Z góry", cut3_front: "Z przodu",
-      cut3_at: "Położenie", lines3: "Linie dymu",
+      cut3_at: "Położenie", lines3: "Linie dymu", lines_slow: "Obraz zwalnia. Pomoże mniej linii dymu.",
       grp3_level: "Dokładność: liczba komórek na wysokość tunelu",
       level3_auto: "Auto",
       info3: "Liczy: {card}, {grid} komórek. Więcej komórek pokazuje drobniejsze wiry, ale wiatr może zwolnić.",
@@ -519,7 +519,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       clay_whole: "Cały kształt", ground_road: "Na drodze", ground_air: "W powietrzu", aria_ground: "Gdzie jest kształt", a_clay_road: "Kształt stoi teraz na drodze.", a_clay_air: "Kształt jest teraz w powietrzu.",
       clay_named: "Nazwa", clay_tight: "W tunelu nie ma miejsca na większy obrót. Najpierw zmniejsz tę część.",
       clay_tip_pull: "Pociągnij za uchwyty, a rysunek zrobi się głębszy", clay_heavy: "Rysunki w tym kształcie mają za dużo punktów, żeby zmieścić się w linku. Narysuj prostszy obrys.",
-      aria_padbar: "Narzędzia do rysowania", aria_padway: "Co powstanie z rysunku", aria_pad: "Szkicownik, widok z boku",
+      aria_padbar: "Narzędzia do rysowania", aria_padway: "Co powstanie z rysunku", aria_pad: "Szkicownik",
       pad_pen: "Odręcznie", pad_circle: "Koło", pad_ellipse: "Elipsa", pad_square: "Prostokąt", pad_triangle: "Trójkąt", pad_airfoil: "Skrzydło", pad_star: "Gwiazda",
       pad_cut: "Wyciągnij", pad_cut_t: "Obrys dostanie grubość", pad_spin: "Obróć", pad_spin_t: "Górna połowa okręci się wokół linii pośrodku",
       pad_clear: "Wyczyść rysunek", pad_cancel: "Anuluj", pad_done: "Zrób bryłę", pad_size: "{w} × {h} mm",
@@ -906,9 +906,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       <ul class="icon-list">
         <li>${ic("turn")}<span><strong>Look around</strong>: drag with one finger or the mouse. Two fingers or the wheel zoom, two fingers or the right button move the picture. A double click brings the view back.</span></li>
         <li>${ic("speed")}<span><strong>Slice</strong>: a sheet of coloured air you can slide through the tunnel. With <strong>Pressure</strong> the shape itself is coloured too.</span></li>
+        <li>${ic("smoke")}<span><strong>Lines of smoke</strong>: set how many there are. More of them show the air around small things, such as geese, but they ask more of the graphics card. Expert mode goes from 12 to 3000.</span></li>
         <li>${ic("cube")}<span><strong>Accuracy</strong>: Auto picks what your graphics card can keep up with. On Windows with two cards the browser often takes the slower one. To change it, open the system settings: Display, Graphics, your browser, High performance.</span></li>
-        <li>${ic("clay")}<span><strong>Clay</strong>: build your own shape while the wind blows. Start with a new lump or remodel a car, a wing or a cow. Drag a piece to move it, pull the blue knobs to stretch it, press Add and touch the clay to grow a new piece. The row under the picture has a ball, a box, a cylinder, a cone, a wedge and a wing. Mirror keeps both sides the same. Your shapes stay in this browser. Link copies an address that holds the whole shape, File saves it on your disk, and Load from a file brings it back on any device.</span></li>
-        <li>${ic("draw")}<span><strong>Drawing in 3D</strong>: press Drawing or New from a drawing. You see the tunnel straight from the side. Draw an outline or choose a ready one, then press Make it 3D. Pull out gives it a thickness, which you set with the blue knobs. Spin turns the upper half around the middle, like on a lathe.</span></li>
+        <li>${ic("clay")}<span><strong>Clay</strong>: build your own shape while the wind blows. Start with a new lump or remodel a car, a wing or a cow. Drag a piece to move it, pull the blue knobs to stretch it, press Add and touch the clay to grow a new piece. The row under the picture has a ball, a box, a cylinder, a cone, a wedge and a wing. Mirror keeps both sides the same. A switch puts the shape on the road or into the air. Give it a name, and it goes along in the link and in the file. Your shapes stay in this browser. Link copies an address that holds the whole shape, File saves it on your disk, and Load from a file brings it back on any device.</span></li>
+        <li>${ic("draw")}<span><strong>Drawing in 3D</strong>: press Drawing or New from a drawing. You look straight at the tunnel, from the side, from above or from the front. From above it is easiest to draw a wing. Draw an outline or choose a ready one, then press Make it 3D. Pull out gives it a thickness, which you set with the blue knobs. Spin turns the upper half around the middle, like on a lathe.</span></li>
         <li>${ic("sandbox")}<span><strong>The cow</strong>: its tail, udder and tongue swing just for fun. The air and the readings see a cow that stands still.</span></li>
         <li>${ic("cube")}<span><strong>The geese</strong>: they take turns in front, and the air does see that. Watch how the longest arrow moves to the new leader.</span></li>
       </ul>
@@ -917,6 +918,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       <h3>The numbers</h3>
       <ul>
         <li><strong>Reynolds number</strong>: the ratio of inertia to viscous "stickiness". Low gives a smooth, syrupy flow, high gives a wake full of vortices. The same Reynolds number gives the same pattern, whatever the real size or speed. This value is exact for the model.</li>
+        <li><strong>The same flow in ordinary air</strong>: the line under the viscosity says which wind, or which size of the model, gives the same Reynolds number in ordinary air (15 mm²/s). The picture of the flow and the coefficients are then the same. The force in newtons is not.</li>
         <li><strong>Units</strong>: beside the percentages you see real values for a small model tunnel, 10 cm high (7 cm for the 2D tunnel on a phone). The sliders end at 1 m/s, expert mode at 100 m/s (360 km/h), because faster air starts to compress and the model does not count that. The viscosity is the kinematic one: how sticky a fluid is, divided by how dense it is. That is why light air (15 mm²/s) has more of it than water (1). Olive oil has about 90, glycerine about 1100, thick honey about 10 000, all near 20 °C. When a fluid warms up these numbers change, for honey many times over.</li>
         <li><strong>Drag</strong> and <strong>lift</strong>: the word says how strong they are, the brackets give the coefficient (C<sub>d</sub>, C<sub>l</sub>) and the force on the model in air of 1.2 kg/m³. The coefficient is counted per area the body shows to the wind. The 2D tunnel takes a body 10 cm wide and only the pressure on it, the 3D tunnel the whole force, with friction.</li>
         <li><strong>How far to trust them</strong>: they are the numbers of this small model tunnel, not certified ones. The trends are physically real: a slender shape reads far less drag than a flat plate, and tilting an airfoil makes lift. But a coarse grid and close walls read more drag than a textbook.</li>
@@ -950,9 +952,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       <ul class="icon-list">
         <li>${ic("turn")}<span><strong>Rozglądanie się</strong>: przeciągnij jednym palcem albo myszą. Dwa palce lub kółko myszy przybliżają, dwa palce lub prawy przycisk przesuwają obraz. Dwuklik przywraca widok.</span></li>
         <li>${ic("speed")}<span><strong>Przekrój</strong>: arkusz kolorowego powietrza, który przesuniesz przez cały tunel. Przy <strong>ciśnieniu</strong> kolor dostaje też sam kształt.</span></li>
+        <li>${ic("smoke")}<span><strong>Linie dymu</strong>: ustaw, ile ich ma być. Gęstsze lepiej pokazują powietrze wokół małych rzeczy, na przykład gęsi, ale mocniej obciążają kartę graficzną. W trybie ekspert od 12 do 3000.</span></li>
         <li>${ic("cube")}<span><strong>Dokładność</strong>: Auto dobiera tyle, ile udźwignie karta graficzna. W Windows z dwiema kartami przeglądarka często bierze tę wolniejszą. Zmienisz to w ustawieniach systemu: Ekran, Grafika, Twoja przeglądarka, Wysoka wydajność.</span></li>
-        <li>${ic("clay")}<span><strong>Glina</strong>: ulep własny kształt, a wiatr cały czas wieje. Zacznij od nowej bryły albo przerób auto, skrzydło czy krowę. Przeciągnij część, żeby ją przesunąć. Pociągnij za niebieski uchwyt, żeby ją rozciągnąć. Naciśnij Dolep i dotknij gliny, a wyrośnie nowa część. W rzędzie pod obrazem masz kulę, kostkę, walec, stożek, klin i skrzydło. Lustro dba, żeby obie strony były takie same. Kształty zostają w tej przeglądarce. Link kopiuje adres, w którym mieści się cały kształt, Plik zapisuje go na dysku, a Wczytaj z pliku przywraca na dowolnym urządzeniu.</span></li>
-        <li>${ic("draw")}<span><strong>Rysowanie w 3D</strong>: naciśnij Rysunek albo Nowy z rysunku. Widzisz tunel dokładnie z boku. Narysuj obrys albo wybierz gotowy i naciśnij Zrób bryłę. Wyciągnij nadaje mu grubość, którą ustawiasz niebieskimi uchwytami. Obróć okręca górną połowę wokół środka, jak na tokarce.</span></li>
+        <li>${ic("clay")}<span><strong>Glina</strong>: ulep własny kształt, a wiatr cały czas wieje. Zacznij od nowej bryły albo przerób auto, skrzydło czy krowę. Przeciągnij część, żeby ją przesunąć. Pociągnij za niebieski uchwyt, żeby ją rozciągnąć. Naciśnij Dolep i dotknij gliny, a wyrośnie nowa część. W rzędzie pod obrazem masz kulę, kostkę, walec, stożek, klin i skrzydło. Lustro dba, żeby obie strony były takie same. Przełącznik stawia kształt na drodze albo unosi go w powietrze. Nadaj mu nazwę, a trafi ona też do linku i do pliku. Kształty zostają w tej przeglądarce. Link kopiuje adres, w którym mieści się cały kształt, Plik zapisuje go na dysku, a Wczytaj z pliku przywraca na dowolnym urządzeniu.</span></li>
+        <li>${ic("draw")}<span><strong>Rysowanie w 3D</strong>: naciśnij Rysunek albo Nowy z rysunku. Patrzysz na tunel na wprost: z boku, z góry albo z przodu. Z góry najłatwiej narysować skrzydło. Narysuj obrys albo wybierz gotowy i naciśnij Zrób bryłę. Wyciągnij nadaje mu grubość, którą ustawiasz niebieskimi uchwytami. Obróć okręca górną połowę wokół środka, jak na tokarce.</span></li>
         <li>${ic("sandbox")}<span><strong>Krowa</strong>: ogon, wymiona i język bujają się tylko dla zabawy. Powietrze i wskaźniki widzą krowę, która stoi nieruchomo.</span></li>
         <li>${ic("cube")}<span><strong>Gęsi</strong>: zmieniają się na prowadzeniu, a powietrze to widzi. Popatrz, jak najdłuższa strzałka przechodzi do nowej prowadzącej.</span></li>
       </ul>
@@ -961,6 +964,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       <h3>Liczby</h3>
       <ul>
         <li><strong>Liczba Reynoldsa</strong>: stosunek bezwładności do lepkości. Mała daje gładki przepływ, duża ślad pełen wirów. Ta sama liczba Reynoldsa daje ten sam obraz, niezależnie od rzeczywistej wielkości i prędkości. Ta wartość jest dokładna dla modelu.</li>
+        <li><strong>Ten sam przepływ w zwykłym powietrzu</strong>: wiersz pod lepkością mówi, jaki wiatr albo jaka wielkość modelu daje tę samą liczbę Reynoldsa w zwykłym powietrzu (15 mm²/s). Obraz przepływu i współczynniki są wtedy takie same. Siła w niutonach już nie.</li>
         <li><strong>Jednostki</strong>: obok procentów widzisz konkretne wartości dla małego, modelowego tunelu o wysokości 10 cm (7 cm w tunelu 2D na telefonie). Suwaki kończą się na 1 m/s, tryb ekspert na 100 m/s (360 km/h), bo szybsze powietrze zaczyna się ściskać, a tego model nie liczy. Lepkość jest tu kinematyczna, czyli podzielona przez gęstość płynu. Dlatego lekkie powietrze (15 mm²/s) ma jej więcej niż woda (1). Oliwa ma około 90, gliceryna około 1100, a gęsty miód około 10 000, wszystko w okolicach 20 °C. Gdy płyn się ogrzewa, te liczby się zmieniają, a u miodu nawet wielokrotnie.</li>
         <li><strong>Opór</strong> i <strong>siła nośna</strong>: słowo mówi, jak są duże, a w nawiasie jest współczynnik (C<sub>d</sub>, C<sub>l</sub>) i siła działająca na model w powietrzu o gęstości 1,2 kg/m³. Współczynnik liczymy od powierzchni, jaką ciało wystawia na wiatr. Tunel 2D bierze ciało szerokie na 10 cm i sam nacisk powietrza, tunel 3D całą siłę, razem z tarciem.</li>
         <li><strong>Na ile im ufać</strong>: to liczby z tego małego, modelowego tunelu, a nie certyfikowane pomiary. Zależności są fizycznie prawdziwe: smukły kształt ma dużo mniejszy opór niż płaska płyta, a przechylony profil daje siłę nośną. Rzadka siatka i bliskie ściany pokazują jednak większy opór niż podręcznik.</li>

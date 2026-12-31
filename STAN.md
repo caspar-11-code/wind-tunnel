@@ -7,18 +7,17 @@ Ostatnia zmiana: 2026-12-31. Repozytorium: `C:\Users\hkacp\dev\wind-tunnel` (kop
 - DONE: wersja 2.3 opublikowana 2026-12-30 (commit c6a91b7), a w niej transza 1, czyli zakładka 3D (beta). Kacper sprawdził ją na komputerze, telefonie i starszym iPadzie: działa płynnie, na telefonie nawet lepiej niż na komputerze.
 - DONE: wersja 2.4 opublikowana 2026-12-30 (commity 49c26ef i 9b401f4), sprawdzona na działającej stronie w Chrome na komputerze. W środku: krowa z niespodzianką (ogon, wymiona, język), klucz gęsi, prawdziwe jednostki przy procentach, tryb ekspert z wpisywaniem, 12 pytań 3D w „Zgadnij”, rozdział 6 Akademii w 3D. Czeka na próbę Kacpra na telefonie i iPadzie.
 - DONE: wersja 2.5 opublikowana 2026-12-30 (commity 1f64b9b i d4e4ad9), sprawdzona na działającej stronie w Chrome na komputerze i w widoku telefonu, po polsku i angielsku. Czeka na próbę Kacpra na telefonie i iPadzie. W środku: gęsi z góry i zmiany na prowadzeniu, duże zakresy w trybie ekspert (do 100 m/s), współczynnik i siła w nawiasach przy oporze i sile nośnej, m/s na skali kolorów, podpis krowy „szalona”, trzy poprawki pomiaru w 3D (niżej) i dwa wymienione pytania 3D.
-- REVIEW: wersja 2.6, czyli transza 2 (własne kształty z gliny w zakładce 3D), gotowa na gałęzi `glina`, NIEOPUBLIKOWANA. Czeka na obejrzenie i zgodę Kacpra. W środku: przesuwanie i rozciąganie części, dolepianie, lustro, cofanie, 12 własnych kształtów w przeglądarce, link z całym kształtem, przerabianie gotowych kształtów, mysz, dotyk i klawiatura, PL i EN. Sprawdzone w Chrome na komputerze (RTX i Intel) i w widoku telefonu. Nie sprawdzone na prawdziwym telefonie i iPadzie.
+- REVIEW: wersja 2.6, czyli transze 2 i 2b (własne kształty w zakładce 3D), gotowa na gałęzi `glina`, NIEOPUBLIKOWANA. Czeka na obejrzenie i zgodę Kacpra. W środku: przesuwanie i rozciąganie części, dolepianie, lustro, cofanie, 12 własnych kształtów w przeglądarce, link z całym kształtem, przerabianie gotowych kształtów, a od 2026-12-31 także kostka, walec, stożek, klin i skrzydło, obracanie części, rysowanie z boku i wyciąganie albo obracanie rysunku w bryłę, zapis do pliku i wczytanie, suwaki o szerokim zakresie i dowolne rysowanie w trybie ekspert, porównania wiatru i lepkości pod suwakami. Mysz, dotyk i klawiatura, PL i EN. Sprawdzone w Chrome na komputerze (RTX i Intel) i w widoku telefonu. Nie sprawdzone na prawdziwym telefonie i iPadzie.
 - Tryb „Zgadnij” ma 42 pytania 2D i 12 pytań 3D, bez powtórek i z licznikiem poznanych, osobnym dla każdej talii. Akademia ma 18 zadań w sześciu rozdziałach (bez WebGPU 15 w pięciu).
 - Analiza, pomiary i lista zadań w transzach: `docs/analizy/2026-12-30-tunel-3d.md`.
 - Kolejność ustalona z Kacprem: 1 zakładka z kształtami, 2 glina jak w Spore, 2b kanciaste bryły, 3 pliki 3D, potem skany z gotowych aplikacji i realne warunki.
-- Następny krok: zgoda Kacpra na publikację 2.6 (numery plików i `v2.6` są już podbite, zostaje połączenie `glina` z `main` i push, potem sprawdzenie na żywo). Dalej uwagi z telefonu i iPada, transza 2b (kanciaste bryły, obracanie części, regulacja zlania). Każda kolejna publikacja wymaga nowej zgody.
-- Prośba Kacpra z 2026-12-31, zapisana w transzy 3: zapis własnych kształtów do pliku i wczytanie z pliku, bez serwera.
-- Na później (osobne zadanie): Akademia rozbudowana w prawdziwy kurs krok po kroku, najpierw 2D, potem 3D. Opis w tym samym pliku analizy.
+- Następny krok: zgoda Kacpra na publikację 2.6 (numery plików i `v2.6` są już podbite, zostaje połączenie `glina` z `main` i push, potem sprawdzenie na żywo). Dalej uwagi z telefonu i iPada, potem transza 3 (pliki STL, OBJ, GLB). Każda kolejna publikacja wymaga nowej zgody.
+- Na później (osobne zadanie): Akademia rozbudowana w prawdziwy kurs krok po kroku, najpierw 2D, potem 3D, z użyciem kształtów 3D i gliny. Każdą informację w niej sprawdzić kilka razy w niezależnych źródłach. Opis w tym samym pliku analizy.
 
 ## Publikacja
 
 - Push na `main` od razu publikuje stronę. Pliki rozchodzą się około minuty, każdy osobno, więc nowy `index.html` może przez chwilę dostać stary `i18n.js`, a przeglądarka pamięta go 4 godziny.
-- Dlatego po większej zmianie: poczekaj, aż pliki na stronie będą zgodne z repozytorium, i drugim commitem podbij same numery `?v=` w `index.html` i `404.html`, a dla plików zakładki 3D w liście `FILES3` w `app.js`. Po wersji 2.5 są to: styles 20, i18n 12, sim 17, app 34, sim3d 6, loose3d 4, view3d 6. Na gałęzi `glina` (2.6): styles 21, i18n 13, sim 17, app 35, sim3d 7, loose3d 4, clay3d 1, build3d 1, view3d 7.
+- Dlatego po większej zmianie: poczekaj, aż pliki na stronie będą zgodne z repozytorium, i drugim commitem podbij same numery `?v=` w `index.html` i `404.html`, a dla plików zakładki 3D w liście `FILES3` w `app.js`. Po wersji 2.5 są to: styles 20, i18n 12, sim 17, app 34, sim3d 6, loose3d 4, view3d 6. Na gałęzi `glina` (2.6): styles 21, i18n 13, sim 17, app 35, sim3d 7, loose3d 4, clay3d 1, pad3d 1, build3d 1, view3d 7.
 - Cloudflare dokleja na końcu `index.html` i `404.html` własny skrypt (`__CF$cv$params`). Przy porównywaniu strony z repozytorium trzeba go pominąć. Nasza polityka bezpieczeństwa go blokuje, stąd jeden komunikat w konsoli.
 
 ## Jak działa zakładka 3D
@@ -39,11 +38,12 @@ Ostatnia zmiana: 2026-12-31. Repozytorium: `C:\Users\hkacp\dev\wind-tunnel` (kop
 
 ## Jak działa glina
 
-- `clay3d.js` to sam model (części, granice, lustro, tekst kształtu, skóra liczona po kawałku), bez strony. `build3d.js` to warsztat: gesty, uchwyty, klawisze, lista kształtów, link. `view3d.js` daje im obraz i powietrze przez obiekt `env`. Decyzje i pomiary: `docs/analizy/2026-12-31-glina.md`.
-- Własne kształty są w pamięci przeglądarki `gt.tunnel.clay` (najwyżej 12), każdy jako tekst wersji 1. Ten sam tekst jest w linku po `#3d=`. Format musi się otwierać zawsze: wzorcowe teksty trzyma `tools/clay-links.json`. Kolejność `KINDS` jest częścią formatu, nowe rodzaje tylko na końcu.
+- `clay3d.js` to sam model (części, granice, lustro, tekst kształtu, skóra liczona po kawałku), bez strony. `build3d.js` to warsztat: gesty, uchwyty, klawisze, bryły, lista kształtów, link i pliki. `pad3d.js` to szkicownik, czyli szyba nad obrazem widzianym z boku. `view3d.js` daje im obraz i powietrze przez obiekt `env`. Decyzje i pomiary: `docs/analizy/2026-12-31-glina.md`.
+- Własne kształty są w pamięci przeglądarki `gt.tunnel.clay` (najwyżej 12), każdy jako tekst wersji 1. Ten sam tekst jest w linku po `#3d=`. Format musi się otwierać zawsze: wzorcowe teksty trzyma `tools/clay-links.json`. Kolejność `KINDS` jest częścią formatu, nowe rodzaje tylko na końcu. Ten sam tekst jest w pliku JSON (`format: "wind-tunnel-clay"`).
+- Rysunki to rodzaje `cut` (wyciągnięty) i `spin` (obrócony), z polem `draw`. Klin i stożek to gotowe rysunki. `table()` w `sim3d.js` liczy rysunek raz do tabeli odległości. Limity: 8 obrysów, 96 punktów, 500 w całym kształcie.
 - Kształt z linku przy pełnej liście pokazuje się jako gość i nie jest zapisany. Kopia gotowego kształtu, w której nic nie zmieniono, znika po „Gotowe”.
 - Pod palcem skóra odświeża się w każdej klatce tylko tam, gdzie coś się zmieniło. Gdy trwa to ponad 20 ms, na czas ruchu wchodzi grubsza siatka (`mold.draft`). Powietrze dostaje kształt w trzech krokach (`breathe()`), a po puszczeniu dokładnie (`stamp()`).
-- Testy: `node tools/verify-clay.js` (około 15 s, z liczbą na końcu inna seria losowa) i `node tools/verify-ui.js clay` (około 40 s).
+- Testy: `node tools/verify-clay.js` (około 15 s, z liczbą na końcu inna seria losowa) i `node tools/verify-ui.js clay draw` (około 45 s, `draw` to bryły, rysunki i pliki).
 
 ## Jak działa „Zgadnij”
 
@@ -63,7 +63,8 @@ Ostatnia zmiana: 2026-12-31. Repozytorium: `C:\Users\hkacp\dev\wind-tunnel` (kop
 
 - Skala: najmocniejszy wiatr to 1 m/s, tunel ma 10 cm wysokości (tunel 2D na telefonie 7 cm). Z tego wynika lepkość w mm²/s, więc prędkość, lepkość i liczba Reynoldsa zgadzają się ze sobą. Stałe `MS`, `TUNNEL_MM` i `CELL_MM` są w `app.js`.
 - Zwykłe powietrze (15 mm²/s) mieści się w zakresie suwaków tunelu 3D, w 2D nie (tam od 115 mm²/s). W trybie ekspert mieści się w obu.
-- Duże zakresy (tylko piaskownica i zakładka 3D, `wide()` w `app.js`): wiatr 0,1–100 m/s, lepkość 1–10 000 mm²/s, kąty ±180°. Akademia i „Zgadnij” trzymają zakres suwaków, bo w nim sprawdzono progi. Po wyłączeniu trybu wartości wracają do suwaków (`tame()`).
+- Duże zakresy (tylko piaskownica i zakładka 3D, `wide()` w `app.js`): wiatr 0,1–100 m/s, lepkość 1–10 000 mm²/s, kąty ±180°. Od 2.6 obejmują je też same suwaki, w skali logarytmicznej (`stretch()`, `spot()`, `read()`), a liczba Reynoldsa ma własny suwak.
+- Pod wiatrem jest km/h i nazwa ze skali Beauforta, pod lepkością porównanie z prawdziwymi płynami (`FORCES`, `FLUIDS` w `app.js`). Skąd te liczby: `docs/analizy/2026-12-31-glina.md`. Akademia i „Zgadnij” trzymają zakres suwaków, bo w nim sprawdzono progi. Po wyłączeniu trybu wartości wracają do suwaków (`tame()`).
 - Liczy się tylko liczba Reynoldsa, więc `lattice()` w `sim.js` zamienia mocny wiatr na wolniejszy w rzadszym powietrzu. Na suwakach nie zmienia nic, co do bitu. Granica 100 m/s jest uczciwa, bo szybsze powietrze się ściska, a tego metoda nie liczy.
 - 2D poniżej lepkości suwaków przechodzi na drugi krok obliczeń z modelem najmniejszych wirów (`collideFine()`), a wiatr na siatce ma tam najwyżej 0,06. Przy 0,09 kształty zasłaniające pół tunelu wysadzały obliczenia. Sprawdza to `node tools/verify-wide.js` (około 40 s).
 - Liczby w nawiasach (`paintForces()`): współczynnik od powierzchni, jaką ciało wystawia na wiatr, i siła w powietrzu 1,2 kg/m³. 2D liczy sam nacisk, bez tarcia (ciało szerokie na 10 cm), 3D całą siłę. Słowo, pasek i L/D biorą tę samą wygładzoną wartość co liczba.

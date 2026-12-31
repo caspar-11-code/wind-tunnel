@@ -20,9 +20,12 @@ theme. Part of [gamestheory.org](https://gamestheory.org).
   wind blows: drag it, tap the four arrows around it or use the arrow keys.
 - **Expert mode**: a switch above the controls. Every value can be typed in, also the
   Reynolds number itself. Beside each percentage there is a real value (m/s, mm²/s),
-  beside drag and lift the coefficient and the force. In the sandbox and in 3D the typed
-  values go far beyond the sliders: a wind of up to 100 m/s, anything from water to
-  honey, any angle.
+  beside drag and lift the coefficient and the force. In the sandbox and in 3D the sliders
+  reach much further: a wind from 0.1 to 100 m/s, anything from water to honey, any angle.
+  With clay it opens free drawing, turning in every direction, edges and joints.
+- **Something to compare with**: under the wind there are km/h and its name on the Beaufort
+  scale, under the viscosity the real fluids it lies between (water, air, olive oil,
+  glycerine, thick honey).
 - **Guess the flow**: 42 cases, six a round, from a humming wire and a kite to
   cyclists riding in line. You predict, then the tunnel shows who was right. No
   question comes back until you have seen them all. A second deck has 12 cases in the
@@ -36,15 +39,22 @@ theme. Part of [gamestheory.org](https://gamestheory.org).
   needs a browser with WebGPU. Without it the other tabs work as usual.
 - **Your own shapes** (in the 3D tab): start from a lump of clay or open any ready-made shape
   and remodel it. Drag a part, stretch it by its knobs, press Add and touch the clay to grow
-  a new ball, keep both sides alike with the mirror, undo as much as you like. The wind
+  a new one, keep both sides alike with the mirror, undo as much as you like. A part can be a
+  ball, a box, a cylinder, a cone, a wedge or a wing, and it can be turned. The wind
   blows all the time, so you see what each change does. Up to 12 shapes stay in your
-  browser, and a link holds a whole shape, so you can send it without any server.
+  browser. A link holds a whole shape, and a file holds one shape or the whole list, so
+  you can send or keep them without any server.
+- **Drawing in 3D**: the camera looks straight from the side and you draw on the picture, or
+  choose a ready outline. The drawing is then pulled out into a body or turned around its
+  middle line, like on a lathe. Expert mode adds corners put down by tapping, several outlines
+  at once, holes, and points that can be moved.
 
 Keyboard: `Space` pause, `D` draw, `E` erase, `M` move (then the arrow keys, with
 `Shift` in bigger steps), `R` restart the flow. In 3D: arrow keys look around, `+`
 and `-` zoom, `0` brings the view back. With the clay open: `.` and `,` choose a part, then
 the arrow keys and `Page Up`, `Page Down` move it, `Tab` goes to the knobs that stretch it,
-`N` adds a ball, `Delete` takes the part away, `Ctrl`+`Z` undoes, `Escape` lets go.
+`N` adds a part, `Delete` takes the part away, `Ctrl`+`Z` undoes, `Escape` lets go. On the
+drawing pad `Enter` makes the body, `Backspace` takes back a step, `Escape` leaves.
 
 ## The physics
 
@@ -104,7 +114,9 @@ once, picks a grid and drops to a coarser one when the picture is not smooth.
 - Your own shapes are made of the same clay, up to 48 parts. The picture follows the finger
   in every frame and only the part of the skin that changed is made again. The air gets the
   new shape a few times a second, and the exact one when you let go.
-- A shape in the browser or in a link is a short text of its own format (`clay3d.js`). Old
+- A drawing becomes a table of distances once, so a body with many corners costs as much as a
+  ball. It has up to 96 points in 8 outlines, and one outline inside another is a hole.
+- A shape in the browser, in a link or in a file is a short text of its own format (`clay3d.js`). Old
   links have to open for ever, so `tools/clay-links.json` keeps a few for the tests. The
   browser does not send the part of an address after the `#`.
 - Drag and lift are the momentum the air gives to the surface, per frontal area. The
@@ -125,7 +137,7 @@ Ball at Reynolds number 100, textbook value about 1.09:
 | Drag coefficient | 1.39 | 1.32 | 1.27 | 1.25 |
 
 The sliders reach a Reynolds number of a few thousand. A real car has millions. Expert mode
-lets you type that in, but the smallest eddies are then only estimated. So the 3D tunnel
+lets you set that, but the smallest eddies are then only estimated. So the 3D tunnel
 compares shapes and does not predict the drag of a real car.
 
 ## Files
@@ -138,7 +150,8 @@ compares shapes and does not predict the drag of a real car.
 | `view3d.js` | the 3D picture, camera, controls and choice of the grid; loaded with `sim3d.js` when the tab is opened |
 | `loose3d.js` | what moves by itself: the cow's tail, udder and tongue (about 40 points on strings, a quarter of a millisecond per frame) and the geese taking turns |
 | `clay3d.js` | clay as numbers: parts, limits, mirror, the text of a shape, the skin that is made again piece by piece. No page needed, so Node tests it |
-| `build3d.js` | the clay workshop: gestures, knobs, keys, the list of your own shapes, links |
+| `build3d.js` | the clay workshop: gestures, knobs, keys, bodies, the list of your own shapes, links and files |
+| `pad3d.js` | the drawing pad over the 3D picture: strokes, corners, ready outlines, moving points |
 | `i18n.js` | every text in English and Polish |
 | `theme.js` | sets the dark or light theme before the page is drawn |
 | `styles.css` | layout and both themes |
@@ -148,7 +161,7 @@ compares shapes and does not predict the drag of a real car.
 | `tools/verify-loose.js` | checks that the dangling parts do not stretch, sink into the body, stop moving or cost much time |
 | `tools/verify-clay.js` | builds at random for hundreds of steps and checks that the skin is closed, that made in pieces it is the same as made at once, that undo and the text of a shape bring back the same clay; opens the old links from `tools/clay-links.json` |
 | `tools/verify-3d.html` | checks the 3D solver on the graphics card, against the processor and for drag and lift; with `#quiz` every 3D question and task, with `#limits` the wide ranges of expert mode |
-| `tools/verify-ui.js` | uses the page like a visitor: layout, mouse, touch, keys, typing, the 3D tab, the clay, questions and tasks |
+| `tools/verify-ui.js` | uses the page like a visitor: layout, mouse, touch, keys, typing, the 3D tab, the clay, drawings and files, questions and tasks |
 | `tools/bench-3d/` | the early speed test that decided whether 3D makes sense |
 | `404.html` | the page for addresses that do not exist, with its own `404.css` and `404.js` |
 

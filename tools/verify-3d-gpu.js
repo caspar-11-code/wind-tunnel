@@ -189,6 +189,28 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     say((failed ? failed + " FAILED" : "All checks passed") + ", " + ((performance.now() - t0) / 1000).toFixed(0) + " s");
   }
 
+  // Which way the air pushes every ready shape, on every grid a visitor may get. A coarse grid turns a wing into steps, and one cell
+  // of still air under a car lifts it, so a wrong direction is easy to miss. The page says "none" below 0.2.
+  const PUSH = { car: [0, 0.7], racer: [-0.9, -0.22], truck: [-0.2, 0.45], cow: [0, 0.5], geese: [0.22, 1.2], plane: [0.22, 1.2], jet: [0.22, 1.2], wing: [0.3, 1.5], cube: [-0.15, 0.15], ball: [-0.2, 0.2] };
+  async function forces(say, grids) {
+    const D = await device(), t0 = performance.now(); let failed = 0;
+    const test = (ok, name, what) => { if (!ok) failed++; say((ok ? "PASS  " : "FAIL  ") + name + "   " + JSON.stringify(what)); };
+    say("Card: " + D.name);
+    for (const n of grids) {
+      const wind = { n, u0: 0.081, nu: 2.76e-5 * n, heights: n < 96 ? 7 : 4 }, run = (name, o) => measure(D, name, { ...wind, ...o }), told = (r) => ({ cl: f3(r.cl), cd: f3(r.cd), side: f3(r.cz) });
+      for (const name of Object.keys(T.SHAPES).filter((k) => !T.SHAPES[k].hidden)) {
+        const r = await run(name), [a, b] = PUSH[name] || [NaN, NaN];
+        test(r.cl >= a && r.cl <= b && Math.abs(r.cz) < 0.3, n + "  " + name + ": pushed the right way", told(r));
+      }
+      const back = await run("racer", { yaw: 180 }), down = await run("wing", { pitch: -10 });
+      test(back.cl > 0.22, n + "  the racing car turned backwards: its wings lift it", told(back));
+      test(down.cl < -0.22, n + "  a wing with its nose down: pushed down", told(down));
+      const side = await run("cow", { yaw: 90 }), nose = await run("cow", { yaw: 0 });
+      test(side.cd * side.area > 2 * nose.cd * nose.area, n + "  the cow side on: more than twice the force", { times: f3(side.cd * side.area / nose.cd / nose.area) });
+    }
+    say((failed ? failed + " FAILED" : "All checks passed") + ", " + ((performance.now() - t0) / 1000).toFixed(0) + " s");
+  }
+
   // Expert mode: far beyond the sliders nothing may blow up, and the wind may change from one end to the other at once.
   async function limits(say, grids) {
     const D = await device(), t0 = performance.now(), { lattice } = window.WindTunnelSim;
@@ -243,10 +265,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     if (btn) btn.disabled = true;
     out.textContent = "";
     const say = (line) => { out.textContent += line + "\n"; console.log(line); };
-    try { if (!navigator.gpu) throw new Error("this browser has no WebGPU"); if (hash[0] === "quiz") await quiz(say, hash.length > 1 ? hash.slice(1).map(Number) : [48, 64]); else if (hash[0] === "limits") await limits(say, hash.length > 1 ? hash.slice(1).map(Number) : [64]); else await all(say); } catch (e) { say("FAIL  " + (e.stack || e)); }
+    try { if (!navigator.gpu) throw new Error("this browser has no WebGPU"); if (hash[0] === "quiz") await quiz(say, hash.length > 1 ? hash.slice(1).map(Number) : [48, 64]); else if (hash[0] === "limits") await limits(say, hash.length > 1 ? hash.slice(1).map(Number) : [64]); else if (hash[0] === "forces") await forces(say, hash.length > 1 ? hash.slice(1).map(Number) : [48, 64]); else await all(say); } catch (e) { say("FAIL  " + (e.stack || e)); }
     console.log("END"); if (btn) btn.disabled = false;
   }
   if (btn) btn.addEventListener("click", go);
-  if (hash[0] === "auto" || hash[0] === "quiz" || hash[0] === "limits") go();      // for a run from the command line, the lines go to the console
+  if (hash[0] === "auto" || hash[0] === "quiz" || hash[0] === "limits" || hash[0] === "forces") go();      // for a run from the command line, the lines go to the console
   window.verify3d = { T, device, measure, compare, setup, go };
 })();

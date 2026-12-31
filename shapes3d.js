@@ -71,24 +71,28 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   /* ---------------- the car ---------------- */
   function car() {
     const F = -0.2025, B = 0.2, Y = 0.0475, R = 0.0475, PAINT = "#3f7fe8", LINE = "#2a56a6";
-    const arch = (x) => arc(x, Y, R + 0.009, 204, -24, 11);
+    const arch = (x, low = 24) => arc(x, Y, R + 0.009, 180 + low, -low, 11);
+    const body = (low, more) => hull({
+      up: [[-0.33, 0.062], [-0.3295, 0.086], [-0.322, 0.102], [-0.3, 0.1125], [-0.24, 0.125], [-0.17, 0.1345], [-0.11, 0.14], [0, 0.1445], [0.12, 0.149], [0.2, 0.152], [0.28, 0.1525], [0.316, 0.15], [0.327, 0.14], [0.33, 0.12]], low,
+      wide: [[-0.33, 0.072], [-0.324, 0.092], [-0.305, 0.111], [-0.265, 0.124], [-0.19, 0.1305], [0, 0.132], [0.18, 0.1315], [0.27, 0.126], [0.308, 0.115], [0.325, 0.1], [0.33, 0.086]],
+      edge: 0.021, keel: 0.005, ...more,
+    });
     const rims = [F, B].map((x) => cut(gaps(x, Y, 0.0105, 0.0272, 5), { z: 0.128, deep: 0.006, color: "#3a414e", twin: true }));
     return {
       color: PAINT, floor: true, fine: 0.0065,
       parts: [
-        hull({
-          up: [[-0.33, 0.062], [-0.3295, 0.086], [-0.322, 0.102], [-0.3, 0.1125], [-0.24, 0.125], [-0.17, 0.1345], [-0.11, 0.14], [0, 0.1445], [0.12, 0.149], [0.2, 0.152], [0.28, 0.1525], [0.316, 0.15], [0.327, 0.14], [0.33, 0.12]],
-          low: [[-0.33, 0.036], [-0.318, 0.026], ...arch(F), [-0.13, 0.024], [0.12, 0.024], ...arch(B), [0.3, 0.034], [0.33, 0.052]],
-          wide: [[-0.33, 0.072], [-0.324, 0.092], [-0.305, 0.111], [-0.265, 0.124], [-0.19, 0.1305], [0, 0.132], [0.18, 0.1315], [0.27, 0.126], [0.308, 0.115], [0.325, 0.1], [0.33, 0.086]],
-          edge: 0.021, keel: 0.005,
-        }),
+        // The air sees the same body with its floor a little higher. Under the real floor there is one cell of the coarsest grid, the air
+        // would stand still there and lift the car three times as much as it should.
+        body([[-0.33, 0.036], [-0.318, 0.026], ...arch(F), [-0.13, 0.024], [0.12, 0.024], ...arch(B), [0.3, 0.034], [0.33, 0.052]], { skin: true }),
+        body([[-0.33, 0.046], [-0.318, 0.0425], ...arch(F, 5), [-0.13, 0.0425], [0.12, 0.0425], ...arch(B, 5), [0.3, 0.046], [0.33, 0.056]], { flow: true }),
         hull({
           up: [[-0.135, 0.13], [-0.09, 0.162], [-0.045, 0.192], [-0.01, 0.208], [0.03, 0.2155], [0.075, 0.2165], [0.12, 0.211], [0.16, 0.199], [0.205, 0.177], [0.25, 0.15], [0.262, 0.14]],
           low: [[-0.135, 0.12], [0.262, 0.12]],
           wide: [[-0.135, 0.092], [-0.09, 0.105], [0, 0.1115], [0.1, 0.1115], [0.19, 0.105], [0.262, 0.09]],
           edge: 0.05, soft: 0.012,
         }),
-        box([0, 0.0655, 0], [0.3, 0.0415, 0.09], { edge: 0.012, color: DARK }),
+        box([0, 0.0655, 0], [0.3, 0.0415, 0.09], { edge: 0.012, color: DARK, skin: true }),
+        box([0, 0.0748, 0], [0.3, 0.0322, 0.09], { edge: 0.012, flow: true }),
         disc([F, Y, 0.1075], [R, R, 0.0195], { edge: 0.007, twin: true, color: TYRE }),
         disc([B, Y, 0.1075], [R, R, 0.0195], { edge: 0.007, twin: true, color: TYRE }),
         disc([F, Y, 0.109], [0.032, 0.032, 0.0195], { edge: 0.004, twin: true, color: CHROME }),
@@ -131,7 +135,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         // the nose and the tub in one, then the engine cover with its fin, and the pods at the sides
         hull({
           up: [[-0.385, 0.05], [-0.375, 0.056], [-0.32, 0.066], [-0.25, 0.079], [-0.18, 0.093], [-0.12, 0.103], [-0.07, 0.108], [0, 0.11], [0.08, 0.108], [0.2, 0.094], [0.3, 0.074], [0.345, 0.062]],
-          low: [[-0.385, 0.038], [-0.32, 0.038], [-0.24, 0.04], [-0.17, 0.034], [-0.1, 0.022], [0.25, 0.022], [0.345, 0.046]],
+          low: [[-0.385, 0.038], [-0.32, 0.038], [-0.24, 0.04], [-0.17, 0.036], [-0.1, 0.028], [0.1, 0.028], [0.2, 0.046], [0.3, 0.058], [0.345, 0.0595]],
           wide: [[-0.385, 0.014], [-0.34, 0.019], [-0.26, 0.026], [-0.18, 0.037], [-0.1, 0.047], [-0.03, 0.051], [0.08, 0.05], [0.2, 0.038], [0.3, 0.02], [0.345, 0.012]],
           edge: 0.024,
         }),
@@ -142,31 +146,37 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
           edge: 0.03, soft: 0.022,
         }),
         hull({
-          up: [[-0.055, 0.092], [-0.045, 0.099], [0, 0.1005], [0.07, 0.093], [0.14, 0.073], [0.2, 0.05], [0.25, 0.034]],
-          low: [[-0.055, 0.056], [-0.02, 0.042], [0.03, 0.024], [0.25, 0.022]],
+          up: [[-0.055, 0.092], [-0.045, 0.099], [0, 0.1005], [0.07, 0.093], [0.14, 0.077], [0.2, 0.063], [0.25, 0.056]],
+          low: [[-0.055, 0.056], [-0.02, 0.043], [0.03, 0.03], [0.1, 0.028], [0.18, 0.042], [0.25, 0.05]],
           sides: [[-0.055, 0.04, 0.1], [-0.02, 0.03, 0.109], [0.05, 0.02, 0.111], [0.12, 0.02, 0.1], [0.19, 0.02, 0.077], [0.25, 0.02, 0.058]],
           edge: 0.02, soft: 0.012, twin: true,
         }),
-        cut([[-0.13, -0.05], [-0.13, 0.05], [-0.07, 0.112], [0.12, 0.116], [0.18, 0.085], [0.3, 0.072], [0.3, -0.072], [0.18, -0.085], [0.12, -0.116], [-0.07, -0.112]], { from: "top", y: 0.0225, deep: 0.0085, edge: 0.004, soft: 0.006, color: CARBON }),
+        // the floor, and behind it the diffuser. Both are thinner than a cell, and the bodies above rise in the same way, so the air sees only those:
+        // a plate one cell above the road would only stop the air under the car, and then the car would lift
+        cut([[-0.13, -0.05], [-0.13, 0.05], [-0.07, 0.112], [0.12, 0.116], [0.18, 0.085], [0.18, -0.085], [0.12, -0.116], [-0.07, -0.112]], { from: "top", y: 0.0285, deep: 0.0045, edge: 0.004, color: CARBON, skin: true }),
+        box([0.23, 0.0425, 0], [0.066, 0.0042, 0.074], { edge: 0.004, turn: [0, 0, 13], color: CARBON, skin: true }),
         // the driver, the halo, the mirrors
         ball([-0.012, 0.125, 0], [0.0225, 0.0215, 0.0195], { color: BAND }),
         cut([[[-0.075, -0.0085], [-0.082, 0], [-0.075, 0.0085], [-0.05, 0.025], [-0.02, 0.0345], [0.035, 0.0365], [0.035, -0.0365], [-0.02, -0.0345], [-0.05, -0.025]], [[-0.066, -0.006], [-0.066, 0.006], [-0.045, 0.0185], [-0.018, 0.0265], [0.026, 0.028], [0.026, -0.028], [-0.018, -0.0265], [-0.045, -0.0185]]], { from: "top", y: 0.139, deep: 0.0045, tip: 2, edge: 0.004, color: CARBON, skin: true }),
         box([-0.071, 0.1225, 0], [0.0045, 0.0175, 0.004], { edge: 0.003, turn: [0, 0, 14], color: CARBON, skin: true }),
         box([-0.078, 0.1085, 0.06], [0.0062, 0.0052, 0.0185], { edge: 0.004, turn: [-14, 0, 0], twin: true, skin: true }),
-        // the front wing: two planes and the plates at its ends; the air sees one thicker plane
-        box([-0.367, 0.032, 0], [0.034, 0.0105, 0.137], { edge: 0.009, flow: true }),
-        cut([[-0.4, -0.03], [-0.4, 0.03], [-0.385, 0.137], [-0.347, 0.137], [-0.358, 0.03], [-0.358, -0.03], [-0.347, -0.137], [-0.385, -0.137]], { from: "top", y: 0.0265, deep: 0.0045, edge: 0.004, color: WHITE, skin: true }),
-        cut([[-0.362, 0.028], [-0.355, 0.137], [-0.323, 0.137], [-0.335, 0.028]], { from: "top", y: 0.0395, deep: 0.0042, tip: 15, edge: 0.004, twin: true, skin: true }),
-        cut([[-0.401, 0.018], [-0.401, 0.034], [-0.375, 0.05], [-0.325, 0.064], [-0.321, 0.058], [-0.325, 0.018]], { z: 0.139, deep: 0.0045, edge: 0.004, twin: true, skin: true }),
-        box([-0.362, 0.039, 0.139], [0.04, 0.0225, 0.0085], { edge: 0.006, twin: true, flow: true }),
+        // The wings push the car down, so their tails point up. They are as large as they are because a wing shorter than five cells has no
+        // angle on the coarsest grid. The air sees one thicker plane in place of three.
+        box([-0.367, 0.05, 0], [0.05, 0.0105, 0.137], { edge: 0.009, turn: [0, 0, 20], flow: true }),
+        cut([[-0.416, -0.03], [-0.416, 0.03], [-0.404, 0.137], [-0.362, 0.137], [-0.372, 0.03], [-0.372, -0.03], [-0.362, -0.137], [-0.404, -0.137]], { from: "top", y: 0.0345, deep: 0.0045, tip: 6, edge: 0.004, color: WHITE, skin: true }),
+        cut([[-0.378, 0.024], [-0.37, 0.137], [-0.338, 0.137], [-0.348, 0.024]], { from: "top", y: 0.0475, deep: 0.0042, tip: 20, edge: 0.004, twin: true, skin: true }),
+        cut([[-0.352, 0.026], [-0.344, 0.137], [-0.318, 0.137], [-0.327, 0.026]], { from: "top", y: 0.0625, deep: 0.0042, tip: 34, edge: 0.004, color: WHITE, twin: true, skin: true }),
+        cut([[-0.418, 0.024], [-0.418, 0.044], [-0.392, 0.062], [-0.322, 0.082], [-0.316, 0.076], [-0.32, 0.024]], { z: 0.139, deep: 0.0045, edge: 0.004, twin: true, skin: true }),
+        box([-0.367, 0.052, 0.139], [0.051, 0.029, 0.0085], { edge: 0.006, twin: true, flow: true }),
         // the rear wing
-        box([0.327, 0.166, 0], [0.036, 0.0105, 0.1], { edge: 0.009, turn: [0, 0, 14], flow: true }),
-        box([0.314, 0.1615, 0], [0.026, 0.0052, 0.101], { edge: 0.005, turn: [0, 0, 9], color: WHITE, skin: true }),
-        box([0.352, 0.1735, 0], [0.0165, 0.0042, 0.101], { edge: 0.004, turn: [0, 0, 30], skin: true }),
-        cut([[0.279, 0.083], [0.279, 0.176], [0.29, 0.187], [0.372, 0.193], [0.372, 0.135], [0.352, 0.108], [0.35, 0.083]], { z: 0.1025, deep: 0.0045, edge: 0.004, color: WHITE, twin: true, skin: true }),
-        box([0.327, 0.138, 0.1025], [0.045, 0.053, 0.0085], { edge: 0.006, twin: true, flow: true }),
-        box([0.322, 0.118, 0.015], [0.0135, 0.041, 0.0042], { edge: 0.004, turn: [0, 0, 8], color: CARBON, twin: true, skin: true }),
-        box([0.332, 0.09, 0], [0.02, 0.0045, 0.1], { edge: 0.004, turn: [0, 0, 10], color: CARBON, skin: true }),
+        box([0.327, 0.183, 0], [0.055, 0.0105, 0.127], { edge: 0.009, turn: [0, 0, 28], flow: true }),
+        box([0.299, 0.1665, 0], [0.0275, 0.0052, 0.127], { edge: 0.005, turn: [0, 0, 13], color: WHITE, skin: true }),
+        box([0.337, 0.1815, 0], [0.0175, 0.0043, 0.127], { edge: 0.004, turn: [0, 0, 30], skin: true }),
+        box([0.3635, 0.2015, 0], [0.0165, 0.0042, 0.127], { edge: 0.004, turn: [0, 0, 44], color: WHITE, skin: true }),
+        cut([[0.265, 0.086], [0.265, 0.186], [0.279, 0.201], [0.372, 0.222], [0.385, 0.221], [0.385, 0.156], [0.364, 0.122], [0.36, 0.086]], { z: 0.1295, deep: 0.0045, edge: 0.004, color: WHITE, twin: true, skin: true }),
+        box([0.327, 0.153, 0.1295], [0.06, 0.066, 0.0085], { edge: 0.006, twin: true, flow: true }),
+        box([0.309, 0.121, 0.015], [0.0135, 0.045, 0.0042], { edge: 0.004, turn: [0, 0, 8], color: CARBON, twin: true, skin: true }),
+        box([0.327, 0.094, 0], [0.022, 0.0045, 0.127], { edge: 0.004, turn: [0, 0, 12], color: CARBON, skin: true }),
         // wheels and the arms that hold them
         disc([F, R, 0.1215], [R, R, 0.0215], { edge: 0.011, twin: true, color: TYRE }),
         disc([B, R, 0.116], [R, R, 0.0275], { edge: 0.011, twin: true, color: TYRE }),
@@ -187,7 +197,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         ball([0.017, 0.146, 0], [0.012, 0.0125, 0.0155], { color: DARK }),                                                        // the mouth of the airbox
         cut([[0.044, 0.062], [0.05, 0.091], [0.092, 0.092], [0.098, 0.062]], { from: "front", x: -0.056, deep: 0.007, twin: true, color: DARK }),
         cut([[-0.062, -0.008], [-0.069, 0], [-0.062, 0.008], [-0.03, 0.03], [0.012, 0.032], [0.02, 0], [0.012, -0.032], [-0.03, -0.03]], { from: "top", y: 0.112, deep: 0.012, color: DARK }),      // the cockpit
-        cut(seven(0.125, 0.123, 0.0215), { z: 0.02, deep: 0.02, twin: true, color: WHITE }),
+        cut(seven(0.125, 0.123, 0.0215), { z: 0.02, deep: 0.02, color: WHITE }),                                                 // written anew for the other side, a mirror would turn the number around
+        cut(seven(-0.125, 0.123, 0.0215).map(([x, y]) => [-x, y]), { z: -0.02, deep: 0.02, color: WHITE }),
+        cut([[0.255, 0.076], [0.255, 0.107], [0.395, 0.171], [0.395, 0.156], [0.255, 0.0955], [0.39, 0.142], [0.39, 0.076]], { z: 0.134, deep: 0.0052, twin: true, color: PAINT }),
         cut([[-0.04, 0.0625], [0.06, 0.066], [0.17, 0.0405], [0.2, 0.029], [0.13, 0.036], [0.04, 0.0535], [-0.035, 0.0535]], { z: 0.1, deep: 0.035, twin: true, color: WHITE }),
         cut([[-0.39, -0.02], [-0.39, 0.02], [-0.345, 0.02], [-0.345, -0.02]], { from: "top", y: 0.05, deep: 0.03, color: WHITE }),
         cut([[-0.345, -0.0045], [-0.345, 0.0045], [-0.11, 0.0105], [-0.11, -0.0105]], { from: "top", y: 0.09, deep: 0.03, color: WHITE }),
@@ -330,7 +342,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
           edge: 0.05,
         }),
         ball([-0.012, -0.034, 0], [0.118, 0.0175, 0.036], { soft: 0.02 }),
-        cut([inner], { ...root, deep: 0.0115, edge: 0.008, flow: true }), cut([outer], { ...tip, deep: 0.0108, edge: 0.008, flow: true }),
+        // the air sees thicker wings, and two degrees steeper: steps of the coarsest grid take that much of the angle away
+        cut([inner], { ...root, tip: -4, deep: 0.0115, edge: 0.008, flow: true }), cut([outer], { ...tip, tip: -4, deep: 0.0108, edge: 0.008, flow: true }),
         cut([inner], { ...root, deep: 0.0084, edge: 0.0078, soft: 0.012, color: WING, skin: true }),
         cut([outer], { ...tip, deep: 0.0056, edge: 0.0054, soft: 0.004, color: WING, skin: true }),
         cut([[0.089, 0.012], [0.112, 0.047], [0.119, 0.0535], [0.1295, 0.0535], [0.1305, 0.047], [0.1185, 0.012]], { z: 0.3635, deep: 0.0042, roll: 12, edge: 0.004, soft: 0.004, twin: true, color: BLUE, skin: true }),
@@ -452,13 +465,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const twice = (p) => [p, { ...p, at: [p.at[0], p.at[1], -p.at[2]], turn: [-p.turn[0], -p.turn[1], p.turn[2]] }];
     const inner = { from: "top", y: 0.0145, roll: -8, tip: -3 }, outer = { from: "top", y: 0.0235, roll: -6, tip: -3 };
     const parts = [
-      // for the air
+      // for the air; its wings are steeper than the ones in the picture, because here a wing is less than four cells long
       ball([0.005, 0, 0], [0.066, 0.0215, 0.0225], { flow: true }),
       ball([-0.075, 0.007, 0], [0.042, 0.0098, 0.0098], { soft: 0.016, flow: true }),
       ball([-0.115, 0.012, 0], [0.0155, 0.0115, 0.0105], { soft: 0.006, flow: true }),
       ball([-0.134, 0.0095, 0], [0.012, 0.005, 0.006], { soft: 0.003, flow: true }),
       box([0.074, 0.004, 0], [0.022, 0.0045, 0.017], { edge: 0.004, soft: 0.012, flow: true }),
-      ...twice(box([-0.006, 0.013, 0.063], [0.029, 0.0108, 0.05], { edge: 0.009, turn: [-7, -10, -9], flow: true })),
+      ...twice(box([-0.006, 0.013, 0.063], [0.029, 0.0108, 0.05], { edge: 0.009, turn: [-7, -10, -18], flow: true })),
       // for the picture
       hull({
         up: [[-0.062, 0.006], [-0.052, 0.0135], [-0.03, 0.02], [0, 0.0228], [0.03, 0.0195], [0.058, 0.0125], [0.084, 0.0075]],

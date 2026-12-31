@@ -261,6 +261,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       p.edge = p.k === "spin" || p.k === "ball" ? 0 : clamp(o.edge, 0, Math.min(ROUND, 0.98 * Math.min(...p.size)));
       if (p.k === "hull") p.keel = p.edge;
       else if (drawn(p.k)) for (const s of nooks(p)) rim(lump, i, s.id, o.edge);
+      alikeInAir(lump, i);
     }
     if (o.soft !== undefined) p.soft = clamp(o.soft, 0, SOFT);
   }
@@ -298,10 +299,12 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     for (const s of nooks(p)) { const o = flat[s.id - T.NOOK], d = Math.hypot(o[0] - q[0], o[1] - q[1]); if (d < least) { least = d; best = s.id; } }
     return best;
   }
+  // What the air sees in place of a part has the same edges, when it is a body of the same kind.
+  function alikeInAir(lump, i) { const p = lump.parts[i]; for (const h of lump.air) if (h.hold === i && h.k === p.k) { h.edge = p.edge; if (p.keel !== undefined) h.keel = p.keel; } }
   // Makes edge `id` of part i this round. Returns what it has become.
   function rim(lump, i, id, r) {
     const p = lump.parts[i], v = clamp(r, 0, rimOf(p, id).most);
-    if (p.k === "hull") { if (id) p.edge = v; else p.keel = v; return v; }
+    if (p.k === "hull") { if (id) p.edge = v; else p.keel = v; alikeInAir(lump, i); return v; }
     const rims = { ...p.rims }, plain = id >= T.NOOK && drawn(p.k) ? 0 : p.edge;
     if (Math.abs(v - plain) < 1e-6) delete rims[id]; else rims[id] = v;
     if (Object.keys(rims).length) p.rims = rims; else delete p.rims;

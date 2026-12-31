@@ -625,7 +625,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       for (const k in sl) host.paintSlider(sl[k], ctl[k]);
       notes();
       if (shop) shop.ui();
-      el("hint3-shape").textContent = t(!free ? "hint3_road" : T.SHAPES[ctl.shape].flock ? "hint3_geese" : "hint3_free");
+      el("hint3-shape").textContent = t(ctl.shape === "racer" ? "hint3_racer" : !free ? "hint3_road" : T.SHAPES[ctl.shape].flock ? "hint3_geese" : "hint3_free");
       el("info3").textContent = g ? host.fill("info3", { card, grid: g.nx + " × " + g.ny + " × " + g.nz }) : "";
     }
 
@@ -643,7 +643,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       el("gauges").dataset.regime = r;
       el("re-mark").style.left = (clamp(Math.log10(Math.max(Re, 1)) / Math.log10(4000), 0, 1) * 100).toFixed(1) + "%";
       const dw = f ? t(f[0] < 0.8 ? "drag_low" : f[0] < 1.2 ? "drag_mod" : f[0] < 1.8 ? "drag_high" : "drag_vhigh") : dash;
-      const lw = f ? t(f[1] > 0.2 ? "lift_up" : f[1] < -0.2 ? "lift_down" : "lift_none") : dash;
+      const lw = f ? t(f[1] > 0.2 ? "lift_up" : f[1] < -0.2 ? (T.SHAPES[ctl.shape].floor ? "lift_press" : "lift_down") : "lift_none") : dash;
       el("ro-drag-word").textContent = dw; el("ro-lift-word").textContent = lw;
       // the marks of the bar (low, moderate, high) sit at 22, 44 and 72 %, see .meter--drag in styles.css
       const mark = (c) => (c < 0.8 ? c / 0.8 * 22.2 : c < 1.2 ? 22.2 + (c - 0.8) / 0.4 * 22.2 : c < 1.8 ? 44.4 + (c - 1.2) / 0.6 * 27.8 : Math.min(100, 72.2 + (c - 1.8) / 1.2 * 27.8));

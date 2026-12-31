@@ -336,6 +336,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   // something that moves), parts marked `skin` only in the picture.
   // `rim`: how wide the border between two colours is; at least one triangle, or it would look like a saw.
   function compile(shape, skin, rim = 0.007) {
+    if (shape.model) return shape.model.compile();              // out of a file: model3d.js
     const parts = [], tint = {}, shade = (hex) => tint[hex] || (tint[hex] = rgb(hex));      // one object for one colour, compared in color()
     for (const [id, p] of shape.parts.entries()) {
       if (skin ? p.flow : p.skin) continue;
@@ -480,6 +481,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   // (tools/verify-3d.js compares them), a car would not, because its soft joints reach further.
   function voxelize(g, clay, ps, quick) {
     const { n, nx, ny, nz } = g, h = 1 / n, solid = new Uint8Array(g.N), m = ps.m;
+    if (clay.tune) clay.tune(n);
     const at = [ps.at[0], ps.at[1] === null ? groundOf(g) : ps.at[1], ps.at[2]];
     const B = 4, r = B * h * 0.87;                              // blocks of 4 x 4 x 4 cells far from the clay are skipped
     const reach = [0, 1, 2].map((a) => {                        // bounding box in the tunnel
@@ -493,7 +495,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const from = (a) => Math.max(1, Math.floor(reach[a][0] * n) - 1), to = (a, len) => Math.min(len - 2, Math.ceil(reach[a][1] * n) + 1);
     const [x0, y0, z0] = [0, 1, 2].map(from), x1 = to(0, nx), y1 = to(1, ny), z1 = to(2, nz);
     const inv = (x, y, z) => { const X = x - at[0], Y = y - at[1], Z = z - at[2]; return [m[0] * X + m[3] * Y + m[6] * Z, m[1] * X + m[4] * Y + m[7] * Z, m[2] * X + m[5] * Y + m[8] * Z]; };
-    for (let zb = z0; zb <= z1; zb += B) for (let yb = y0; yb <= y1; yb += B) for (let xb = x0; xb <= x1; xb += B) {
+    if (clay.cells) clay.cells(solid, g, ps, at, [x0, x1, y0, y1, z0, z1]);
+    else for (let zb = z0; zb <= z1; zb += B) for (let yb = y0; yb <= y1; yb += B) for (let xb = x0; xb <= x1; xb += B) {
       const c = inv((xb + B / 2) * h, (yb + B / 2) * h, (zb + B / 2) * h);
       const some = clay.pick(c[0], c[1], c[2], r * (quick ? 1.05 : 1.8));
       if (!some.length || (quick && clay.dist(c[0], c[1], c[2], some) > 1.4 * r)) continue;
@@ -503,7 +506,19 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       }
     }
     solid.within = [x0, x1, y0, y1, z0, z1];
+    if (clay.solid) stuff(g, solid, ps.at[1] === null);
     return solid;
+  }
+  // A model from a file may be hollow. Air that is shut in cannot blow, so whatever the wind cannot reach is made solid.
+  function stuff(g, solid, floor) {
+    const { nx, ny } = g, [x0, x1, y0, y1, z0, z1] = solid.within, way = [1, -1, nx, -nx, nx * ny, -nx * ny], free = new Uint8Array(g.N), todo = [];
+    const go = (i) => { if (!solid[i] && !free[i]) { free[i] = 1; todo.push(i); } };
+    for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (x === x0 || x === x1 || z === z0 || z === z1 || y === y1 || (y === y0 && !floor)) go(x + nx * (y + ny * z));
+    while (todo.length) {
+      const i = todo.pop(), x = i % nx, y = Math.floor(i / nx) % ny, z = Math.floor(i / (nx * ny));
+      for (let d = 0; d < 6; d++) if (d === 0 ? x < x1 : d === 1 ? x > x0 : d === 2 ? y < y1 : d === 3 ? y > y0 : d === 4 ? z < z1 : z > z0) go(i + way[d]);
+    }
+    for (let z = z0; z <= z1; z++) for (let y = y0; y <= y1; y++) for (let x = x0, i = x + nx * (y + ny * z); x <= x1; x++, i++) if (!free[i]) solid[i] = 1;
   }
 
   // The solid cells turned into what the solver needs: the mask, the cells that touch the shape, the frontal area.
@@ -925,6 +940,7 @@ ${C.map((c, d) => (d ? `    if ((k & ${1 << d}u) != 0u${c[1] === 1 ? " && !up" :
   const RIMS = 1.6 / 4;                                       // the border between two colours, in steps of the mesh after halving it twice
   // sharp: 0 for a plain and quick one, with colours that run into each other.
   function portrait(shape, h = shape.fine || 0.007, sharp = 2) {
+    if (shape.model) return shape.model.picture;
     const rim = sharp ? RIMS * h : h, one = shape.flock ? { ...shape, parts: shape.parts.filter((p) => !p.bird), paint: (shape.paint || []).filter((p) => !p.bird) } : shape;
     const m = surface(compile(one, true, rim), h, sharp);
     if (!shape.flock) return m;

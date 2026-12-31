@@ -594,7 +594,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const away = Int32Array.from(C, (c, d) => d * N - c[0] - nx * (c[1] + ny * c[2])), back = Int32Array.from(OPP, (d) => d * N);
     let a = new Float32Array(Q * N), b = new Float32Array(Q * N);
     const f = new Float64Array(Q), e = new Float64Array(Q), wind = new Float64Array(Q);
-    const S = { u0: o.u0, tau: 3 * o.nu + 0.5, steps: 0 };
+    const S = { u0: o.u0, tau: 3 * o.nu + 0.5, steps: 0 }, moves = built.moves || { at: [], wall: [], push: [] };       // moves: what turns and blows, see move3d.js
     function equil(out, r, x, y, z) {
       const u2 = 1.5 * (x * x + y * y + z * z);
       for (let d = 0; d < Q; d++) { const cu = cx[d] * x + cy[d] * y + cz[d] * z; out[d] = w[d] * (r + (1 + r) * (3 * cu + 4.5 * cu * cu - u2)); }
@@ -604,6 +604,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const list = Int32Array.from(live);
     S.step = function () {
       const tau = S.tau;
+      for (let k = 0; k < moves.at.length; k++) a[moves.at[k]] += moves.wall[k] * S.u0 + moves.push[k] * S.u0 * S.u0;
       for (let l = 0; l < list.length; l++) {
         const i = list[l], m = mask[i];
         if (m & EDGE) { for (let d = 0; d < Q; d++) b[d * N + i] = wind[d]; continue; }
@@ -634,6 +635,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         const q = 2 * a[back[d] + i];
         for (let k = 0; k < 3; k++) F[k] -= q * C[d][k];
       }
+      for (let k = 0; k < moves.at.length; k++) { const c = C[Math.floor(moves.at[k] / N)]; for (let j = 0; j < 3; j++) F[j] += moves.wall[k] * S.u0 * c[j]; }       // a wall that moves gives the air that much more
       return F;
     };
     S.mass = () => { let s = 0; for (const i of list) for (let d = 0; d < Q; d++) s += a[d * N + i]; return s; };
@@ -765,7 +767,18 @@ ${C.map((c, d) => (d ? `    if ((k & ${1 << d}u) != 0u${c[1] === 1 ? " && !up" :
   workgroupBarrier();
   if (l == 0u) { var s = vec3f(0.0); for (var j = 0; j < 64; j++) { s += part[j]; } sums[w.x] = vec4f(s, 0.0); }
 }`;
-    return { step, fill, macro, force, groups: [Math.ceil(nx / 32), Math.ceil(ny / 2), nz] };
+    // What turns and what blows (move3d.js): numbers that are added to the air just before a step.
+    const move = head + `
+struct M { at: u32, wall: f32, push: f32 };
+@group(0) @binding(0) var<storage, read_write> a: array<R>;
+@group(0) @binding(1) var<storage, read> moves: array<M>;
+@group(0) @binding(2) var<uniform> p: P;
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) g: vec3u) {
+  if (g.x >= arrayLength(&moves)) { return; }
+  let q = moves[g.x];
+  a[q.at] = wr(rd(a[q.at]) + q.wall * p.u0 + q.push * p.u0 * p.u0);
+}`;
+    return { step, fill, macro, force, move, groups: [Math.ceil(nx / 32), Math.ceil(ny / 2), nz] };
   }
 
   // The solver itself: buffers, pipelines and the order of the passes. The caller owns the device and submits the work.
@@ -777,13 +790,13 @@ ${C.map((c, d) => (d ? `    if ((k & ${1 << d}u) != 0u${c[1] === 1 ? " && !up" :
     const par = buf(16, U.UNIFORM | U.COPY_DST);
     const air = dev.createTexture({ size: [g.nx, g.ny, g.nz], dimension: "3d", format: "rgba16float", usage: T.STORAGE_BINDING | T.TEXTURE_BINDING | T.COPY_SRC });
     const pipe = (src, constants) => dev.createComputePipelineAsync({ layout: "auto", compute: { module: dev.createShaderModule({ code: src }), entryPoint: "main", constants } });
-    const [pStep, pFresh, pPatch, pMacro, pForce] = await Promise.all([pipe(code.step), pipe(code.fill, { FRESH: 1 }), pipe(code.fill, { FRESH: 0 }), pipe(code.macro), pipe(code.force)]);
+    const [pStep, pFresh, pPatch, pMacro, pForce, pMove] = await Promise.all([pipe(code.step), pipe(code.fill, { FRESH: 1 }), pipe(code.fill, { FRESH: 0 }), pipe(code.macro), pipe(code.force), pipe(code.move)]);
     const bind = (p, list) => dev.createBindGroup({ layout: p.getBindGroupLayout(0), entries: list.map((r, binding) => ({ binding, resource: r })) });
     const b = (buffer, size) => ({ buffer, size });
     const gStep = [[0, 1], [1, 0]].map(([x, y]) => bind(pStep, [b(pops[x]), b(pops[y]), b(mask), b(par)]));
     const gFill = [pFresh, pPatch].map((p) => bind(p, [b(pops[0]), b(pops[1]), b(mask), b(par), b(old)]));
     const gMacro = pops.map((x) => bind(pMacro, [b(x), b(mask), b(par), air.createView()]));
-    let now = 0, cells = null, sums = null, gForce = null, groups = 0, spare = [], built = null;
+    let now = 0, cells = null, sums = null, gForce = null, turns = null, gMove = null, groups = 0, spare = [], built = null;
 
     const S = { g, half, air, mask, u0: 0.08, nu: 0.01, steps: 0, bytes: 2 * bytes + 8 * g.N + 8 * g.N };
     const run = (enc, p, group, size) => { const c = enc.beginComputePass(); c.setPipeline(p); c.setBindGroup(0, group); c.dispatchWorkgroups(...size); c.end(); };
@@ -799,6 +812,15 @@ ${C.map((c, d) => (d ? `    if ((k & ${1 << d}u) != 0u${c[1] === 1 ? " && !up" :
       cells = buf(Math.max(4, next.cells.byteLength), U.STORAGE | U.COPY_DST);
       dev.queue.writeBuffer(cells, 0, next.cells);
       sums = buf(16 * groups, U.STORAGE | U.COPY_SRC); spare = [];
+      if (turns) turns.destroy();
+      turns = gMove = null;
+      const mv = next.moves;
+      if (mv && mv.at.length) {
+        const list = new ArrayBuffer(12 * mv.at.length), u = new Uint32Array(list), f = new Float32Array(list);
+        for (let k = 0; k < mv.at.length; k++) { u[3 * k] = mv.at[k]; f[3 * k + 1] = mv.wall[k]; f[3 * k + 2] = mv.push[k]; }
+        turns = buf(list.byteLength, U.STORAGE | U.COPY_DST); dev.queue.writeBuffer(turns, 0, list);
+        gMove = pops.map((x) => bind(pMove, [b(x), b(turns), b(par)]));
+      }
       gForce = pops.map((x) => bind(pForce, [b(x), b(mask), b(cells), b(sums)]));
       enc = dev.createCommandEncoder();
       run(enc, fresh || !built ? pFresh : pPatch, gFill[fresh || !built ? 0 : 1], code.groups);
@@ -808,9 +830,12 @@ ${C.map((c, d) => (d ? `    if ((k & ${1 << d}u) != 0u${c[1] === 1 ? " && !up" :
     };
     S.restart = function () { const enc = dev.createCommandEncoder(); run(enc, pFresh, gFill[0], code.groups); dev.queue.submit([enc.finish()]); S.steps = 0; };
     S.advance = function (enc, count) {
-      const c = enc.beginComputePass();
+      const c = enc.beginComputePass(), few = gMove ? Math.ceil(built.moves.at.length / 64) : 0;
       c.setPipeline(pStep);
-      for (let k = 0; k < count; k++) { c.setBindGroup(0, gStep[now]); c.dispatchWorkgroups(...code.groups); now ^= 1; }
+      for (let k = 0; k < count; k++) {
+        if (few) { c.setPipeline(pMove); c.setBindGroup(0, gMove[now]); c.dispatchWorkgroups(few); c.setPipeline(pStep); }
+        c.setBindGroup(0, gStep[now]); c.dispatchWorkgroups(...code.groups); now ^= 1;
+      }
       c.end();
       S.steps += count;
     };
@@ -819,6 +844,8 @@ ${C.map((c, d) => (d ? `    if ((k & ${1 << d}u) != 0u${c[1] === 1 ? " && !up" :
     // (and, for several bodies, the drag and the lift of each, in the same measure).
     // In thin air the bouncing swings from step to step: on the coarsest grid an even step read up to 44% more than an
     // odd one. So the last two steps are measured, both are still in memory, and the mean of the two is the force.
+    // What a turning wall adds (move3d.js) is already in the older of the two and not yet in the newer one: counted twice
+    // in the one and not at all in the other, so in the mean it is there exactly once.
     S.measure = function (enc) {
       const size = 16 * groups, k = 0.5 * S.u0 * S.u0 * built.area * g.n * g.n, out = spare.pop() || buf(2 * size, U.MAP_READ | U.COPY_DST), home = spare, ends = built.ends;
       for (const last of [0, 1]) { run(enc, pForce, gForce[now ^ last], [groups, 1, 1]); enc.copyBufferToBuffer(sums, 0, out, last * size, size); }
@@ -837,7 +864,7 @@ ${C.map((c, d) => (d ? `    if ((k & ${1 << d}u) != 0u${c[1] === 1 ? " && !up" :
       };
     };
     S.pops = () => pops[now];
-    S.destroy = () => { [...pops, mask, old, par, cells, sums, air, ...spare].forEach((x) => x && x.destroy()); };
+    S.destroy = () => { [...pops, mask, old, par, cells, sums, turns, air, ...spare].forEach((x) => x && x.destroy()); };
     S.setFlow(S.u0, S.nu);
     return S;
   }

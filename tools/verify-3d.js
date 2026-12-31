@@ -72,7 +72,7 @@ if (!isMainThread) {
     say(sound && near(cells / vol, 1, 0.12) && inside && built.area < most, "shape " + name + ": closed surface, matches the cells, fits the tunnel",
       { triangles, volume: vol, cells, frontal: built.area, size: built.size, turnedNormals: out });
     // what is drawn: the plain mesh that is there at once, and the fine one with sharp colours that follows
-    const plain = measureSkin(T.portrait(SHAPES[name], 0.0095, 0), 0.06), mesh = T.portrait(SHAPES[name]), fine = measureSkin(mesh), birds = SHAPES[name].flock ? new Set(mesh.who).size : 0;
+    const plain = measureSkin(T.portrait(SHAPES[name], SHAPES[name].flock ? Math.min(0.0095, 1.5 * SHAPES[name].fine) : 0.0095, 0), 0.06), mesh = T.portrait(SHAPES[name]), fine = measureSkin(mesh), birds = SHAPES[name].flock ? new Set(mesh.who).size : 0;
     say(plain.sound && fine.sound && near(plain.vol / fine.vol, 1, 0.15) && fine.triangles < 260000 && (!SHAPES[name].flock || birds === SHAPES[name].apart.length), "shape " + name + ": closed surface in both pictures of it",
       { plain: plain.triangles, fine: fine.triangles, volume: fine.vol, turnedNormals: [plain.out, fine.out], ...(birds ? { birds } : {}) });
   }

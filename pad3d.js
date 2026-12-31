@@ -23,7 +23,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   const CORNERS = 24;                                         // an outline with more points is moved as a whole
 
   function create(env, hooks) {
-    const { host, alive } = env, { el, t, fill, num, clamp } = host, svg = el("pad");
+    const { host, alive } = env, { el, t, fill, num, clamp } = host, svg = el("pad"), said = host.lengthSay(host.lengthOf(env.S));
     const on = (id, what, fn) => el(id).addEventListener(what, fn, alive);
     const make = (tag, cls) => { const n = document.createElementNS(NS, tag); n.setAttribute("class", cls); svg.append(n); return n; };
     svg.replaceChildren();
@@ -180,7 +180,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       set("dots", host.expert ? rounds(shown.filter((l) => l.length <= CORNERS).flat().concat(corners), 4) : "");
       set("first", corners.length > 2 ? rounds([corners[0]], 9) : "");
       const all = [...shown, ...(corners.length ? [corners] : []), ...(stroke ? [stroke] : [])], b = all.flat().length > 1 ? boxOf(all) : null;
-      const word = b ? fill("pad_size", { w: num((b.hi[0] - b.lo[0]) * MM, 0), h: num((b.hi[1] - b.lo[1]) * MM, 0) }) : t(tool !== "pen" ? "pad_tip_span" : host.expert ? "pad_tip_expert" : "pad_tip");
+      const word = b ? fill("pad_size", { w: said((b.hi[0] - b.lo[0]) * MM), h: said((b.hi[1] - b.lo[1]) * MM) }) : t(tool !== "pen" ? "pad_tip_span" : host.expert ? "pad_tip_expert" : "pad_tip");
       el("pad-tip").querySelector("span").textContent = word;
       ui();
     }

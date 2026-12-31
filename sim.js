@@ -270,6 +270,11 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     // build a preset mask and diff it onto the grid (preserving surrounding flow)
     // Rasterise one shape into `mask` centred at (cx,cy). Shared by the
     // single-shape preset and the two-shape (drag comparison) stamp.
+    // How long a ready shape is, in cells: the cylinder across, the plate from end to end, the ellipse and the wing along the wind.
+    S.lengthOf = function (shape, sc = 1) {
+      return shape === "circle" ? 2 * Math.max(5, Math.round(ny * 0.11 * sc)) + 1 : shape === "square" ? Math.max(9, Math.round(ny * 0.22 * sc))
+        : shape === "ellipse" ? 2 * Math.max(12, Math.round(ny * 0.26 * sc)) : Math.max(22, Math.round(nx * 0.22 * sc));
+    };
     function fillMask(mask, shape, aoaDeg, cx, cy, scale) {
       const sc = scale || 1;
       const alpha = (aoaDeg) * Math.PI / 180; // +AoA -> nose up -> lift up (screen y is up)

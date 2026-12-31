@@ -18,7 +18,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 "use strict";
 
 (function (root) {
-  const T = root.WindTunnel3D, Loose = root.WindTunnelLoose, K = root.WindTunnelClay;
+  const T = root.WindTunnel3D, Move = root.WindTunnelMove, Loose = root.WindTunnelLoose, K = root.WindTunnelClay;
   const LEVELS = [48, 64, 96, 128];             // cells per height of the tunnel
   const QKEY = "gt.tunnel.3d";                  // the chosen accuracy and the measured speed of the card
   const SMOKING = { points: 300, life: 3, usual: 72, most: 3000 };   // puffs in a line and the heights of the tunnel one travels; lines at first and at most
@@ -49,7 +49,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
   /* ---------------- shaders of the picture ---------------- */
   const SCENE = `
-struct View { vp: mat4x4f, model: mat4x4f, eye: vec4f, px: vec4f, opt: vec4f, puff: vec4f, smoke: vec4f, line: vec4f, calm: vec4f };
+struct View { vp: mat4x4f, model: mat4x4f, eye: vec4f, px: vec4f, opt: vec4f, puff: vec4f, smoke: vec4f, line: vec4f, calm: vec4f, spins: array<vec4f, 32> };
 @group(0) @binding(0) var<uniform> V: View;
 @group(0) @binding(1) var airT: texture_3d<f32>;
 @group(0) @binding(2) var smooth_: sampler;
@@ -63,9 +63,12 @@ fn soft(v: f32) -> f32 { return v / (1.0 + abs(v)); }
 
 // ---- the shape. A part picked in the clay workshop has normals twice as long (see clay3d.js) and glows.
 struct Body { @builtin(position) at: vec4f, @location(0) p: vec3f, @location(1) n: vec3f, @location(2) c: vec3f };
-@vertex fn bodyV(@location(0) p: vec3f, @location(1) n: vec3f, @location(2) c: vec3f) -> Body {
-  var o: Body; let w = V.model * vec4f(p, 1.0);
-  o.at = V.vp * w; o.p = w.xyz; o.n = (V.model * vec4f(n, 0.0)).xyz; o.c = c; return o;
+// What turns is drawn as an instance of its own: its hub and angle, its axis and radius are in V.spins. Number 0 is what stands still.
+fn spun(v: vec3f, k: u32) -> vec3f { let a = V.spins[2u * k + 1u].xyz; let c = cos(V.spins[2u * k].w); return v * c + cross(a, v) * sin(V.spins[2u * k].w) + a * dot(a, v) * (1.0 - c); }
+fn turned(p: vec3f, k: u32) -> vec4f { let h = V.spins[2u * k].xyz; return V.model * vec4f(h + spun(p - h, k), 1.0); }
+@vertex fn bodyV(@location(0) p: vec3f, @location(1) n: vec3f, @location(2) c: vec3f, @builtin(instance_index) k: u32) -> Body {
+  var o: Body; let w = turned(p, k);
+  o.at = V.vp * w; o.p = w.xyz; o.n = (V.model * vec4f(spun(n, k), 0.0)).xyz; o.c = c; return o;
 }
 @fragment fn bodyF(i: Body) -> @location(0) vec4f {
   var N = normalize(i.n); let E = normalize(V.eye.xyz - i.p); let L = normalize(LIGHT); let picked = smoothstep(1.3, 1.6, length(i.n));
@@ -87,13 +90,26 @@ struct Body { @builtin(position) at: vec4f, @location(0) p: vec3f, @location(1) 
   if (V.puff.w > 0.5) { c *= mix(0.62, 1.0, smoothstep(0.0, 0.10, i.p.y - ground())); }
   return vec4f(c, 1.0);
 }
-@vertex fn shadeV(@location(0) p: vec3f) -> @builtin(position) vec4f {
-  var w = (V.model * vec4f(p, 1.0)).xyz;
+@vertex fn shadeV(@location(0) p: vec3f, @builtin(instance_index) k: u32) -> @builtin(position) vec4f {
+  var w = turned(p, k).xyz;
   let q = max(w.y - ground(), 0.0);
   w = vec3f(w.x - 0.55 * q * LIGHT.x / LIGHT.y, ground() + 0.002, w.z - 0.55 * q * LIGHT.z / LIGHT.y);
   return V.vp * vec4f(w, 1.0);
 }
 @fragment fn shadeF() -> @location(0) vec4f { return vec4f(0.0, 0.0, 0.0, V.calm.w); }
+
+// ---- a propeller at work: too quick for the eye, so its blades are a smear on a clear disc
+struct Vane { @builtin(position) at: vec4f, @location(0) q: vec2f, @location(1) turn: f32 };
+@vertex fn vaneV(@builtin(vertex_index) i: u32, @builtin(instance_index) k: u32) -> Vane {
+  let q = 1.03 * (vec2f(f32(i & 1u), f32((i >> 1u) & 1u)) * 2.0 - 1.0); var o: Vane;
+  o.at = V.vp * V.model * vec4f(V.spins[2u * k].xyz + V.spins[2u * k + 1u].w * vec3f(0.0, q), 1.0); o.q = q; o.turn = V.spins[2u * k].w; return o;
+}
+@fragment fn vaneF(i: Vane) -> @location(0) vec4f {
+  let r = length(i.q); let w = fwidth(r) + 0.004; let s = abs(dot(i.q / max(r, 0.01), vec2f(cos(i.turn), sin(i.turn))));
+  let blade = pow(s, 14.0); let tip = smoothstep(0.88, 0.89 + w, r);
+  let c = mix(vec3f(0.30, 0.34, 0.40), vec3f(0.96, 0.77, 0.19), 0.85 * tip);
+  return vec4f(c, (0.13 + 0.10 * tip + 0.50 * blade) * smoothstep(0.10, 0.18, r) * (1.0 - smoothstep(1.0 - w, 1.0, r)));
+}
 
 // ---- the frame of the tunnel and the road (its lines run with the wind)
 struct Line { @builtin(position) at: vec4f, @location(0) a: f32 };
@@ -161,7 +177,7 @@ struct Flat { @builtin(position) at: vec4f, @location(0) c: vec4f };
 
   // Smoke comes out of a grid of nozzles at a steady rate, so every thread is what a real smoke wand would draw.
   const SMOKE = `
-struct S { nozzle: vec4f, area: vec4f, t: vec4f };         // the lowest nozzle and the puffs in a line; height, width, lines, rows; phase, life, way, all anew
+struct S { nozzle: vec4f, area: vec4f, t: vec4f, gates: array<vec4f, 6> };         // the lowest nozzle and the puffs in a line; height, width, lines, rows; phase, life, way, all anew; two engines
 @group(0) @binding(0) var<storage, read_write> parts: array<vec4f>;
 @group(0) @binding(1) var airT: texture_3d<f32>;
 @group(0) @binding(2) var smooth_: sampler;
@@ -187,7 +203,16 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
   if (p.x > 2.0 || p.x < 0.0 || p.y < 0.0 || p.y > 1.0 || p.z < 0.0 || p.z > 1.0) { p.w = -1.0; }
   else {
     let c = min(vec3u(p.xyz * f32(n)), vec3u(2u * n - 1u, n - 1u, n - 1u));
-    if ((m[c.x + 2u * n * (c.y + n * c.z)] & ${T.SOLID}u) != 0u) { p.w = -1.0; }
+    if ((m[c.x + 2u * n * (c.y + n * c.z)] & ${T.SOLID}u) != 0u) {
+      // What a jet engine swallows comes out behind, at the same place of its narrower end. A gate: the mouth and its radius, the way through, the way out's radius.
+      var gone_ = true;
+      for (var k = 0u; k < 6u; k += 3u) {
+        let mouth = s.gates[k]; if (mouth.w <= 0.0) { continue; }
+        let way = s.gates[k + 1u].xyz; let long = s.gates[k + 1u].w; let q = p.xyz - mouth.xyz; let on_ = dot(q, way); let off_ = q - on_ * way;
+        if (on_ > -0.04 && on_ < 0.4 * long && length(off_) < mouth.w) { p = vec4f(mouth.xyz + way * (long + 1.6 / f32(n)) + off_ * s.gates[k + 2u].x / mouth.w, p.w); gone_ = false; }
+      }
+      if (gone_) { p.w = -1.0; }
+    }
   }
   parts[i] = p;
 }`;
@@ -221,7 +246,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     const B = GPUBufferUsage, X = GPUTextureUsage, format = navigator.gpu.getPreferredCanvasFormat(), gl = canvas.getContext("webgpu");
     gl.configure({ device: dev, format, alphaMode: "opaque" });
     const buffer = (data, usage) => { const b = dev.createBuffer({ size: Math.ceil(data.byteLength / 4) * 4, usage: usage | B.COPY_DST }); dev.queue.writeBuffer(b, 0, data); return b; };
-    const viewU = dev.createBuffer({ size: 240, usage: B.UNIFORM | B.COPY_DST }), smokeU = dev.createBuffer({ size: 48, usage: B.UNIFORM | B.COPY_DST });
+    const viewU = dev.createBuffer({ size: 752, usage: B.UNIFORM | B.COPY_DST }), smokeU = dev.createBuffer({ size: 144, usage: B.UNIFORM | B.COPY_DST });
     const sampler = dev.createSampler({ magFilter: "linear", minFilter: "linear" });
     const lut = dev.createTexture({ size: [1024, 1], format: "rgba8unorm", usage: X.TEXTURE_BINDING | X.COPY_DST });
     const puffs = dev.createBuffer({ size: 16 * SMOKING.most * SMOKING.points, usage: B.STORAGE });
@@ -248,9 +273,10 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       depthStencil: { format: DEPTH, depthWriteEnabled: !!o.opaque, depthCompare: o.top ? "always" : "less-equal", ...(o.stencil ? { stencilFront: once, stencilBack: once } : {}) },
     });
     const smokeModule = dev.createShaderModule({ code: SMOKE });
-    const [pBody, pShade, pLine, pCut, pPuff, pFlat, pSmoke] = await Promise.all([
+    const [pBody, pShade, pVane, pLine, pCut, pPuff, pFlat, pSmoke] = await Promise.all([
       pipe("body", attrs(36, 3, 3, 3), "triangle-list", { opaque: true, cull: "back" }),
       pipe("shade", attrs(36, 3), "triangle-list", { stencil: true }),
+      pipe("vane", [], "triangle-strip"),
       pipe("line", attrs(20, 3, 2), "line-list"),
       pipe("cut", [], "triangle-strip"),
       pipe("puff", [], "triangle-strip"),
@@ -267,13 +293,13 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     const lineB = buffer(new Float32Array(lines), B.VERTEX), lineN = lines.length / 5;
 
     /* ---------------- state ---------------- */
-    const ctl = { lock: [], push: false, shape: "car", pitch: 0, yaw: 0, speed: 88, visc: 22, cut: "side", at: 50, level: LEVELS.includes(saved.level) ? saved.level : 0, lines: LINES.set(clamp(+saved.lines || SMOKING.usual, ...LINES.wide)) };
+    const ctl = { works: saved.works !== false, lock: [], push: false, shape: "car", pitch: 0, yaw: 0, speed: 88, visc: 22, cut: "side", at: 50, level: LEVELS.includes(saved.level) ? saved.level : 0, lines: LINES.set(clamp(+saved.lines || SMOKING.usual, ...LINES.wide)) };
     const HOME = { yaw: -24, pitch: 12, zoom: 1 };
     const cam = { ...HOME, to: null };
     let g = null, sim = null, body = null, clay = null, pose = null, mesh = null, scene = null, smokeGroup = null, targets = null;
     let dirtyShape = true, freshAir = true, dirtyView = true, busy = false, active = false;
     let perFrame = 4, inflight = 0, gpuMs = 8, lastDone = 0, slow = 0, paced = 0, frames = 0, shift = 0, phase = 0, resetSmoke = true, swept = SMOKING.most, owed = 0;            // smoke: lines to be cleared or made by the next step, and the way it still has to go while the air is stopped
-    let force = null, reading = false, warmFrom = 0, scale = 1, spoken = "", lastRo = 0, fps = 60, lastFrame = 0, lutKey = "";
+    let force = null, reading = false, warmFrom = 0, scale = 1, spoken = "", lastRo = 0, lastMove = 0, fps = 60, lastFrame = 0, lutKey = "";
     const meshes = {}, clays = {};
     let shop = null, cssW = 1, cssH = 1, glide = null, before = null;              // the clay workshop; the size on the page; the camera on its way, and where it was before the workshop
     const mold = { on: false, skin: null, fine: null, draft: null, left: null, chosen: -1, pull: 0, limit: 20, mesh: null, all: false, todo: null, rough: false, late: false, heavy: false, cost: 0, air: null };        // the shape in the workshop
@@ -352,10 +378,19 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       const s = T.SHAPES[key], old = meshes[key];
       if (old && old.of === s) return old;
       if (old) scrap(old);
-      const m = T.portrait(s, PLAIN, 0), made = meshes[key] = { of: s, v: buffer(m.data, B.VERTEX), i: buffer(m.index, B.INDEX), n: m.index.length };
+      const [first, ...bits] = Move.pieces(s), card = (m) => ({ v: buffer(m.data, B.VERTEX), i: buffer(m.index, B.INDEX), n: m.index.length });
+      const m = first ? T.portrait(first.shape, s.flock ? Math.min(PLAIN, 1.5 * s.fine) : PLAIN, 0) : { data: new Float32Array(9), index: new Uint32Array(3) }, made = meshes[key] = { of: s, ...card(m) };
+      made.turns = bits.map((b) => ({ ...b.spin, angle: 0, ...card(T.portrait(b.shape, Math.min(PLAIN, 1.5 * b.shape.fine), 0)) }));       // what goes round is drawn on its own
       if (m.who) made.flock = { birds: Loose.flock(s.apart), who: m.who, home: m.data, data: m.data.slice() };       // which bird each point belongs to
       if (s.loose) made.loose = dangling(s, T.compile(s, true));
+      made.span = first ? spanOf(m.data, m.index, m.index.length) : [2 * bits[0].spin.r, 2 * bits[0].spin.r, 2 * s.parts[0].size[2]];
       return made;
+    }
+    // How long, high and wide a picture is, in heights of the tunnel.
+    function spanOf(data, index, used) {
+      const lo = [9, 9, 9], hi = [-9, -9, -9];
+      for (let k = 0; k < used; k++) for (let a = 0, i = 9 * index[k]; a < 3; a++) { const v = data[i + a]; if (v < lo[a]) lo[a] = v; if (v > hi[a]) hi[a] = v; }
+      return lo[0] > hi[0] ? null : hi.map((v, a) => v - lo[a]);
     }
     // The fine picture takes up to a second, so it is made in a worker (mesh3d.js) while the plain one is already on the screen.
     // Without a worker the plain one stays. One at a time: of those that wait only the last is still looked at.
@@ -372,19 +407,22 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
           life.signal.addEventListener("abort", stop);
         }
         maker.job = { id: ++maker.id, key, of: s };
-        maker.worker.postMessage({ files: host.mesher.needs, id: maker.id, shape: { color: s.color, fine: s.fine, parts: s.parts, paint: s.paint, flock: s.flock, apart: s.apart } });
+        maker.worker.postMessage({ files: host.mesher.needs, id: maker.id, shapes: Move.pieces(s).filter(Boolean).map(({ shape: p }) => ({ color: p.color, fine: p.fine, parts: p.parts, paint: p.paint, flock: p.flock, apart: p.apart })) });
       } catch { stop(); }
     }
-    function swap({ key, of }, { data, index, who }) {
+    function swap({ key, of }, { made }) {
       const m = meshes[key];
       if (!m || m.of !== of || T.SHAPES[key] !== of) return;       // the visitor has changed it in the meantime
-      m.v.destroy(); m.i.destroy();
-      Object.assign(m, { fine: true, v: buffer(data, B.VERTEX), i: buffer(index, B.INDEX), n: index.length });
-      if (m.flock) { Object.assign(m.flock, { who, home: data, data: data.slice() }); if (skein === m.flock) fly(); }
+      // what comes from the workshop is one piece, and only now its wheels are cut out of it
+      const [first, ...bits] = Move.pieces(of), turns = bits.map((b, k) => (m.turns && m.turns[k]) || { ...b.spin, angle: 0 }), all = first ? [m, ...turns] : turns;
+      m.turns = turns; if (!first) m.n = 0;
+      made.forEach(({ data, index }, k) => { const o = all[k]; if (o.v) { o.v.destroy(); o.i.destroy(); } Object.assign(o, { v: buffer(data, B.VERTEX), i: buffer(index, B.INDEX), n: index.length }); });
+      m.fine = true;
+      if (m.flock) { const [{ data, who }] = made; Object.assign(m.flock, { who, home: data, data: data.slice() }); if (skein === m.flock) fly(); }
       dirtyView = true;
     }
     const dangling = (s, skin) => { const body = Loose.create(s.loose, skin); return { body, v: buffer(body.data, B.VERTEX), i: buffer(body.index, B.INDEX), n: body.index.length }; };
-    const scrap = (m) => { for (const x of m.loose ? [m, m.loose] : [m]) { x.v.destroy(); x.i.destroy(); } };
+    const scrap = (m) => { for (const x of [m, ...(m.turns || []), ...(m.loose ? [m.loose] : [])]) { x.v.destroy(); x.i.destroy(); } };
     // moving: the birds are changing places, so the air and the forces go on as they are.
     function stamp(moving) {
       const key = ctl.shape, s = T.SHAPES[key];
@@ -398,13 +436,14 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       hangUp();
       if (skein !== (mesh.flock || null) || (skein && own)) { skein = mesh.flock || null; if (skein) skein.birds.reset(); }     // in a question every bird stays in its place
       if (skein) { clay.shift(skein.birds.by); fly(); } else places = T.middles(s, pose);
-      body = T.buildMask(g, T.voxelize(g, clay, pose, !!skein), !!s.floor, places);
+      body = Move.drive(g, T.buildMask(g, T.voxelize(g, clay, pose, !!skein), !!s.floor, places), s, pose, works());
       flow();
       sim.setShape(body, freshAir);
       if (shop) shop.shuts(body.area);
       if (freshAir) { resetSmoke = true; phase = 0; }
       if (!moving) forget();
       freshAir = false; dirtyShape = false; dirtyView = true;
+      if (!moving) { sizeUp(); notes(); }
     }
     // While the clay is being pulled the air learns of it in three steps, one in a frame, so that no frame gets long: the cells, the walls,
     // the card. The cells are the quick kind; the exact ones come when the finger lets go.
@@ -416,13 +455,19 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
         mold.air = { s, c, ps, places: T.middles(s, ps), solid: T.voxelize(g, c, ps, true), body: null, cost: performance.now() - t0 };
         return;
       }
-      if (!a.body) { a.body = T.buildMask(g, a.solid, !!a.s.floor, a.places); a.cost += performance.now() - t0; return; }
+      if (!a.body) { a.body = Move.drive(g, T.buildMask(g, a.solid, !!a.s.floor, a.places), a.s, a.ps, works()); a.cost += performance.now() - t0; return; }
       mold.air = null; clays[ctl.shape] = clay = a.c; pose = a.ps; places = a.places; body = a.body;
       flow(); sim.setShape(body, false); mold.rough = true;
       if (shop) shop.shuts(body.area);
-      forget(); dirtyView = true;
+      forget(); sizeUp(); dirtyView = true;
       lastAir = performance.now(); mold.cost = a.cost + lastAir - t0;
     }
+    // Wheels roll, the propeller and the engines work, unless the visitor has stopped them. In questions and tasks they always work.
+    const works = () => !!own || ctl.works;
+    // Turns the picture by the way the air has gone. A wheel rolls exactly as fast as the road; a propeller and a fan are far too
+    // quick to be seen, so they are shown slower.
+    const SLOW = { prop: 12, jet: 7 };
+    function roll(dist) { if (mesh && mesh.turns && works()) for (const s of mesh.turns) s.angle = (s.angle + (s.k === "wheel" ? dist * pose.m[0] / s.r : dist * SLOW[s.k] * s.way)) % (2 * Math.PI); }
     // Any wind and any viscosity, brought to what the grid can carry (see lattice() in sim.js).
     function flow() { const [u, nu] = host.lattice(u0Of(ctl.speed), nuOf(ctl.visc) * g.n, 0.09); sim.setFlow(u, nu); }
     // How much air has passed since the last change, in heights of the tunnel. In honey the fluid itself hardly moves and
@@ -521,9 +566,10 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       const s = T.SHAPES[key], was = T.SHAPES[ctl.shape], other = key !== ctl.shape; grown = 1;
       ctl.shape = key; ctl.pitch = stay && !s.floor ? stay.pitch : s.pitch || 0; ctl.yaw = stay ? stay.yaw : 0;
       if (!stay) { if (other && (s.view || was.view)) goHome(); else if (!!was.floor !== !!s.floor) cam.to = null; }             // otherwise the visitor's view stays
-      freshAir = freshAir || (other && !stay); dirtyShape = true; syncUI();
+      freshAir = freshAir || (other && !stay); dirtyShape = true; fit(); syncUI();
     }
     const env = {
+      scale: () => scaleOf(ctl.shape), S: S3, rescaled: rescale,
       host, alive, ctl, ray, toScreen, pick, closeUp, get size() { return [cssW, cssH]; },
       get view() { return { yaw: cam.yaw, pitch: cam.pitch, zoom: cam.zoom, to: cam.to }; }, go: (o) => glideTo(o),
       // a view straight along the direction n of the shape, with u to the right, at a place of the shape, with w by h around it in the picture
@@ -548,7 +594,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
         if (on === mold.on) return;
         if (on) { host.touched(); before = { zoom: cam.zoom, to: cam.to }; mold.on = mold.all = true; glideTo(closeUp()); return; }
         mold.rough = false; sculpt(); mold.chosen = -1; mold.fine.choose(-1); pour();
-        const key = ctl.shape, m = mold.mesh, old = meshes[key];
+        const key = ctl.shape, m = mold.mesh, old = meshes[key]; m.span = measures();
         if (old) { if (mesh === old) { mesh = m; hangUp(); } scrap(old); }
         meshes[key] = m; m.of = T.SHAPES[key]; mold.mesh = null; mold.on = false; dirtyShape = true;
         glideTo({ ...before, ...look });
@@ -598,24 +644,60 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     canvas.dataset.cur = "grab";
 
     /* ---------------- controls ---------------- */
-    const VISC = host.viscosity(nuOf, viscOf, host.TUNNEL_MM);
+    // What the tunnel means in metres and in m/s: the scale of the shape in it, or that of a small model (scale.js).
+    const SC = host.scales, OWN = { top: SC.OWN.top / 3.6, h: SC.OWN.h };
+    function scaleOf(key) { return SC.of(key) || (shop && shop.scaleOf(key)) || OWN; }
+    function S3() { return host.real ? scaleOf(ctl.shape) : SC.MODEL; }
+    const WIND = host.windOf(S3), VISC = host.viscosity(nuOf, viscOf, S3, () => S3().h * 1000, host.TUNNEL_MM);
+    // the force at a coefficient of 1, in newtons
+    const push = () => { const U = WIND.ms(ctl.speed), side = S3().h; return 0.5 * host.AIR * U * U * body.area * side * side; };
     const slider = (k, fmt, real) => host.slider("in3-" + k, "out3-" + k, fmt, real, (v) => {
       ctl[k] = v; host.paintSlider(sl[k], v); dirtyView = true;
       if (k === "pitch" || k === "yaw") dirtyShape = true;
       if (k === "lines") { el("lines-note").hidden = true; saved.lines = threads(); save(); owed = SMOKING.life; }
       if (k === "speed" || k === "visc") { if (sim && !busy) { flow(); forget(); } notes(); }
     });
-    function notes() { host.legend(); host.sameAir("same3-air", u0Of(ctl.speed), VISC.get(ctl.visc)); host.wideNote("wide3-note", nuOf(ctl.visc) * Math.min(1, 0.09 / u0Of(ctl.speed)) < 0.999e-5); }
+    function notes() {
+      const thing = SC.THINGS[ctl.shape], straight = body && Math.abs(ctl.yaw) < 1 && Math.abs(ctl.pitch - (T.SHAPES[ctl.shape].pitch || 0)) < 1;
+      host.legend(); host.sameAir("same3-air", WIND.ms(ctl.speed), VISC.mm2(ctl.visc), { cd: thing && straight && !dirtyShape ? thing.cd : null, one: body ? push() : 0 }); host.wideNote("wide3-note", nuOf(ctl.visc) * Math.min(1, 0.09 / u0Of(ctl.speed)) < 0.999e-5);
+    }
     const sl = {
       pitch: slider("pitch", host.degrees, host.ANGLE), yaw: slider("yaw", host.degrees, host.ANGLE),
-      speed: slider("speed", host.windText, host.WIND), visc: slider("visc", host.viscText(VISC), VISC), at: slider("at", host.percent, host.PLAIN),
+      speed: slider("speed", host.windText(WIND), WIND), visc: slider("visc", host.viscText(VISC), VISC), at: slider("at", host.percent, host.PLAIN),
       lines: slider("lines", (v) => host.num(LINES.get(v), 0), LINES),
     };
     for (const k in sl) sl[k].in.addEventListener("input", () => sl[k].use(sl[k].read()), alive);
+    // How long a shape of the visitor's own is in reality. The ready ones have their own measures.
+    const long = host.slider("in3-long", "out3-long", (v) => host.lengthText(host.LENGTH.get(v)), host.LENGTH, (v) => { const m = measures(); if (m) shop.setLong(ctl.shape, host.LENGTH.get(v), m[0]); });
+    long.in.addEventListener("input", () => long.use(long.read()), alive);
+    function measures() {
+      const m = meshes[ctl.shape];
+      if (mold.on && mold.skin) return spanOf(mold.skin.data, mold.skin.index, mold.skin.used);
+      return m && m.of === T.SHAPES[ctl.shape] ? m.span.map((v) => v * grown) : null;
+    }
+    function sizeUp() {
+      const ready = SC.sizes && SC.THINGS[ctl.shape], m = ready ? null : measures(), h = scaleOf(ctl.shape).h;
+      host.paintSize("size3", ready ? SC.sizes(ctl.shape) : m && [["long", m[0] * h], ["wide", m[2] * h], ["tall", m[1] * h]], h, SC.MODEL.h);
+      el("long3-row").hidden = !m || !host.real;
+      if (m) host.paintSlider(long, host.LENGTH.set(m[0] * h));
+    }
+    // What expert mode has set for one thing may be more than air can do for a larger one.
+    function fit() {
+      if (own || !host.expert) return;
+      let other = false;
+      for (const k of ["speed", "visc"]) { const v = clamp(ctl[k], ...host.bounds(sl[k])); if (Math.abs(v - ctl[k]) > 1e-9) { ctl[k] = v; other = true; } }
+      if (other && sim && body && !busy) { flow(); forget(); }
+    }
+    function rescale() { if (!active) return; fit(); lastRo = 0; syncUI(); sizeUp(); }
+    all("[data-works3]").forEach((b) => b.addEventListener("click", () => {
+      const on = b.dataset.works3 === "1";
+      if (on === ctl.works) return;
+      ctl.works = saved.works = on; save(); dirtyShape = true; syncUI(); host.announce(t(on ? "a_works" : "a_still"));
+    }, alive));
     const reField = host.reynoldsField("ty3-re", {
       get: () => (body && !ctl.lock.includes("visc") ? reynolds() : 0),
-      range: () => host.ends(sl.visc).map((r) => u0Of(ctl.speed) * body.size / nuOf(VISC.set(r))).reverse(),
-      set: (re) => { const [a, b] = host.ends(sl.visc).map(VISC.set); sl.visc.use(clamp(viscOf(u0Of(ctl.speed) * body.size / re), a, b)); },
+      range: () => host.bounds(sl.visc).map((v) => u0Of(ctl.speed) * body.size / nuOf(v)).reverse(),
+      set: (re) => { const [a, b] = host.bounds(sl.visc); sl.visc.use(clamp(viscOf(u0Of(ctl.speed) * body.size / re), a, b)); },
     });
     all("[data-shape3]").forEach((b) => { if (!el("mine3").contains(b)) b.addEventListener("click", () => pick(b.dataset.shape3), alive); });      // the visitor's own ones: build3d.js
     all("[data-cut3]").forEach((b) => b.addEventListener("click", () => slice(b.dataset.cut3), alive));
@@ -633,7 +715,12 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       for (const k in sl) host.paintSlider(sl[k], ctl[k]);
       notes();
       if (shop) shop.ui();
-      el("hint3-shape").textContent = t(ctl.shape === "racer" ? "hint3_racer" : !free ? "hint3_road" : T.SHAPES[ctl.shape].flock ? "hint3_geese" : "hint3_free");
+      const s = T.SHAPES[ctl.shape], kinds = own ? [] : [["wheels", Move.wheels(s).length], ["prop", Move.engines(s).some((e) => e.k === "prop")], ["jet", Move.engines(s).some((e) => e.k === "jet")]].filter(([, on]) => on);
+      el("move3").hidden = !kinds.length;
+      if (kinds.length) { el("lbl3-move").textContent = t("mv_" + kinds[0][0]); if (!ctl.works) el("move3-note").textContent = t("mv_still"); }
+      all("[data-works3]").forEach((b) => host.press(b, (b.dataset.works3 === "1") === ctl.works));
+      sizeUp();
+      el("hint3-shape").textContent = t(["racer", "plane", "jet"].includes(ctl.shape) ? "hint3_" + ctl.shape : !free ? "hint3_road" : T.SHAPES[ctl.shape].flock ? "hint3_geese" : "hint3_free");
       el("info3").textContent = g ? host.fill("info3", { card, grid: g.nx + " × " + g.ny + " × " + g.nz }) : "";
     }
 
@@ -644,8 +731,8 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       lastRo = now;
       el("ro-fps").textContent = Math.round(fps);
       if (host.quiet) return;                                      // in the quiz the readings would give the answer away
-      const Re = reynolds(), r = regime(Re), live = settled() ? force : null, dash = t("dash"), U = host.WIND.get(ctl.speed), side = host.TUNNEL_MM / 1000;
-      const said = host.paintForces(now, live && { cd: live[0], cl: live[1], one: 0.5 * host.AIR * U * U * body.area * side * side }), f = said && [said.cd, said.cl];
+      const Re = reynolds(), r = regime(Re), live = settled() ? force : null, dash = t("dash"), one = push();
+      const said = host.paintForces(now, live && { cd: live[0], cl: live[1], one }), f = said && [said.cd, said.cl];
       el("ro-re").textContent = host.reText(Re);
       el("ro-regime").textContent = t("reg3_" + r);
       el("gauges").dataset.regime = r;
@@ -661,6 +748,11 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       const ld = f && f[0] > 0.01 ? f[1] / f[0] : NaN;
       el("ro-ld").textContent = Number.isFinite(ld) ? (ld < -0.05 ? "−" : "") + host.num(Math.abs(ld), 1) : dash;
       if (host.expert) reField.paint();
+      if (ctl.works && !own && !el("move3").hidden && now - lastMove > 700) {
+        lastMove = now;
+        const wheels = body.wheels && live && live[0] > 0.01 && live.length > 3 ? t("mv_wheels_say").replace("{p}", host.percent(clamp(100 * live[3] / live[0], 0, 100))) : null;
+        el("move3-note").textContent = wheels || (body.jet && body.thrust > 0 ? host.fill("mv_jet_say", { f: host.newtons(body.thrust * one) }) : !body.jet && body.thrust > 0 ? host.fill("mv_prop_say", { f: host.newtons(body.thrust * one) }) : t("mv_wait"));
+      }
       if (f && !host.paused) { const s = host.fill("sr_status", { r: t("reg3_" + r), d: dw, l: lw }); if (s !== spoken) { spoken = s; el("sr-status").textContent = s; } }
     }
 
@@ -678,8 +770,10 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     const FIELD = { speed: 0, curl: 1, pressure: 2, none: 3 }, CUT = { none: 0, side: 1, top: 2, front: 3 };
     function uniforms(c) {
       const pal = host.pal, dark = host.theme === "dark", s = T.SHAPES[ctl.shape], m = pose.m, y0 = pose.at[1] === null ? T.groundOf(g) : pose.at[1];
-      const v = new Float32Array(60);
+      const v = new Float32Array(188);
       v.set(c.vp, 0);
+      if (mesh.turns) mesh.turns.forEach((s, k) => v.set([...s.at, s.angle, ...s.axis, s.r], 68 + 8 * k));       // number 0 stays empty: no turn
+
       v.set([m[0] * grown, m[3] * grown, m[6] * grown, 0, m[1] * grown, m[4] * grown, m[7] * grown, 0, m[2] * grown, m[5] * grown, m[8] * grown, 0, pose.at[0], y0, pose.at[2], 1], 16);
       v.set([...c.eye, 1], 32);
       v.set([canvas.width, canvas.height, g.n, shift], 36);
@@ -699,7 +793,12 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       const zc = (b.z0 + b.z1 + 1) / 2 * h, zr = Math.min(0.46, (b.z1 - b.z0 + 1) / 2 * h + 0.07);
       const z0 = clamp(zc - zr, 0.02, 0.98), z1 = clamp(zc + zr, 0.02, 0.98), rows = clamp(Math.round(Math.sqrt(n * (y1 - y0) / (z1 - z0))), 2, n >> 1);      // as far from each other upwards as sideways
       phase = (phase + dist / life) % 1;
-      dev.queue.writeBuffer(smokeU, 0, new Float32Array([0.012, y0, z0, points, y1 - y0, z1 - z0, n, rows, phase, life, dist, resetSmoke ? 1 : 0]));
+      const u = new Float32Array(36); u.set([0.012, y0, z0, points, y1 - y0, z1 - z0, n, rows, phase, life, dist, resetSmoke ? 1 : 0]);
+      if (works()) Move.engines(T.SHAPES[ctl.shape]).filter((e) => e.k === "jet").slice(0, 2).forEach((e, k) => {
+        const { m, at } = where(), out = (p) => [0, 1, 2].map((r) => m[3 * r] * p[0] + m[3 * r + 1] * p[1] + m[3 * r + 2] * p[2]), mouth = out([e.front, e.at[1], e.at[2]]);
+        u.set([...mouth.map((v, a) => v + at[a]), e.r, ...out([1, 0, 0]), e.back - e.front, e.out, 0, 0, 0], 12 + 12 * k);
+      });
+      dev.queue.writeBuffer(smokeU, 0, u);
       const c = enc.beginComputePass();
       c.setPipeline(pSmoke); c.setBindGroup(0, smokeGroup); c.dispatchWorkgroups(Math.ceil(Math.max(n, swept) * points / 64)); c.end();
       resetSmoke = false; swept = n; owed -= dist;
@@ -745,10 +844,12 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
         depthStencilAttachment: { view: targets[1].createView(), depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "discard", stencilClearValue: 0, stencilLoadOp: "clear", stencilStoreOp: "discard" },
       });
       p.setBindGroup(0, scene);
-      const solid = () => { for (const m of dangle ? [mesh, dangle] : [mesh]) { p.setVertexBuffer(0, m.v); p.setIndexBuffer(m.i, "uint32"); p.drawIndexed(m.n); } };
+      const turns = mesh.turns || [], smear = (m) => m.k === "prop" && works() && !host.paused;       // a propeller at work is a smear, a stopped picture shows its blades
+      const solid = () => { [mesh, ...turns, ...(dangle ? [dangle] : [])].forEach((m, k) => { if (!m.n || smear(m)) return; p.setVertexBuffer(0, m.v); p.setIndexBuffer(m.i, "uint32"); p.drawIndexed(m.n, 1, 0, 0, m === dangle ? 0 : k); }); };
       p.setPipeline(pBody); solid();
       if (s.floor && c.eye[1] > 0) { p.setPipeline(pShade); p.setStencilReference(0); solid(); }
       p.setPipeline(pLine); p.setVertexBuffer(0, lineB); p.draw(lineN);
+      turns.forEach((m, k) => { if (smear(m)) { p.setPipeline(pVane); p.draw(4, 1, 0, k + 1); } });
       if (ctl.cut !== "none" && host.field !== "none") { p.setPipeline(pCut); p.draw(4); }
       if (host.smoke) { p.setPipeline(pPuff); p.draw(4, swept * SMOKING.points); }
       const a = arrowData(c);
@@ -766,6 +867,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
         const f = await read();
         if (owner !== sim) return;
         if (!f.every(Number.isFinite)) { restart(); host.announce(t("a_unstable")); return; }
+        if (body.jet) f[0] += body.thrust;                      // the engines push the aeroplane: without that push, what the air holds it back with
         force = force && settled() && force.length === f.length ? force.map((v, i) => v + 0.12 * (f[i] - v)) : f;
         if (settled()) mean = mean && mean.f.length === f.length ? { k: mean.k + 1, f: mean.f.map((v, i) => v + (f[i] - v) / (mean.k + 1)) } : { k: 1, f };
       } catch { /* the grid was changed in the meantime */ } finally { reading = false; }
@@ -816,7 +918,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
         sim.advance(enc, perFrame);
         sim.picture(enc);
         smokeStep(enc, dist);
-        shift = (shift + dist) % 0.1;
+        shift = (shift + dist) % 0.1; roll(dist);
         if (frames % 3 === 0) read = measure(enc);
       } else {
         sim.picture(enc);
@@ -870,13 +972,13 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       return {
         ...ctl, busy: busy || dirtyShape || aim !== null, blown: sim && !dirtyShape ? blown() : 0, field: host.field,
         drag: mean && settled() ? mean.f[0] : NaN, lift: mean && settled() ? mean.f[1] : NaN, push: mean && settled() ? mean.f[0] * body.area : NaN,
-        each: mean && settled() ? mean.f.slice(3).filter((v, i) => i % 2 === 0) : [],
+        wind: WIND.ms(ctl.speed), each: places && mean && settled() ? mean.f.slice(3).filter((v, i) => i % 2 === 0) : [],
       };
     }
 
     /* ---------------- what app.js uses ---------------- */
     const api = {
-      frame, restart, goHome, show, back, state, slice, tame, turnTo(yaw) { aim = yaw; },
+      frame, restart, goHome, show, back, state, slice, tame, rescale, turnTo(yaw) { aim = yaw; },
       enter() { active = true; dirtyView = true; lastFrame = performance.now(); spoken = ""; syncUI(); },
       leave() { shop.stop(true); active = false; hands.clear(); if (own) back(); },
       get shop() { return shop; },

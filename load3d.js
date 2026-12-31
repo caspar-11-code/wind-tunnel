@@ -64,8 +64,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     // Written without waiting. What cannot be written stays in e.mesh.
     async function save(e, mesh) {
       if (!list.includes(e)) return;
-      const { id, name, unit, kind, tris, small, open, stand, thumb } = e;
-      try { await store.put({ id, name, unit, kind, tris, small, open, stand, thumb }, mesh); if (mesh) e.mesh = null; } catch { if (mesh) e.mesh = mesh; if (kept) { kept = false; shop.say(t("model_nosave")); } }
+      const { id, name, unit, kind, tris, small, open, stand, thumb, long } = e;       // long: its longest side in metres, when the visitor has set it
+      try { await store.put({ id, name, unit, kind, tris, small, open, stand, thumb, long }, mesh); if (mesh) e.mesh = null; } catch { if (mesh) e.mesh = mesh; if (kept) { kept = false; shop.say(t("model_nosave")); } }
     }
     (async () => {
       let found = [];
@@ -143,7 +143,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
     /* ---------------- the panel ---------------- */
     const now = () => entry(env.ctl.shape);
-    const size = host.slider("in3-big", "out3-big", (v) => num(v, v < 9.95 ? 1 : 0) + " mm", { unit: "mm", digits: 1, get: (v) => v, set: (r) => r }, (v) => {
+    const size = host.slider("in3-big", "out3-big", (v) => num(v, v < 9.95 ? 1 : 0) + (host.real ? "%" : " mm"), { get unit() { return host.real ? "%" : "mm"; }, digits: 1, get: (v) => v, set: (r) => r }, (v) => {       // of a real thing: how much of the height of the tunnel it takes
       const e = now(); if (!e || !e.ready) return;
       e.stand.len = v / MM; e.stand.own = true; host.paintSlider(size, v); info(e);
       swell(e);                                               // the picture follows at once, the air when the hand rests
@@ -152,7 +152,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     size.in.addEventListener("input", () => size.use(size.read()), alive);
     document.querySelectorAll("[data-mturn]").forEach((b) => b.addEventListener("click", () => { const e = now(); if (!e) return; e.stand.turn = M.quarter(+b.dataset.mturn, e.stand.turn); again(e, !e.stand.own); announce(t("a_model_turn")); }, alive));
     document.querySelectorAll("[data-mground]").forEach((b) => b.addEventListener("click", () => { const e = now(), floor = b.dataset.mground === "road"; if (!e || e.stand.floor === floor) return; e.stand.floor = floor; again(e, false, true); announce(t(floor ? "a_clay_road" : "a_clay_air")); }, alive));
-    document.querySelectorAll("[data-munit]").forEach((b) => b.addEventListener("click", () => { const e = now(); if (!e) return; e.unit = b.dataset.munit; save(e); ui(); }, alive));
+    document.querySelectorAll("[data-munit]").forEach((b) => b.addEventListener("click", () => { const e = now(); if (!e) return; e.unit = b.dataset.munit; e.long = undefined; save(e); ui(); env.rescaled(); }, alive));
     on("model-name", "input", () => { const e = now(); if (!e) return; e.name = K.called(el("model-name").value); const s = el("mine3").querySelector('[data-shape3="' + keyOf(e.id) + '"] span'); if (s) s.textContent = title(e); clearTimeout(e.later); e.later = setTimeout(() => save(e), 400); });
     on("model-name", "change", () => { named = null; el("model-name").blur(); ui(); });
     on("model-name", "keydown", (e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); el("model-name").blur(); } });
@@ -163,11 +163,15 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       calm(); drop(e); announce(t("a_clay_dropped")); el("clay-load").focus({ preventScroll: true });
     });
 
+    // Its real size: what the file says, or what the visitor has said. h: the height of the tunnel in metres.
+    const longest = (e) => e.long || Math.max(...e.ready.raw) * M.UNITS[e.unit];
+    function scaleOf(key) { const e = entry(key); return e && e.ready && e.stand.len > 0 ? { h: longest(e) / e.stand.len, top: host.scales.OWN.top / 3.6 } : null; }
+    function setLong(key, long, len) { const e = entry(key); if (!e || !e.ready) return; e.long = +(long / len * e.stand.len).toPrecision(5); save(e); env.rescaled(); }
     // Its size in the file, what that is to the tunnel, and what had to be done to it.
     function info(e) {
       const m = e.ready.raw.map((v) => v * M.UNITS[e.unit]), top = Math.max(...m), [per, unit, digits] = top >= 1 ? [1, "m", 2] : top >= 0.01 ? [0.001, "mm", top < 0.1 ? 1 : 0] : [0.001, "mm", 2], k = e.stand.len * MM / 1000 / top;       // k: how much of its real size it has here
       const round = m.every((v) => Math.abs(v / per - Math.round(v / per)) < 0.02) ? 0 : digits;       // 60 x 20, not 60.0 x 20.0
-      const lines = [fill("model_size", { size: m.map((v) => num(v / per, round)).join(" × ") + " " + unit }) + " " + (k > 0.98 && k < 1.02 ? t("model_same") : fill(k < 1 ? "model_scale" : "model_big", { n: num(k < 1 ? 1 / k : k, (k < 1 ? 1 / k : k) < 10 ? 1 : 0) }))];
+      const lines = [fill("model_size", { size: m.map((v) => num(v / per, round)).join(" × ") + " " + unit }) + " " + (host.real ? "" : k > 0.98 && k < 1.02 ? t("model_same") : fill(k < 1 ? "model_scale" : "model_big", { n: num(k < 1 ? 1 / k : k, (k < 1 ? 1 / k : k) < 10 ? 1 : 0) }))];
       lines.push(fill(e.small < e.tris ? "model_less" : "model_tris", { n: num(e.tris, 0), m: num(e.small, 0) }));
       if (e.open > HOLES) lines.push(t("model_holes"));
       if ((e.ready.thin[env.grid] || 0) > THIN) lines.push(t("model_thin"));
@@ -197,7 +201,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     }
     ui();
     return {
-      takes: (f) => !!M.kind(f.name), load, tiles, ui, entry, get list() { return list; }, get busy() { return busy > 0; },
+      takes: (f) => !!M.kind(f.name), load, tiles, ui, entry, scaleOf, setLong, get list() { return list; }, get busy() { return busy > 0; },
       refresh() { calm(); ui(); },
       async forget() { list.forEach((e) => { if (env.ctl.shape !== keyOf(e.id)) env.scrap(keyOf(e.id)); }); const shown = now(); list = []; if (shown) { env.pick("car"); env.scrap(keyOf(shown.id)); } shop.changed(); try { await store.clear(); } catch { /* there was none */ } },
     };

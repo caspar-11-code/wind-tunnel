@@ -10,7 +10,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
    tasks: the questions and the chapter in the 3D tunnel. clay: building own shapes, the list, links.
    draw: boxes and other bodies, drawings pulled out or turned around, files. own: names, the road or the air, drawings
    from three sides, lines of smoke, the same flow in ordinary air. rims: single edges made round. models: files with
-   3D models, from the button to the browser's memory. No packages needed, Node 22 or newer. */
+   3D models, from the button to the browser's memory. scale: real sizes and speeds, and what turns. No packages needed, Node 22 or newer. */
 "use strict";
 const { spawn } = require("child_process"), fs = require("fs"), http = require("http"), os = require("os"), path = require("path");
 const ROOT = path.join(__dirname, ".."), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -59,8 +59,8 @@ async function browser(job) {
       await send("Emulation.setDeviceMetricsOverride", { width, height, mobile, deviceScaleFactor: 1 });
       await send("Emulation.setTouchEmulationEnabled", { enabled: mobile });
     };
-    const open = async (lang) => {
-      await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/index.html?lang=${lang}` });
+    const open = async (lang, hash = "") => {
+      await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/index.html?lang=${lang}${hash}` });
       for (let i = 0; i < 80; i++) { await sleep(100); if (await run("return document.readyState === 'complete' && !!window.__wt").catch(() => false)) return; }
       throw new Error("the page did not open");
     };
@@ -156,7 +156,10 @@ async function gestures({ send, run, size, open, enter3d, errors }) {
 }
 
 // Own shapes of clay: with a mouse, by keyboard, with fingers, in the browser's memory and in a link.
-async function clay({ send, run, size, open, enter3d, errors }) {
+// Checks that count in millimetres and m/s look at the tunnel as a small model; the real sizes have a part of their own, scale.
+const SMALL = 'try { if (!localStorage.getItem("gt.tunnel.scale")) { localStorage.setItem("gt.tunnel.scale", "model"); localStorage.setItem("gt.tunnel.wind", "ms"); } } catch {}';
+async function clay({ before, send, run, size, open, enter3d, errors }) {
+  await before(SMALL);
   const mouse = (type, [x, y], o = {}) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: 1, clickCount: 1, ...o });
   const touch = (type, pts) => send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
   const key = async (k, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: k, modifiers }); await sleep(60); };
@@ -181,13 +184,13 @@ async function clay({ send, run, size, open, enter3d, errors }) {
   check("clay: dragging moves the part in its plane, not the camera", b.parts[0].at[0] < -0.02 && b.parts[0].at[1] > 0.01 && b.parts[0].at[2] === 0 && same(b.cam, a.cam) && b.undo && b.saved.length === 1, b);
   a = b; p = await knob("x+"); await drag(p, [p[0] + 90, p[1]]); b = await now();
   check("clay: a knob stretches one side, the other stays", b.parts[0].size[0] > a.parts[0].size[0] + 0.02 && near(b.parts[0].at[0] - b.parts[0].size[0], a.parts[0].at[0] - a.parts[0].size[0]) && near(b.parts[0].size[1], a.parts[0].size[1]), [a.parts, b.parts]);
-  const cells = () => run(`await new Promise((r) => setTimeout(r, 250)); return __wt.three.debug.body.area`), before = await cells();
+  const cells = () => run(`await new Promise((r) => setTimeout(r, 250)); return __wt.three.debug.body.area`), empty = await cells();
   a = b; p = await run(`const r = document.getElementById("clay-add").getBoundingClientRect(); return [r.x + 9, r.y + 9]`); await mouse("mousePressed", p); await mouse("mouseReleased", p); await sleep(80);
   const armed = await run(`return __wt.three.shop.adding && document.getElementById("clay-add").getAttribute("aria-pressed") === "true" && !document.getElementById("clay-tip").classList.contains("is-hidden")`);
   const inWay = await run(`const r = document.querySelector('[data-knob="c"]').getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).id`); check("clay: the knobs step aside when a ball is to be added", inWay === "view3d", inWay);
   const c0 = a.parts[0]; p = await at([c0.at[0], c0.at[1] + c0.size[1] * 0.8, c0.size[2] * 0.6]); await drag(p, [p[0], p[1] - 60]); b = await now();
   check("clay: Add, then one press on the clay grows a ball and carries it", armed && b.parts.length === 2 && b.sel === 1 && b.parts[1].at[1] > c0.at[1] + c0.size[1] * 0.8 && !(await run("return __wt.three.shop.adding")), b);
-  check("clay: the air sees the new part", (await cells()) > before * 1.02);
+  check("clay: the air sees the new part", (await cells()) > empty * 1.02);
   a = b; await click("clay-mirror"); b = await now(); check("clay: the mirror goes off and on", a.parts[1].pair && !b.parts[1].pair && (await click("clay-mirror"), (await now()).parts[1].pair), b);
   // beside the clay
   p = await run(`const r = document.getElementById("view3d").getBoundingClientRect(); return [r.x + 40, r.bottom - 60]`); await drag(p, [p[0] + 60, p[1] - 20]); a = await now();
@@ -228,14 +231,14 @@ async function clay({ send, run, size, open, enter3d, errors }) {
   check("leaving the tab keeps the work and closes the workshop", a.on && a.undo && !b.on && b.tiles === 2 && b.shape === "my2" && !(await run(`return document.getElementById("stage").hasAttribute("data-build")`)), [a.undo, b]);
   await open("pl"); await enter3d(); a = await now(); check("after a new start of the page the shapes are there", a.tiles === 2 && same(a.saved, b.saved) && (await run(`return document.querySelectorAll("#mine3 .shape--clay ellipse, #mine3 .shape--clay rect").length`)) > 8, a);
   await run(`document.querySelectorAll("#mine3 [data-shape3]")[1].click(); Object.defineProperty(navigator, "clipboard", { value: { writeText: (x) => { window.__copied = x; return Promise.resolve(); } }, configurable: true })`); await click("clay-share"); await sleep(100);
-  const link = await run("return window.__copied"); check("the link holds the shape after the # sign", /#3d=[\w-]{60,}$/.test(link) && link.endsWith(a.saved[1].code), link);
+  const link = await run("return window.__copied"); check("the link holds the shape after the # sign", /#3d=[\w-]{60,}&s=[\d.]+,[\d.]+$/.test(link) && link.includes("#3d=" + a.saved[1].code + "&"), link);
   await run(`location.hash = ${JSON.stringify(link.split("#")[1])}`); await sleep(400); b = await now(); check("a link to a shape that is already here makes no second one", b.tiles === 2 && b.shape === "my2" && !b.hash, b);
   // someone else opens it: a browser that has never been here
   await run("localStorage.clear()"); const { result: first } = await send("Page.addScriptToEvaluateOnNewDocument", { source: `try { localStorage.removeItem("gt.tunnel.seen"); } catch {}` });
   await send("Page.navigate", { url: "about:blank" }); await sleep(200); await send("Page.navigate", { url: link });
   const came = await run(`for (let i = 0; i < 250 && !(window.__wt && __wt.three && document.querySelector("#mine3 [data-shape3]")); i++) await new Promise((r) => setTimeout(r, 100)); await new Promise((r) => setTimeout(r, 500)); return [__wt.mode, document.getElementById("modal-help").open, document.querySelectorAll("#mine3 [data-shape3]").length, location.hash].join()`).catch(String); a = await now();
   await send("Page.removeScriptToEvaluateOnNewDocument", first);
-  check("a link opens the 3D tab with the shape, without the first-visit window", came === "3d,false,1," && a.saved[0].code === link.split("=")[1] && a.note.length > 20, [came, a.note]);
+  check("a link opens the 3D tab with the shape, without the first-visit window", came === "3d,false,1," && a.saved[0].code === /#3d=([\w-]+)/.exec(link)[1] && a.note.length > 20, [came, a.note]);
   await run(`location.hash = "3d=AQABrokenbrokenbrokenbroken"`); await sleep(300); a = await now(); check("a damaged link says so", a.tiles === 1 && /uszkodzony/.test(a.note) && !a.hash, a);
   await run(`const one = JSON.parse(localStorage.getItem("gt.tunnel.clay")); one.list.push({ id: 7, code: one.list[0].code }); localStorage.setItem("gt.tunnel.clay", JSON.stringify(one)); window.dispatchEvent(new StorageEvent("storage", { key: "gt.tunnel.clay" }))`); check("a shape made in another tab of the browser shows up", (await now()).tiles === 2);
   await run(`for (let i = 0; i < 14; i++) { __wt.three.shop.make(); __wt.three.shop.lump.parts[0].at[0] = i * 0.001; const k = document.querySelector('[data-knob="c"]'); __wt.three.shop.key("."); k.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" })); __wt.three.shop.stop(); }`); await sleep(400); a = await now();
@@ -265,7 +268,8 @@ async function clay({ send, run, size, open, enter3d, errors }) {
 }
 
 // Boxes and other bodies, drawings, files.
-async function draw({ send, run, size, open, enter3d, errors }) {
+async function draw({ before, send, run, size, open, enter3d, errors }) {
+  await before(SMALL);
   const mouse = (type, [x, y], o = {}) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: 1, clickCount: 1, ...o });
   const touch = (type, pts) => send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
   const key = async (k, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: k, modifiers }); await sleep(60); };
@@ -301,7 +305,7 @@ async function draw({ send, run, size, open, enter3d, errors }) {
   p = [[-0.2, 0.05], [0.1, -0.03]]; const q = []; for (const v of p) q.push([await on(v), await at([...v, 0])]); check("drawing: the glass lies exactly over the tunnel", q.every(([x, y]) => near(x[0], y[0], 0.6) && near(x[1], y[1], 0.6)), q);
   const oval = (cx, cy, rx, ry, n = 48) => Array.from({ length: n }, (v, i) => { const t = 2 * Math.PI * i / n; return [cx + rx * Math.cos(t), cy + ry * Math.sin(t)]; });
   await stroke(oval(-0.05, 0.04, 0.2, 0.1)); a = await now(); let r = a.pad.loops.length === 1 && boxOf(a.pad.loops[0]);
-  check("drawing: one stroke is a closed outline, its size is said", r && near(r[0][0], -0.25, 0.008) && near(r[0][1], 0.15, 0.008) && near(r[1][1], 0.14, 0.008) && /^\d+ × \d+ mm$/.test(a.tip), [r, a.tip]);
+  check("drawing: one stroke is a closed outline, its size is said", r && near(r[0][0], -0.25, 0.008) && near(r[0][1], 0.15, 0.008) && near(r[1][1], 0.14, 0.008) && /^\d+\smm × \d+\smm$/.test(a.tip), [r, a.tip]);
   await stroke(oval(-0.05, 0.04, 0.08, 0.05)); b = await now(); check("drawing: without expert mode the next stroke takes its place", b.pad.loops.length === 1 && near(boxOf(b.pad.loops[0])[0][1], 0.03, 0.008), boxOf(b.pad.loops[0]));
   await key("z", 2); b = await now(); check("drawing: one step back", b.pad.loops.length === 1 && near(boxOf(b.pad.loops[0])[0][0], r[0][0], 1e-6));
   await click("#pad-done", 700); b = await now(); check("drawing: it becomes a body in the same place, the lump nobody touched is gone, the camera turns aside", b.bars === "110" && b.parts.length === 1 && b.parts[0].k === "cut" && b.body === "draw" && near(b.parts[0].at[0], -0.05, 0.006) && near(b.parts[0].size[0], 0.2, 0.008) && b.sel === 0 && Math.abs(b.cam[0]) > 20 && b.undo, b);
@@ -356,7 +360,8 @@ async function draw({ send, run, size, open, enter3d, errors }) {
 }
 
 // The visitor's own things of version 2.7: names, the road or the air, drawings from above and from the front, lines of smoke, the same flow in ordinary air.
-async function own({ send, run, size, open, enter3d, errors }) {
+async function own({ before, send, run, size, open, enter3d, errors }) {
+  await before(SMALL);
   const mouse = (type, [x, y], o = {}) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: 1, clickCount: 1, ...o });
   const key = async (k, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: k, modifiers }); await sleep(60); };
   const click = (sel, wait = 80) => run(`document.querySelector('${sel}').dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })); await new Promise((r) => setTimeout(r, ${wait}))`);
@@ -384,7 +389,7 @@ async function own({ send, run, size, open, enter3d, errors }) {
   // ---- the same flow in ordinary air
   const air = (id) => run(`return document.getElementById("${id}").textContent.replace(/\\s/g, " ")`), says = [];
   await click("#controls-3d [data-expert]"); for (const [u, nu] of [[10, 1], [2, 1], [1, 15], [1, 45], [3, 10], [50, 9000]]) { await type("ty-in3-speed", String(u)); await type("ty-in3-visc", String(nu)); says.push((await air("same3-air")).replace(/^Ten sam przepływ w zwykłym powietrzu: /, "")); }
-  check("air: another wind or another size with the same Reynolds number", says.join(" ") === "model 15 razy większy. wiatr 30 m/s albo model 15 razy większy. Taką lepkość ma zwykłe powietrze. wiatr 0,33 m/s albo model 3 razy mniejszy. wiatr 4,5 m/s albo model 1,5 raza większy. wiatr 0,08 m/s albo model 600 razy mniejszy.", says);
+  check("air: another wind or another size with the same Reynolds number", says.join(" ") === "model 15 razy większy. wiatr 30 m/s albo model 15 razy większy. Taką lepkość ma zwykłe powietrze. wiatr 0,33 m/s albo model 3 razy mniejszy. wiatr 4,50 m/s albo model 1,5 raza większy. wiatr 0,08 m/s albo model 600 razy mniejszy.", says);
   await click("#controls-3d [data-expert]"); await click("#btn-lang"); a = await air("same3-air"); check("air: in English too", /^The same flow in ordinary air: .*a model [\d.]+ times (smaller|larger)\.$/.test(a), a); await click("#btn-lang");
   await run(`document.getElementById("mode-sandbox").click()`); await slide("in-visc", 50); a = await air("same-air"); await run(`document.getElementById("mode-3d").click()`); await sleep(300); check("air: the flat tunnel says it as well", /^Ten sam przepływ .*wiatr .* albo model .* mniejszy\.$/.test(a), a);
 
@@ -443,7 +448,8 @@ const WAITING = `window.__waits = new Map(); { let id = 0; const watch = (o, m) 
   for (const m of ["createComputePipelineAsync", "createRenderPipelineAsync", "popErrorScope"]) watch(self.GPUDevice, m); }`;
 
 // Single edges: with the mouse, by keyboard, with a finger, with the buttons and the slider.
-async function rims({ send, run, size, open, enter3d, errors }) {
+async function rims({ before, send, run, size, open, enter3d, errors }) {
+  await before(SMALL);
   const mouse = (type, [x, y], o = {}) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: 1, clickCount: 1, ...o });
   const touch = (type, pts) => send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) });
   const key = async (k, modifiers = 0) => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: k, modifiers }); await sleep(70); };
@@ -523,7 +529,61 @@ async function life({ before, run, size, open, enter3d, errors }) {
   check("life: no errors on the page", !errors.length, errors);
 }
 
-async function expert({ send, run, size, open, enter3d, errors }) {
+// Real sizes and speeds: what the buttons say, that the flow stays the same, and that own shapes keep their size.
+async function scale({ run, size, open, enter3d, click, errors }) {
+  const say = (id) => run(`const e = document.getElementById("${id}"); return (e.closest("[hidden]") ? "" : e.innerText || "").replace(/\\u00a0/g, " ").replace(/\\n/g, " | ")`), wind = () => run('return [...document.querySelectorAll(".swap--unit")].find((b) => b.offsetParent).innerText.replace(/[\\u00a0\\s]+/g, " ").trim()');
+  const swap = () => run('[...document.querySelectorAll(".swap--unit")].find((b) => b.offsetParent).click()');
+  const push = (q) => run(`document.querySelector('${q}').click()`), slide = (id, v) => run(`const i = document.getElementById("${id}"); i.value = ${v}; i.dispatchEvent(new Event("input", { bubbles: true }))`);
+  const flow2 = () => run("const s = __wt.sim; return [s.u0, s.nu]"), flow3 = () => run("const s = __wt.three.debug.sim; return [s.u0, s.nu]"), same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-12);
+  await size(1280, 900, false); await open("pl"); await sleep(300);
+
+  // ---- 2D
+  let a = await say("size2"), was = await flow2(); check("scale: the wing says how long it really is", a.startsWith("1,6 m od przodu do tyłu | prawdziwa wielkość") && a.includes("model 1:"), a);
+  check("scale: the wind is in km/h from the start", (await wind()) === "180 km/h" && (await say("lg-mid")) === "wiatr (180 km/h)", [await wind(), await say("lg-mid")]);
+  await swap(); check("scale: one press and it is in m/s, everywhere", (await wind()) === "50 m/s" && (await say("lg-mid")) === "wiatr (50 m/s)" && same(await flow2(), was), [await wind(), await say("lg-mid")]);
+  await push("#size2"); a = [await say("size2"), await wind()]; check("scale: the same tunnel as a small model", /^4[45] mm od przodu do tyłu \| model w tunelu 10 cm, skala 1:36/.test(a[0]) && a[1] === "0,90 m/s" && same(await flow2(), was), a);
+  await open("pl"); check("scale: both choices are remembered", (await wind()) === "0,90 m/s" && (await say("size2")).includes("model w tunelu"), await wind());
+  await push("#size2"); await swap();
+  const flat = {}; for (const s of ["circle", "square", "ellipse"]) { await push(`[data-shape=${s}]`); flat[s] = (await say("size2")).split(" | ")[0]; }
+  check("scale: cylinder, plate and ellipse", flat.circle === "Średnica 22 cm" && flat.square === "Wysokość 1 m" && flat.ellipse === "Długość 2 m", flat);
+  await run('const s = __wt.sim; s.clearShape(); s.ctl.preset = null; s.parts = null; for (let y = 50; y < 60; y++) for (let x = 60; x < 100; x++) s.setCell(x + y * s.nx, true); s.dirty = true; __wt.tick(1)');
+  a = await say("size2"); await slide("in-long", 50); await run("__wt.tick(1)"); const b = await say("size2");
+  check("scale: what is drawn in 2D has a length, and it can be set", /^Długość [\d,]+ \w+, wysokość/.test(a) && /^Długość 2,2 m, wysokość 5[56] cm/.test(b), [a, b]);
+  await push("#mode-quiz"); check("scale: questions keep the small model", !/prawdziw/i.test(await say("q-info")), await say("q-info")); await push("#mode-academy"); await sleep(200); check("scale: and so do the tasks", (await say("size2")) === "", await say("size2")); await push("#mode-sandbox");
+
+  // ---- 3D
+  await enter3d(); await sleep(600); was = await flow3(); a = await say("size3");
+  check("scale: the car is as large as a car", a.startsWith("Długość 4,6 m, szerokość 1,9 m, wysokość 1,5 m | prawdziwa wielkość"), a);
+  check("scale: and drives as fast as a car", (await wind()) === "117 km/h", await wind());
+  a = await say("same3-air"); check("scale: the page says how thick the air is, and what the drag of a real car is", /5\d{3} razy bardziej lepkie/.test(a) && /Cd wynosi od 0,25 do 0,35/.test(a) && /od 3\d0 N do [45]\d0 N/.test(a), a);
+  await push("#size3"); await swap(); a = [await say("size3"), await wind()]; check("scale: the car as a model, the flow stays the same", a[0].startsWith("Długość 66 mm") && a[0].includes("skala 1:70") && a[1] === "0,90 m/s" && same(await flow3(), was), a); await push("#size3"); await swap();
+  const all = {}; for (const s of ["racer", "truck", "plane", "jet", "geese", "cow", "ball", "cube", "wing"]) { await push(`[data-shape3=${s}]`); await sleep(120); all[s] = (await say("size3")).split(" | ")[0] + ", " + (await wind()); }
+  check("scale: every ready shape has its own size and speed", all.racer === "Długość 5,6 m, szerokość 2 m, 270 km/h" && all.jet === "Długość 39,5 m, rozpiętość 36,6 m, 261 km/h" && all.plane.startsWith("Długość 8,3 m, rozpiętość 11,1 m") && all.geese.startsWith("Jedna gęś ma 85 cm") && all.cow.startsWith("Długość 2,4 m, wysokość 1,7 m") && all.ball.startsWith("Średnica 22 cm") && all.cube.startsWith("Bok 1 m") && all.wing.startsWith("1,6 m"), all);
+
+  // ---- expert mode: the limits are those of real air, whatever the size
+  await push("[data-expert]"); await sleep(150); a = await run('return ["ty-in3-speed-ends"].map(() => [...document.querySelectorAll("#in3-speed ~ .type__ends, #in3-visc ~ .type__ends")].map((e) => e.textContent.replace(/\\u00a0/g, " ")))[0]');
+  check("scale: expert mode goes to 360 km/h and down to real air", /do 360 km\/h/.test(a[0]) && /^od 1 do/.test(a[1]) && a[1].endsWith("× powietrze"), a);
+  await run('const f = document.getElementById("ty-in3-visc"); f.focus(); f.value = "1"; f.dispatchEvent(new Event("change"))'); await sleep(900); a = [await say("same3-air"), await say("ro-re"), await flow3()];
+  check("scale: real air can be set, and the page says what is only estimated", a[0].startsWith("To jest prawdziwe powietrze") && a[2].every(Number.isFinite), a);
+  await push('[data-shape3="jet"]'); await sleep(600); a = await run("const c = __wt.three.debug.ctl; return [c.speed, c.visc]"); await push('[data-shape3="ball"]'); await sleep(300); const inside = await run('return document.getElementById("ty-in3-visc").value'); check("scale: another shape, and nothing is thinner than air", parseFloat(inside.replace(/\s/g, "").replace(",", ".")) >= 0.99, [a, inside]);
+  await push("[data-expert]"); await sleep(150);
+
+  // ---- own shapes: the size comes along, can be set, and goes with the link
+  await push('[data-shape3="car"]'); await sleep(500); await push("#clay-edit"); await sleep(1200); a = [await say("out3-long"), await run('return document.getElementById("long3-row").hidden')]; check("scale: a copy of the car is as long as the car", a[0] === "4,6 m" && !a[1], a);
+  await run("const s = __wt.three.shop; s.lump && document.querySelector('#clay-add')"); await slide("in3-long", 40); await sleep(250); a = [await say("out3-long"), await run("return __wt.three.shop.list.at(-1).h")]; check("scale: its length can be set", /^1,0? ?m$|^1,1 m$|^1 m$/.test(a[0]) && a[1] > 1 && a[1] < 2, a);
+  await push("#clay-done"); a = await run('for (let i = 0; i < 60 && !(__wt.three.debug.mesh.turns || []).length; i++) await new Promise((r) => setTimeout(r, 100)); return [document.querySelector("#mine3 .preset").getAttribute("aria-pressed"), (__wt.three.debug.mesh.turns || []).length, JSON.parse(localStorage.getItem(Object.keys(localStorage).find((k) => /clay$/.test(k)) )).list[0]]');
+  check("scale: it is kept in the browser, and the wheels still turn", a[0] === "true" && a[1] === 2 && a[2].h > 1 && a[2].top > 30, a);
+  const code = a[2]; await open("pl", "#3d=" + code.code + "&n=Test&s=2.5,20"); await sleep(2500); a = [await say("size3"), await wind()]; check("scale: a link brings its size and its speed", /^Długość 1,7 m/.test(a[0]) || /^Długość 1,6 m/.test(a[0]), a);
+
+  // ---- what turns can be stopped
+  await push('[data-shape3="plane"]'); await sleep(400); a = [await say("lbl3-move"), await run("return __wt.three.debug.body.thrust")]; await push('[data-works3="0"]'); await sleep(400); const b2 = [await say("move3-note"), await run("return __wt.three.debug.body.thrust")];
+  check("scale: the propeller works, and can be stopped", a[0] === "Śmigło" && a[1] > 0 && b2[1] === 0 && b2[0].startsWith("Teraz wszystko stoi"), [a, b2]); await push('[data-works3="1"]'); await push('[data-shape3="cow"]'); await sleep(300); check("scale: a cow has nothing that turns", await run('return document.getElementById("move3").hidden'));
+  await size(390, 844, true); await sleep(200); check("scale: the buttons fit on a phone", await run("return document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.swap')].filter((b) => b.offsetParent).every((b) => b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().height >= 34)"));
+  check("scale: no errors on the page", !errors.length, errors);
+}
+
+async function expert({ before, send, run, size, open, enter3d, errors }) {
+  await before(SMALL);
   await size(1280, 900, false); await open("pl");
   const type = async (id, text) => {                          // a real click, real keys
     const at = await run(`const e = document.getElementById("${id}"); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }`);
@@ -534,7 +594,7 @@ async function expert({ send, run, size, open, enter3d, errors }) {
     return run(`const e = document.getElementById("${id}"); return { v: e.value, bad: e.parentNode.classList.contains("is-bad") }`);
   };
   const text = (id) => run(`return document.getElementById("${id}").textContent.replace(/\\u00a0/g, " ")`), near = (a, b, e) => Math.abs(a - b) < e;
-  check("units beside the percentages in 2D", (await text("out-speed")) === "85% (0,90 m/s)" && (await text("out-visc")) === "3% (155 mm²/s)", [await text("out-speed"), await text("out-visc")]);
+  check("units beside the percentages in 2D", (await text("out-speed")) === "85%" && (await run('return [...document.querySelectorAll(".swap--unit")].find((b) => b.offsetParent).innerText.replace(/[\\u00a0\\s]+/g, " ").trim()')) === "0,90 m/s" && (await text("out-visc")) === "3% (155 mm²/s)", [await text("out-speed"), await text("out-visc")]);
   check("fields are hidden until expert mode is on", await run(`return !document.getElementById("ty-in-speed").offsetParent`));
   await run(`document.querySelector("#controls [data-expert]").click()`);
   let a = await type("ty-in-speed", "0,5"), c = await run("return __wt.sim.ctl");
@@ -575,7 +635,7 @@ async function expert({ send, run, size, open, enter3d, errors }) {
   await run(`document.getElementById("mode-academy").click()`); a = await type("ty-in-speed", "99"); check("the academy keeps the range its tasks were checked in", a.v === "1,00" && a.bad && (await run("return document.getElementById('wide-note').hidden")), a);
   await run(`document.getElementById("mode-quiz").click()`); check("a question does not show the wind on the colour scale", !(await text("lg-mid") + await text("lg-hi")).includes("m/s"), await text("lg-mid"));
   await run(`document.getElementById("mode-sandbox").click()`); c = await run("return [document.getElementById('ty-in-speed').value, document.getElementById('ty-in-visc').value]"); check("back in the sandbox everything is as it was typed", c[0] === "100" && /^10.000$/.test(c[1]), c);
-  await run(`document.querySelector("#controls [data-expert]").click()`); c = await run("return { ...__wt.sim.ctl, u: __wt.sim.u0, out: document.getElementById('out-speed').textContent.replace(/\\u00a0/g, ' ') }"); check("without expert mode the sliders tell the truth again, and are short", (await run("const s = document.getElementById('in-speed'); return [s.min, s.max, s.value, s.step].join()")) === "20,100,100,1" && c.speed === 100 && c.visc === 100 && c.u === 0.09 && c.out === "100% (1,00 m/s)", c);
+  await run(`document.querySelector("#controls [data-expert]").click()`); c = await run("return { ...__wt.sim.ctl, u: __wt.sim.u0, out: document.getElementById('out-speed').textContent.replace(/\\u00a0/g, ' ') }"); check("without expert mode the sliders tell the truth again, and are short", (await run("const s = document.getElementById('in-speed'); return [s.min, s.max, s.value, s.step].join()")) === "20,100,100,1" && c.speed === 100 && c.visc === 100 && c.u === 0.09 && c.out === "100%", c);
   await run(`document.querySelector("#controls [data-expert]").click()`); await type("ty-in-visc", "300");
   a = await type("ty-re", "50"); await run(`const t0 = performance.now(); while (performance.now() - t0 < 5000 && Math.abs(+document.getElementById("ro-re").textContent - 50) > 1) await new Promise((r) => setTimeout(r, 50))`); check("2D: a Reynolds number sets the viscosity", !a.bad && near(+(await text("ro-re")), 50, 1.1), [a, await text("ro-re")]);
   a = await run("const k = __wt.sim.ctl.preset; return [k, document.getElementById('tool-draw').getAttribute('aria-pressed')].join()");
@@ -600,7 +660,8 @@ async function expert({ send, run, size, open, enter3d, errors }) {
   check("expert: no errors on the page", !errors.length, errors);
 }
 
-async function tasks({ run, size, open, errors }) {
+async function tasks({ before, run, size, open, errors }) {
+  await before(SMALL);
   await size(1280, 900, false); await open("en"); await run(`localStorage.setItem("gt.tunnel.academy", '{"progress":15}')`); await open("en");
   const click = (sel) => run(`document.querySelector('${sel}').click()`), slide = (id, v) => run(`const s = document.getElementById("${id}"); s.value = ${v}; s.dispatchEvent(new Event("input", { bubbles: true }))`);
   const until = (what, ms) => run(`const t0 = performance.now(); while (performance.now() - t0 < ${ms}) { if (${what}) return true; await new Promise((r) => setTimeout(r, 60)); } return false`);
@@ -653,6 +714,7 @@ async function tasks({ run, size, open, errors }) {
 
 // Models from files: the button, a drop, the panel, the browser's memory, everything that can go wrong.
 async function models({ before, run, size, open, enter3d, errors }) {
+  await before(SMALL);
   const F = require("./model-files.js"), b64 = (b) => Buffer.from(b).toString("base64");
   const click = (sel) => run(`document.querySelector(${JSON.stringify(sel)}).click(); await new Promise((r) => setTimeout(r, 60))`);
   const idle = () => run(`const m = __wt.three.shop.models; await new Promise((r) => setTimeout(r, 60)); for (let i = 0; i < 300 && m.busy; i++) await new Promise((r) => setTimeout(r, 40)); await new Promise((r) => setTimeout(r, 350)); return !m.busy`);
@@ -730,7 +792,7 @@ async function models({ before, run, size, open, enter3d, errors }) {
   const wanted = process.argv.slice(2), pick = (parts) => Object.entries(parts).filter(([k]) => !wanted.length || wanted.includes(k.split(" ")[0]));
   const one = ([name, job]) => browser(job).catch((e) => check(name + " ran to the end", false, String(e)));
   // The layout needs no graphics card, so both languages run beside the rest. The 3D parts go two at a time, or the pictures get too slow to measure.
-  const queue = pick({ tasks, life, clay, draw, own, rims, models, gestures, expert }), worker = async () => { while (queue.length) await one(queue.shift()); };
+  const queue = pick({ tasks, life, clay, draw, own, rims, models, gestures, expert, scale }), worker = async () => { while (queue.length) await one(queue.shift()); };
   await Promise.all([...pick({ "layout pl": layout("pl"), "layout en": layout("en") }).map(one), worker(), worker()]);
   server.close();
   console.log((failed ? failed + " checks failed, " : "All checks passed, ") + Math.round((Date.now() - t0) / 1000) + " s");

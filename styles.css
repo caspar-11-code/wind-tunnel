@@ -422,9 +422,28 @@ h1, h2, h3, p { margin: 0; }
 .panel__head + .slider { margin-top: 4px; }
 .slider--row { display: grid; grid-template-columns: auto minmax(0, 1fr) 1.4em; align-items: center; gap: 12px; margin-top: 12px; font-size: 0.88rem; color: var(--dim); }
 .slider--row output { text-align: right; }
-.slider__top { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 4px; font-size: 0.88rem; color: var(--dim); }
+.slider__top { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 10px; margin-bottom: 4px; font-size: 0.88rem; color: var(--dim); }
 .slider output { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
 .slider.is-off { opacity: 0.45; }
+/* what can be pressed to see it in other units: the speed, and the size of the thing in the tunnel */
+.swap { display: inline-flex; align-items: center; color: var(--text); background: var(--inset); border: 1px solid var(--line-2); border-radius: 8px; cursor: pointer; text-align: left; transition: border-color .15s, background .15s; }
+.swap:hover { border-color: var(--accent); }
+.swap .ic { width: 15px; height: 15px; flex: none; color: var(--accent); }
+.swap--unit { gap: 0; min-height: 28px; margin-block: -5px 0; padding: 2px 7px 2px 9px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.swap--unit b { font-weight: inherit; }
+.swap--unit span { text-decoration: underline dotted var(--accent); text-underline-offset: 3px; }
+.swap--unit .ic { margin-left: 6px; }
+.slider__top > :first-child { margin-right: auto; }
+.expert .swap--unit b { display: none; }
+.expert .swap--unit ~ i, .expert .type:has(+ .swap--unit) i { display: none; }
+.swap--size { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; margin-top: 12px; padding: 9px 11px; font-size: 0.88rem; line-height: 1.35; }
+.swap--size[hidden] { display: none; }
+.swap--size b { grid-column: 1 / -1; font-weight: 650; font-variant-numeric: tabular-nums; }
+.swap--size small { align-self: center; font-size: 0.78rem; color: var(--dim); }
+.swap__to { display: inline-flex; align-items: center; gap: 5px; font-size: 0.8rem; color: var(--dim); }
+.swap__to > span { text-decoration: underline dotted var(--accent); text-underline-offset: 3px; }
+.move-note { margin-top: 8px; min-height: 2.9em; font-size: 0.82rem; line-height: 1.45; color: var(--dim); }
+@media (hover: none) { .swap--unit { min-height: 36px; margin-block: -8px 2px; padding-inline: 11px 9px; } .swap--size { padding-block: 11px; } }
 /* expert mode: a wide switch over the panels, and a field to type in beside every slider */
 .expert-btn { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 14px 9px 13px; text-align: left; color: var(--dim); transition: color .15s, border-color .15s, background .15s; }
 .expert-btn .ic { width: 20px; height: 20px; flex: none; }
@@ -439,7 +458,7 @@ h1, h2, h3, p { margin: 0; }
 [aria-pressed="true"] > .switch { background: var(--accent); }
 [aria-pressed="true"] > .switch::after { transform: translateX(14px); }
 .type, .type__ends, .slider--re { display: none; }
-.expert .slider--re { display: block; }
+.expert .slider--re { display: block; } .slider--re .type input { width: 6.6em; } .slider--re .type i { display: none; }
 .expert .slider output { display: none; }
 .expert .type { display: inline-flex; align-items: center; gap: 6px; margin-block: -4px 1px; color: var(--faint); }
 .type input {

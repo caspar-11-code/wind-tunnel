@@ -13,6 +13,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
      flow: true   a part only the air sees, a stand-in for something
                   thinner than a cell of the grid (wings, plates)
      skin: true   a part only the picture shows
+     engines      what pushes the air: { k: "prop", at, r, hub, way } or
+                  { k: "jet", at, twin, r, in, out, front, back }: the barrel, the
+                  half widths of its two ends and where they are; see move3d.js
      fine         the step of the picture's mesh
    Every shape also opens in the clay workshop, so it has to keep to
    the limits of a lump (clay3d.js): 48 parts, 16 more for the air,
@@ -65,6 +68,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   // the gaps between the spokes of a wheel
   const gaps = (x, y, r0, r1, n, open = 0.62) => Array.from({ length: n }, (_, i) => { const a = 90 + 360 * i / n, w = 180 / n * open; return [...arc(x, y, r1, a - w, a + w, 5), ...arc(x, y, r0, a + 0.8 * w, a - 0.8 * w, 3)]; });
 
+  // The rim of a wheel, seen from the side at z: a plate with holes between its spokes, and the dark bottom behind them.
+  const rim = (x, y, z, r, holes, more) => cut([ring(x, y, r, 24), ...holes], { z, deep: 0.004, edge: 0.0012, twin: true, color: CHROME, skin: true, ...more });
+
   // a ribbon along a wavy line: from x0 to x1, around the height y
   function wave(x0, x1, y, high, wide, turns, n = 22) {
     const at = (i) => { const f = i / (n - 1); return [x0 + (x1 - x0) * f, y + high * Math.sin(2 * Math.PI * turns * f), wide * Math.sin(Math.PI * Math.min(1, 0.12 + f * 0.95))]; }, line = Array.from({ length: n }, (_, i) => at(i));
@@ -82,7 +88,6 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       wide: [[-0.33, 0.072], [-0.324, 0.092], [-0.305, 0.111], [-0.265, 0.124], [-0.19, 0.1305], [0, 0.132], [0.18, 0.1315], [0.27, 0.126], [0.308, 0.115], [0.325, 0.1], [0.33, 0.086]],
       edge: 0.021, keel: 0.005, ...more,
     });
-    const rims = [F, B].map((x) => cut(gaps(x, Y, 0.0105, 0.0272, 5), { z: 0.128, deep: 0.006, color: "#3a414e", twin: true }));
     return {
       color: PAINT, floor: true, fine: 0.0065,
       parts: [
@@ -100,15 +105,16 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         box([0, 0.0748, 0], [0.3, 0.0322, 0.09], { edge: 0.012, flow: true }),
         disc([F, Y, 0.1075], [R, R, 0.0195], { edge: 0.007, twin: true, color: TYRE }),
         disc([B, Y, 0.1075], [R, R, 0.0195], { edge: 0.007, twin: true, color: TYRE }),
-        disc([F, Y, 0.109], [0.032, 0.032, 0.0195], { edge: 0.004, twin: true, color: CHROME }),
-        disc([B, Y, 0.109], [0.032, 0.032, 0.0195], { edge: 0.004, twin: true, color: CHROME }),
+        rim(F, Y, 0.1262, 0.0325, gaps(F, Y, 0.0098, 0.0278, 5, 0.66)),
+        rim(B, Y, 0.1262, 0.0325, gaps(B, Y, 0.0098, 0.0278, 5, 0.66)),
         ball([-0.088, 0.1575, 0.124], [0.0115, 0.0092, 0.0165], { twin: true }),
         box([-0.0885, 0.1495, 0.107], [0.006, 0.004, 0.014], { edge: 0.0035, turn: [-22, 0, 0], twin: true, skin: true }),
         ball([0.135, 0.2125, 0], [0.018, 0.009, 0.0042], { soft: 0.006, skin: true }),
       ],
       paint: [
-        ...rims,
+        ...[F, B].map((x) => ball([x, Y, 0.1295], [0.0048, 0.0048, 0.004], { twin: true, color: "#6b7482" })),                       // the caps of the hubs
         ...[F, B].map((x) => cut([ring(x, Y, R + 0.013)], { z: 0.08, deep: 0.0465, twin: true, color: DARK })),        // inside the arches
+        ...[F, B].map((x) => cut([ring(x, Y, R + 0.0135), ring(x, Y, R + 0.003)], { z: 0.128, deep: 0.012, twin: true, color: DARK })),      // and a dark lip around them
         // glass: two windows on each side, the windscreen and the rear window
         cut([[-0.093, 0.149], [-0.052, 0.1775], [-0.02, 0.193], [0.018, 0.199], [0.044, 0.1995], [0.044, 0.1525]], { z: 0.1, deep: 0.05, twin: true, color: GLASS }),
         cut([[0.056, 0.153], [0.056, 0.1992], [0.105, 0.195], [0.142, 0.184], [0.174, 0.167], [0.19, 0.156]], { z: 0.1, deep: 0.05, twin: true, color: GLASS }),
@@ -132,6 +138,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
   /* ---------------- the racing car ---------------- */
   function racer() {
+    const sink = (p) => ({ ...p, at: [p.at[0], p.at[1] - 0.013, p.at[2]] });
     const F = -0.24, B = 0.24, R = 0.055, PAINT = "#e2363d", WHITE = "#f4f6fa", CARBON = "#262b34", BAND = "#f4c430";
     const seven = (x, y, s) => [[x - 0.5 * s, y + s], [x + 0.55 * s, y + s], [x + 0.55 * s, y + 0.62 * s], [x + 0.06 * s, y - s], [x - 0.36 * s, y - s], [x + 0.13 * s, y + 0.6 * s], [x - 0.5 * s, y + 0.62 * s]];
     return {
@@ -173,15 +180,17 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         cut([[-0.352, 0.026], [-0.344, 0.137], [-0.318, 0.137], [-0.327, 0.026]], { from: "top", y: 0.0625, deep: 0.0042, tip: 34, edge: 0.004, color: WHITE, twin: true, skin: true }),
         cut([[-0.418, 0.024], [-0.418, 0.044], [-0.392, 0.062], [-0.322, 0.082], [-0.316, 0.076], [-0.32, 0.024]], { z: 0.139, deep: 0.0045, edge: 0.004, twin: true, skin: true }),
         box([-0.367, 0.052, 0.139], [0.051, 0.029, 0.0085], { edge: 0.006, twin: true, flow: true }),
-        // the rear wing
-        plate([[0.272, 0.164], [0.318, 0.169], [0.348, 0.19], [0.372, 0.2225]], 0.011, { deep: 0.127, edge: 0.004, flow: true }),
-        box([0.297, 0.167, 0], [0.0275, 0.0052, 0.127], { edge: 0.005, turn: [0, 0, 9], color: WHITE, skin: true }),
-        box([0.336, 0.18, 0], [0.0175, 0.0043, 0.127], { edge: 0.004, turn: [0, 0, 32], skin: true }),
-        box([0.3605, 0.2035, 0], [0.0175, 0.0042, 0.127], { edge: 0.004, turn: [0, 0, 50], color: WHITE, skin: true }),
-        cut([[0.265, 0.086], [0.265, 0.186], [0.279, 0.201], [0.366, 0.2295], [0.385, 0.229], [0.385, 0.156], [0.364, 0.122], [0.36, 0.086]], { z: 0.1295, deep: 0.0045, edge: 0.004, color: WHITE, twin: true, skin: true }),
-        box([0.327, 0.153, 0.1295], [0.06, 0.066, 0.0085], { edge: 0.006, twin: true, flow: true }),
-        box([0.309, 0.121, 0.015], [0.0135, 0.045, 0.0042], { edge: 0.004, turn: [0, 0, 8], color: CARBON, twin: true, skin: true }),
-        box([0.327, 0.094, 0], [0.022, 0.0045, 0.127], { edge: 0.004, turn: [0, 0, 12], color: CARBON, skin: true }),
+        // the rear wing, as low as the cover of the engine lets the air under it: a real one ends about a metre above the road
+        ...[
+          plate([[0.272, 0.164], [0.318, 0.169], [0.348, 0.19], [0.372, 0.2225]], 0.011, { deep: 0.127, edge: 0.004, flow: true }),
+          box([0.297, 0.167, 0], [0.0275, 0.0052, 0.127], { edge: 0.005, turn: [0, 0, 9], color: WHITE, skin: true }),
+          box([0.336, 0.18, 0], [0.0175, 0.0043, 0.127], { edge: 0.004, turn: [0, 0, 32], skin: true }),
+          box([0.3605, 0.2035, 0], [0.0175, 0.0042, 0.127], { edge: 0.004, turn: [0, 0, 50], color: WHITE, skin: true }),
+          cut([[0.265, 0.086], [0.265, 0.186], [0.279, 0.201], [0.366, 0.2295], [0.385, 0.229], [0.385, 0.156], [0.364, 0.122], [0.36, 0.086]], { z: 0.1295, deep: 0.0045, edge: 0.004, color: WHITE, twin: true, skin: true }),
+          box([0.327, 0.153, 0.1295], [0.06, 0.066, 0.0085], { edge: 0.006, twin: true, flow: true }),
+          box([0.309, 0.121, 0.015], [0.0135, 0.045, 0.0042], { edge: 0.004, turn: [0, 0, 8], color: CARBON, twin: true, skin: true }),
+          box([0.327, 0.094, 0], [0.022, 0.0045, 0.127], { edge: 0.004, turn: [0, 0, 12], color: CARBON, skin: true }),
+        ].map(sink),
         // wheels and the arms that hold them
         disc([F, R, 0.1215], [R, R, 0.0215], { edge: 0.011, twin: true, color: TYRE }),
         disc([B, R, 0.116], [R, R, 0.0275], { edge: 0.011, twin: true, color: TYRE }),
@@ -204,7 +213,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         cut([[-0.062, -0.008], [-0.069, 0], [-0.062, 0.008], [-0.03, 0.03], [0.012, 0.032], [0.02, 0], [0.012, -0.032], [-0.03, -0.03]], { from: "top", y: 0.112, deep: 0.012, color: DARK }),      // the cockpit
         cut(seven(0.125, 0.123, 0.0215), { z: 0.02, deep: 0.02, color: WHITE }),                                                 // written anew for the other side, a mirror would turn the number around
         cut(seven(-0.125, 0.123, 0.0215).map(([x, y]) => [-x, y]), { z: -0.02, deep: 0.02, color: WHITE }),
-        cut([[0.255, 0.076], [0.255, 0.107], [0.395, 0.171], [0.395, 0.156], [0.255, 0.0955], [0.39, 0.142], [0.39, 0.076]], { z: 0.134, deep: 0.0052, twin: true, color: PAINT }),
+        sink(cut([[0.255, 0.076], [0.255, 0.107], [0.395, 0.171], [0.395, 0.156], [0.255, 0.0955], [0.39, 0.142], [0.39, 0.076]], { z: 0.134, deep: 0.0052, twin: true, color: PAINT })),
         cut([[-0.04, 0.0625], [0.06, 0.066], [0.17, 0.0405], [0.2, 0.029], [0.13, 0.036], [0.04, 0.0535], [-0.035, 0.0535]], { z: 0.1, deep: 0.035, twin: true, color: WHITE }),
         cut([[-0.39, -0.02], [-0.39, 0.02], [-0.345, 0.02], [-0.345, -0.02]], { from: "top", y: 0.05, deep: 0.03, color: WHITE }),
         cut([[-0.345, -0.0045], [-0.345, 0.0045], [-0.11, 0.0105], [-0.11, -0.0105]], { from: "top", y: 0.09, deep: 0.03, color: WHITE }),
@@ -234,8 +243,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         box([-0.247, 0.0785, 0], [0.07, 0.0385, 0.0715], { edge: 0.008, color: DARK }),
         disc([F, Y, 0.0865], [R, R, 0.0175], { edge: 0.006, twin: true, color: TYRE }),
         disc([B, Y, 0.0795], [R, R, 0.0265], { edge: 0.006, twin: true, color: TYRE }),
-        disc([F, Y, 0.088], [0.0305, 0.0305, 0.0175], { edge: 0.004, twin: true, color: CHROME }),
-        disc([B, Y, 0.081], [0.0305, 0.0305, 0.0265], { edge: 0.004, twin: true, color: CHROME }),
+        rim(F, Y, 0.1032, 0.031, gaps(F, Y, 0.0125, 0.0255, 6, 0.5)),
+        rim(B, Y, 0.1052, 0.031, gaps(B, Y, 0.0125, 0.0255, 6, 0.5)),
         // the tank, the guard along the side, the bumper behind
         { ...spin([[-0.05, 0], [-0.05, 0.017], [-0.046, 0.0195], [0.046, 0.0195], [0.05, 0.017], [0.05, 0]]), at: [-0.105, 0.0615, 0.082], twin: true, color: CHROME },
         box([0.055, 0.058, 0.1], [0.09, 0.0145, 0.0045], { edge: 0.004, twin: true, color: CARGO, skin: true }),
@@ -248,7 +257,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         box([-0.299, 0.163, 0.112], [0.0042, 0.0042, 0.013], { edge: 0.0035, twin: true, color: DARK, skin: true }),
       ],
       paint: [
-        ...[[F, 0.105], [B, 0.107]].map(([x, z]) => cut([gaps(x, Y, 0.0125, 0.0255, 6, 0.5), ring(x, Y, 0.0068, 10)].flatMap((l, i) => (i ? [l] : l)), { z, deep: 0.006, twin: true, color: FRAME })),
+        ...[[F, 0.1065], [B, 0.1085]].map(([x, z]) => cut([ring(x, Y, 0.0068, 12)], { z, deep: 0.004, twin: true, color: FRAME })),
         cut([ring(F, Y, R + 0.0125)], { z: 0.05, deep: 0.0515, twin: true, color: DARK }),
         // glass
         cut([[-0.0805, 0.155], [-0.0765, 0.222], [0.0765, 0.222], [0.0805, 0.155], [0, 0.151]], { from: "front", x: -0.315, deep: 0.03, color: GLASS }),
@@ -280,6 +289,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const panes = [[[-0.106, 0.046], [-0.082, 0.0685], [-0.05, 0.0705], [-0.05, 0.046]], [[-0.043, 0.046], [-0.043, 0.0705], [0.001, 0.07], [0.012, 0.0465]], [[0.02, 0.0465], [0.0105, 0.069], [0.03, 0.0665], [0.05, 0.053], [0.046, 0.0465]]];
     return {
       color: WHITE, fine: 0.0055, pitch: 10, view: { yaw: -34, pitch: 24, zoom: 1.05 },
+      engines: [{ k: "prop", at: [-0.2475, 0, 0], r: 0.074, hub: 0.2, way: -1 }],              // seen by the pilot it turns to the right
       parts: [
         hull({
           up: [[-0.236, 0.018], [-0.23, 0.0265], [-0.205, 0.033], [-0.16, 0.038], [-0.125, 0.0425], [-0.1, 0.0615], [-0.078, 0.0755], [-0.05, 0.0795], [0, 0.0795], [0.035, 0.0745], [0.07, 0.057], [0.105, 0.0445], [0.16, 0.036], [0.225, 0.029], [0.284, 0.024]],
@@ -299,8 +309,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         box([0.256, 0.0185, 0], [0.029, 0.0108, 0.12], { edge: 0.008, flow: true }),
         // the propeller
         { ...spin([[-0.02, 0.0015], [-0.017, 0.007], [-0.01, 0.0115], [0, 0.0142], [0.012, 0.015], [0.012, 0]]), at: [-0.2495, 0, 0], color: STRIPE },
-        cut([blade(62)], { from: "front", x: -0.2475, deep: 0.0042, edge: 0.004, color: GREY, skin: true }),
-        cut([blade(242)], { from: "front", x: -0.2475, deep: 0.0042, edge: 0.004, color: GREY, skin: true }),
+        cut([blade(62)], { from: "front", x: -0.2475, deep: 0.0042, edge: 0.004, color: GREY, skin: true, on: 0 }),
+        cut([blade(242)], { from: "front", x: -0.2475, deep: 0.0042, edge: 0.004, color: GREY, skin: true, on: 0 }),
         // the wheels in their spats
         box([-0.004, -0.0655, 0.062], [0.008, 0.0042, 0.0345], { edge: 0.004, turn: [50, 0, 0], twin: true, skin: true }),
         ball([0.002, -0.0945, 0.086], [0.0385, 0.0175, 0.0118], { twin: true }),
@@ -325,7 +335,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         box([-0.04, 0.09, 0.355], [0.08, 0.03, 0.0225], { color: STRIPE, twin: true }),
         box([-0.04, 0.09, 0.3245], [0.08, 0.03, 0.0035], { color: NAVY, twin: true }),
         cut([[[0.0085, 0.05], [0.0085, 0.19], [0.05, 0.19], [0.05, 0.05]], [[0.001, 0.205], [-0.005, 0.32], [0.03, 0.32], [0.045, 0.205]]], { from: "top", y: 0.095, deep: 0.03, line: 0.001, twin: true, color: "#c4ccd8" }),
-        ...[90 - 28, 270 - 28].map((a) => { const r = a * Math.PI / 180; return ball([-0.2475, 0.0705 * Math.sin(r), 0.0705 * Math.cos(r)], [0.01, 0.0085, 0.0085], { color: "#f4c430" }); }),
+        ...[90 - 28, 270 - 28].map((a) => { const r = a * Math.PI / 180; return ball([-0.2475, 0.0705 * Math.sin(r), 0.0705 * Math.cos(r)], [0.01, 0.0085, 0.0085], { color: "#f4c430", on: 0 }); }),
         cut([[-0.05, -0.0985], [0.06, -0.0985], [0.06, -0.0935], [-0.05, -0.0915]], { z: 0.086, deep: 0.02, twin: true, color: STRIPE }),
       ],
     };
@@ -339,6 +349,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const tail = [[0.302, 0.01], [0.3535, 0.133], [0.3595, 0.1395], [0.377, 0.1395], [0.38, 0.133], [0.3725, 0.01]], fin = [[0.235, 0.0375], [0.283, 0.0465], [0.3515, 0.1405], [0.359, 0.147], [0.388, 0.147], [0.391, 0.1405], [0.383, 0.028]];
     return {
       color: WHITE, fine: 0.0055, pitch: 10, view: { yaw: -34, pitch: 24, zoom: 1 },
+      engines: [{ k: "jet", at: E, twin: true, r: 0.0285, in: 0.0262, out: 0.0215, front: E[0] - 0.0505, back: E[0] + 0.036 }],
       parts: [
         hull({
           up: [[-0.4, -0.0075], [-0.396, 0.0015], [-0.385, 0.011], [-0.37, 0.0185], [-0.352, 0.0285], [-0.333, 0.0365], [-0.305, 0.0415], [-0.26, 0.0425], [0.2, 0.0425], [0.3, 0.0405], [0.36, 0.0365], [0.4, 0.0305]],
@@ -357,16 +368,21 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         cut([fin], { z: 0, deep: 0.0108, edge: 0.007, flow: true }),
         cut([fin], { z: 0, deep: 0.0058, edge: 0.0055, soft: 0.006, skin: true }),
         // the engines under the wing: a ring with the fan inside, the hot core behind
-        { ...spin([[-0.0505, 0.0205], [-0.049, 0.0238], [-0.043, 0.0265], [-0.022, 0.0282], [0.008, 0.0272], [0.036, 0.0215], [0.036, 0], [-0.03, 0], [-0.03, 0.0165], [-0.044, 0.0168], [-0.049, 0.018]], { hollow: true }), at: [E[0], E[1], E[2]], twin: true, color: BLUE },
-        { ...spin([[-0.013, 0.0004], [-0.007, 0.004], [0.004, 0.0072], [0.004, 0]]), at: [E[0] - 0.0335, E[1], E[2]], twin: true, color: STEEL, skin: true },
-        { ...spin([[-0.025, 0.0165], [0, 0.0142], [0.012, 0.0095], [0.027, 0.0005]]), at: [E[0] + 0.043, E[1], E[2]], twin: true, color: "#6d7684" },
+        { ...spin([[-0.0505, 0.0205], [-0.049, 0.0238], [-0.043, 0.0265], [-0.022, 0.0282], [0.008, 0.0272], [0.036, 0.0215], [0.036, 0], [-0.03, 0], [-0.03, 0.0165], [-0.044, 0.0168], [-0.049, 0.018]], { hollow: true }), at: [E[0], E[1], E[2]], twin: true, color: BLUE, skin: true },
+        { ...spin([[-0.012, 0.0004], [-0.007, 0.004], [0.004, 0.0068], [0.004, 0]]), at: [E[0] - 0.0345, E[1], E[2]], twin: true, color: "#39414f", skin: true, on: 0 },
+        { ...spin([[-0.004, 0], [-0.004, 0.0166], [0.004, 0.0166], [0.004, 0]]), at: [E[0] - 0.0315, E[1], E[2]], edge: 0.001, twin: true, color: "#242b37", skin: true, on: 0 },
+        { ...spin([[-0.025, 0.0165], [0, 0.0142], [0.012, 0.0095], [0.027, 0.0005]]), at: [E[0] + 0.043, E[1], E[2]], twin: true, color: "#6d7684", skin: true },
+        // for the air an engine is a barrel with flat ends: the front one swallows the air, the back one blows it out (`engines`)
+        { ...spin([[-0.0505, 0], [-0.0505, 0.0272], [-0.02, 0.0282], [0.008, 0.0272], [0.036, 0.0215], [0.036, 0]]), at: [E[0], E[1], E[2]], twin: true, flow: true },
         cut([[-0.088, -0.03], [-0.052, -0.009], [0.012, -0.009], [-0.008, -0.03]], { z: E[2], deep: 0.0046, edge: 0.004, twin: true, color: WING }),
       ],
       paint: [
         cut([[-0.3725, 0.0165], [-0.3535, 0.0285], [-0.3375, 0.0325], [-0.3395, 0.021], [-0.3525, 0.0165]], { z: 0, deep: 0.05, color: DARK }),
         ...Array.from({ length: 28 }, (_, i) => box([-0.286 + 0.0186 * i, 0.0125, 0.04], [0.0036, 0.0056, 0.012], { twin: true, color: "#2a3a57" })),
         cut([[[-0.319, -0.012], [-0.319, 0.0225], [-0.3055, 0.0225], [-0.3055, -0.012]], [[0.2365, -0.006], [0.2365, 0.0245], [0.249, 0.0245], [0.249, -0.006]]], { z: 0.04, deep: 0.02, line: 0.0011, twin: true, color: "#93a0b3" }),
-        // the engines: a steel lip, the dark mouth
+        // the engines: a white curl on the turning nose, a steel lip, the dark mouth
+        cut([[...arc(E[2], E[1], 0.0048, 0, 200, 8), ...arc(E[2] - 0.0006, E[1], 0.0031, 200, 20, 7)]], { from: "front", x: E[0] - 0.0435, deep: 0.0055, twin: true, color: "#ffffff", on: 0 }),
+        cut(gaps(E[2], E[1], 0.0068, 0.0157, 8, 0.5).map((l) => l.map(([z, y], i) => { const a = i > 4 ? 0.28 : 0, c = Math.cos(a), q = Math.sin(a); return [E[2] + (z - E[2]) * c - (y - E[1]) * q, E[1] + (z - E[2]) * q + (y - E[1]) * c]; })), { from: "front", x: E[0] - 0.0355, deep: 0.004, twin: true, color: STEEL, on: 0 }),       // the blades of the fan
         cut([ring(E[2], E[1], 0.0182, 18)], { from: "front", x: E[0] - 0.038, deep: 0.0135, twin: true, color: "#222a37" }),
         cut([ring(E[2], E[1], 0.03, 18)], { from: "front", x: E[0] - 0.048, deep: 0.0055, twin: true, color: STEEL }),
         // the tail: a wave of air in white on blue, a lighter band in front of it
@@ -463,52 +479,60 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   }
 
   /* ---------------- the geese ---------------- */
-  // A skein: the leader and pairs behind it, each a little to the side, as they fly in autumn. The birds are greylags.
+  // A skein: the leader and pairs behind it, each a little to the side, as they fly in autumn. The birds are greylags, their
+  // wings long and narrow: thick in front, where the bones are, and thin behind, where there are only feathers. A real one
+  // spans about twice its length; here it is one and a half times, or five of them would not fit side by side.
   // What the air sees is plainer and its wings are thicker, because thin ones would fall between the cells.
   function skein(rows) {
-    const COAT = "#8d8074", NECK = "#857869", WING = "#877b70", PALE = "#bdb6ab", QUILL = "#3d3630", WHITE = "#f1eee8", BEAK = "#f0862c";
+    const COAT = "#8d8074", NECK = "#857869", WING = "#877b70", PALE = "#bdb6ab", QUILL = "#3d3630", WHITE = "#f1eee8", BEAK = "#f0862c", S = 0.78;
     const twice = (p) => [p, { ...p, at: [p.at[0], p.at[1], -p.at[2]], turn: [-p.turn[0], -p.turn[1], p.turn[2]] }];
-    const inner = { from: "top", y: 0.0145, roll: -8, tip: -3 }, outer = { from: "top", y: 0.0235, roll: -6, tip: -3 };
+    const small = (p) => ({ ...p, at: p.at.map((v) => v * S), size: p.size.map((v) => v * S), ...(p.edge ? { edge: p.edge * S } : {}), ...(p.soft ? { soft: p.soft * S } : {}) });       // the body was drawn larger
+    const arm = { from: "top", y: 0.0125, roll: -9, tip: -3 }, hand = { from: "top", y: 0.0205, roll: -5, tip: -2 };
     const parts = [
       // for the air; its wings are steeper than the ones in the picture, because here a wing is less than four cells long
-      ball([0.005, 0, 0], [0.066, 0.0215, 0.0225], { flow: true }),
-      ball([-0.075, 0.007, 0], [0.042, 0.0098, 0.0098], { soft: 0.016, flow: true }),
-      ball([-0.115, 0.012, 0], [0.0155, 0.0115, 0.0105], { soft: 0.006, flow: true }),
-      ball([-0.134, 0.0095, 0], [0.012, 0.005, 0.006], { soft: 0.003, flow: true }),
-      box([0.074, 0.004, 0], [0.022, 0.0045, 0.017], { edge: 0.004, soft: 0.012, flow: true }),
-      ...twice(box([-0.006, 0.013, 0.063], [0.029, 0.0108, 0.05], { edge: 0.009, turn: [-7, -10, -18], flow: true })),
+      ball([0.004, 0, 0], [0.054, 0.0195, 0.0195], { flow: true }),
+      ball([-0.0585, 0.0055, 0], [0.035, 0.0092, 0.0092], { soft: 0.014, flow: true }),
+      ball([-0.0915, 0.0095, 0], [0.0145, 0.0105, 0.0098], { soft: 0.006, flow: true }),
+      box([0.058, 0.003, 0], [0.018, 0.0045, 0.014], { edge: 0.004, soft: 0.012, flow: true }),
+      ...twice(box([-0.006, 0.013, 0.07], [0.0275, 0.0108, 0.057], { edge: 0.009, turn: [-7, -9, -18], flow: true })),
       // for the picture
-      hull({
-        up: [[-0.062, 0.006], [-0.052, 0.0135], [-0.03, 0.02], [0, 0.0228], [0.03, 0.0195], [0.058, 0.0125], [0.084, 0.0075]],
-        low: [[-0.062, -0.003], [-0.052, -0.0115], [-0.03, -0.02], [0, -0.0245], [0.03, -0.0195], [0.058, -0.008], [0.084, 0.001]],
-        wide: [[-0.062, 0.005], [-0.05, 0.0135], [-0.025, 0.021], [0.005, 0.0235], [0.035, 0.019], [0.062, 0.0115], [0.084, 0.008]],
-        edge: 0.03, color: COAT, skin: true,
-      }),
-      hull({
-        up: [[-0.122, 0.0195], [-0.1, 0.0175], [-0.075, 0.0145], [-0.05, 0.0145], [-0.03, 0.017]],
-        low: [[-0.122, 0.0065], [-0.1, 0.0035], [-0.075, -0.0015], [-0.05, -0.009], [-0.03, -0.016]],
-        wide: [[-0.122, 0.0062], [-0.1, 0.0066], [-0.075, 0.0078], [-0.05, 0.0112], [-0.03, 0.016]],
-        edge: 0.03, soft: 0.012, color: NECK, skin: true,
-      }),
-      ball([-0.1215, 0.0135, 0], [0.0145, 0.0105, 0.0092], { soft: 0.006, color: NECK, skin: true }),
-      hull({ up: [[-0.153, 0.0095], [-0.147, 0.0125], [-0.138, 0.0155], [-0.128, 0.0185]], low: [[-0.153, 0.0065], [-0.128, 0.0065]], wide: [[-0.153, 0.0036], [-0.146, 0.005], [-0.128, 0.0066]], edge: 0.01, color: BEAK, skin: true }),
-      ...twice(cut([[-0.036, 0.008], [-0.041, 0.03], [-0.04, 0.055], [-0.034, 0.066], [0.022, 0.066], [0.027, 0.045], [0.032, 0.025], [0.034, 0.008]], { ...inner, deep: 0.0046, edge: 0.0045, soft: 0.01, color: WING, skin: true })),
-      ...twice(cut([[-0.0375, 0.056], [-0.033, 0.078], [-0.02, 0.1], [-0.002, 0.119], [0.0125, 0.1285], [0.0135, 0.123], [0.0105, 0.1165], [0.021, 0.119], [0.0215, 0.113], [0.0165, 0.1065], [0.0255, 0.107], [0.0255, 0.1015], [0.0205, 0.0955], [0.027, 0.0945], [0.0245, 0.08], [0.0235, 0.056]], { ...outer, deep: 0.0042, edge: 0.004, soft: 0.004, color: WING, skin: true })),
-      cut([[0.066, -0.009], [0.066, 0.009], [0.098, 0.0195], [0.1035, 0.013], [0.1055, 0], [0.1035, -0.013], [0.098, -0.0195]], { from: "top", y: 0.005, deep: 0.0042, edge: 0.004, soft: 0.008, color: WHITE, skin: true }),
-      ...twice({ ...ball([0.064, -0.0068, 0.0058], [0.0155, 0.0042, 0.0042], { color: BEAK, skin: true }), turn: [0, 0, 8] }),
+      ...[
+        hull({
+          up: [[-0.062, 0.006], [-0.052, 0.0135], [-0.03, 0.02], [0, 0.0228], [0.03, 0.0195], [0.058, 0.0125], [0.084, 0.0075]],
+          low: [[-0.062, -0.003], [-0.052, -0.0115], [-0.03, -0.02], [0, -0.0245], [0.03, -0.0195], [0.058, -0.008], [0.084, 0.001]],
+          wide: [[-0.062, 0.005], [-0.05, 0.0135], [-0.025, 0.021], [0.005, 0.0235], [0.035, 0.019], [0.062, 0.0115], [0.084, 0.008]],
+          edge: 0.03, color: COAT, skin: true,
+        }),
+        hull({
+          up: [[-0.122, 0.0195], [-0.1, 0.0175], [-0.075, 0.0145], [-0.05, 0.0145], [-0.03, 0.017]],
+          low: [[-0.122, 0.0065], [-0.1, 0.0035], [-0.075, -0.0015], [-0.05, -0.009], [-0.03, -0.016]],
+          wide: [[-0.122, 0.0062], [-0.1, 0.0066], [-0.075, 0.0078], [-0.05, 0.0112], [-0.03, 0.016]],
+          edge: 0.03, soft: 0.012, color: NECK, skin: true,
+        }),
+        ball([-0.1215, 0.0135, 0], [0.0145, 0.0105, 0.0092], { soft: 0.006, color: NECK, skin: true }),
+        hull({ up: [[-0.153, 0.0095], [-0.147, 0.0125], [-0.138, 0.0155], [-0.128, 0.0185]], low: [[-0.153, 0.0065], [-0.128, 0.0065]], wide: [[-0.153, 0.0036], [-0.146, 0.005], [-0.128, 0.0066]], edge: 0.01, color: BEAK, skin: true }),
+        cut([[0.066, -0.009], [0.066, 0.009], [0.098, 0.0195], [0.1035, 0.013], [0.1055, 0], [0.1035, -0.013], [0.098, -0.0195]], { from: "top", y: 0.005, deep: 0.0038, edge: 0.0036, soft: 0.008, color: WHITE, skin: true }),
+        ...twice({ ...ball([0.064, -0.0068, 0.0064], [0.0155, 0.0042, 0.0042], { color: BEAK, skin: true }), turn: [0, 0, 8] }),
+      ].map(small),
+      // a wing: the arm with a real profile, the feathers behind it, and the hand with its spread quills
+      ...twice({ k: "wing", at: [-0.0165, 0.0155, 0.04], size: [0.0185, 0.0052, 0.033], turn: [-9, -8, -5], soft: 0.007, color: WING, skin: true }),
+      ...twice(cut([[-0.03, 0.006], [-0.0355, 0.03], [-0.038, 0.055], [-0.036, 0.072], [0.0105, 0.072], [0.0145, 0.05], [0.021, 0.028], [0.026, 0.006]], { ...arm, deep: 0.0028, edge: 0.0027, soft: 0.008, color: WING, skin: true })),
+      ...twice(cut([[-0.0365, 0.062], [-0.034, 0.081], [-0.0265, 0.1], [-0.0145, 0.119], [0.0015, 0.1365], [0.0125, 0.1455], [0.014, 0.1405], [0.0105, 0.1335], [0.02, 0.137], [0.021, 0.1315], [0.0155, 0.1235], [0.0235, 0.1255], [0.0235, 0.12], [0.0165, 0.1115], [0.023, 0.112], [0.0215, 0.1065], [0.0145, 0.099], [0.0125, 0.08], [0.011, 0.062]], { ...hand, deep: 0.0026, edge: 0.0025, soft: 0.009, color: WING, skin: true })),
     ];
     const paint = [
-      ...twice({ ...ball([-0.1265, 0.0172, 0.0085], [0.0028, 0.0028, 0.004], { color: "#1d1a18" }), turn: [0, 0, 0] }),
-      ...twice({ ...ball([-0.1265, 0.0172, 0.0085], [0.0042, 0.0042, 0.004], { color: BEAK }), turn: [0, 0, 0] }),
+      ...[
+        ...twice({ ...ball([-0.1265, 0.0172, 0.0085], [0.0028, 0.0028, 0.004], { color: "#1d1a18" }), turn: [0, 0, 0] }),
+        ...twice({ ...ball([-0.1265, 0.0172, 0.0085], [0.0042, 0.0042, 0.004], { color: BEAK }), turn: [0, 0, 0] }),
+      ].map(small),
       // dark quills behind and at the tips, a thin white line, the pale front of the wing
-      ...twice(cut([[0.0015, 0.02], [0.0005, 0.06], [0.001, 0.078], [-0.012, 0.1], [-0.03, 0.135], [0.06, 0.135], [0.06, 0.02]], { from: "top", y: 0.02, deep: 0.03, color: QUILL })),
-      ...twice(cut([[-0.0015, 0.018], [-0.0025, 0.06], [-0.002, 0.079], [-0.015, 0.1], [-0.033, 0.135], [0.06, 0.135], [0.06, 0.018]], { from: "top", y: 0.02, deep: 0.03, color: "#e4dfd6" })),
-      ...twice(cut([[-0.06, 0.02], [-0.06, 0.1], [-0.018, 0.1], [-0.024, 0.075], [-0.0255, 0.05], [-0.022, 0.02]], { from: "top", y: 0.02, deep: 0.03, color: PALE })),
-      ball([0.056, -0.012, 0], [0.036, 0.0125, 0.026], { color: WHITE }),
-      box([0.0935, 0.005, 0], [0.0045, 0.012, 0.026], { color: "#6d6156" }),
+      ...twice(cut([[0.0005, 0.017], [-0.0035, 0.05], [-0.0045, 0.075], [-0.009, 0.098], [-0.017, 0.114], [-0.03, 0.15], [0.05, 0.15], [0.05, 0.017]], { from: "top", y: 0.02, deep: 0.03, color: QUILL })),
+      ...twice(cut([[-0.0017, 0.015], [-0.0057, 0.05], [-0.0067, 0.076], [-0.0112, 0.098], [-0.0193, 0.113], [-0.0325, 0.15], [0.05, 0.15], [0.05, 0.015]], { from: "top", y: 0.02, deep: 0.03, color: "#e4dfd6" })),
+      ...twice(cut([[-0.05, 0.016], [-0.05, 0.106], [-0.019, 0.106], [-0.0215, 0.082], [-0.0235, 0.05], [-0.0195, 0.016]], { from: "top", y: 0.02, deep: 0.03, color: PALE })),
+      small(ball([0.056, -0.012, 0], [0.036, 0.0125, 0.026], { color: WHITE })),
+      small(box([0.0935, 0.005, 0], [0.0045, 0.012, 0.026], { color: "#6d6156" })),
     ];
     const all = (list) => rows.flatMap(([x, off]) => (off ? [off, -off] : [0]).map((z) => [x, z])).flatMap(([x, z], bird) => list.map((p) => ({ ...p, bird, at: [p.at[0] + x, p.at[1], p.at[2] + z] })));
-    return { color: COAT, fine: 0.0045, parts: all(parts), paint: all(paint), flock: true, apart: rows.flatMap(([x, off]) => (off ? [[x, off], [x, -off]] : [[x, 0]])) };
+    return { color: COAT, fine: 0.0035, parts: all(parts), paint: all(paint), flock: true, apart: rows.flatMap(([x, off]) => (off ? [[x, off], [x, -off]] : [[x, 0]])) };
   }
 
   const SHAPES = {
@@ -521,7 +545,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     plane: plane(),
     jet: jet(),
     cow: cow(),
-    geese: { ...skein([[-0.27, 0], [-0.05, 0.155], [0.17, 0.31]]), arrow: 0.12, view: { yaw: -34, pitch: 42, zoom: 1.35, to: [0.75, 0.47, 0.5] } },   // view: from above, or the birds hide behind each other
+    geese: { ...skein([[-0.265, 0], [-0.045, 0.153], [0.175, 0.293]]), arrow: 0.12, view: { yaw: -34, pitch: 42, zoom: 1.35, to: [0.75, 0.47, 0.5] } },   // view: from above, or the birds hide behind each other
   };
   const api = { SHAPES, cut, hull, spin, box, ball, disc };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

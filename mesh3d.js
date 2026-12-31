@@ -13,8 +13,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 "use strict";
 
 let ready = false;
-self.onmessage = ({ data: { files, id, shape } }) => {
+self.onmessage = ({ data: { files, id, shapes } }) => {
   if (!ready) { importScripts(...files); ready = true; }
-  const { data, index, count, who } = self.WindTunnel3D.portrait(shape);
-  self.postMessage({ id, data, index, count, who }, [data.buffer, index.buffer, ...(who ? [who.buffer] : [])]);
+  const made = shapes.map((shape) => { const { data, index, who } = self.WindTunnel3D.portrait(shape); return { data, index, who }; });       // the body, and one for everything that turns
+  self.postMessage({ id, made }, made.flatMap((m) => [m.data.buffer, m.index.buffer, ...(m.who ? [m.who.buffer] : [])]));
 };

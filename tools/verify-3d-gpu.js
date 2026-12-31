@@ -7,11 +7,12 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
    #limits checks the wide ranges of expert mode, from honey to 100 m/s in water, #limits,48 on this grid. */
 "use strict";
 (function () {
-  const T = window.WindTunnel3D, out = document.getElementById("out"), clays = {};
+  const T = window.WindTunnel3D, M = window.WindTunnelMove, out = document.getElementById("out"), clays = {};
   const clayOf = (k) => clays[k] || (clays[k] = T.compile(T.SHAPES[k]));
-  function setup(name, n, pitch, yaw) {
+  // still: wheels, propeller and engines stand; otherwise they work, as on the page
+  function setup(name, n, pitch, yaw, still) {
     const g = T.grid(n), s = T.SHAPES[name], pose = T.pose(s, pitch === undefined ? s.pitch : pitch, yaw);
-    return { g, built: T.buildMask(g, T.voxelize(g, clayOf(name), pose), !!s.floor, T.middles(s, pose)) };
+    return { g, built: M.drive(g, T.buildMask(g, T.voxelize(g, clayOf(name), pose), !!s.floor, T.middles(s, pose)), s, pose, !still) };
   }
   async function device(pref) {
     const ad = await navigator.gpu.requestAdapter({ powerPreference: pref || "high-performance" }), half = ad.features.has("shader-f16");
@@ -21,7 +22,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   }
   // runs `heights` tunnel heights of wind and averages the coefficients over the last part
   async function measure(D, name, o) {
-    const { g, built } = setup(name, o.n, o.pitch, o.yaw), S = await T.createGpu(D.dev, g, o.half === undefined ? D.half : o.half), u0 = o.u0 || 0.08;
+    const { g, built } = setup(name, o.n, o.pitch, o.yaw, o.still), S = await T.createGpu(D.dev, g, o.half === undefined ? D.half : o.half), u0 = o.u0 || 0.08;
     S.setFlow(u0, o.nu || u0 * built.size * g.n / o.Re); S.setShape(built, true);
     const total = Math.round(o.heights * g.n / u0), chunk = Math.max(2, Math.round(3e7 / g.N)), F = new Array(3 + 2 * built.ends.length).fill(0), t0 = performance.now();
     let k = 0, peak = 0;
@@ -35,7 +36,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     }
     const secs = (performance.now() - t0) / 1000;
     S.destroy();
-    return { cd: F[0] / k, cl: F[1] / k, cz: F[2] / k, each: F.slice(3).map((v) => v / k), area: built.area, peak, D: built.size * g.n, mlups: g.N * S.steps / secs / 1e6, secs };
+    return { cd: F[0] / k, cl: F[1] / k, cz: F[2] / k, each: F.slice(3).map((v) => v / k), area: built.area, thrust: built.thrust, jet: built.jet, wheels: built.wheels, peak, D: built.size * g.n, mlups: g.N * S.steps / secs / 1e6, secs };
   }
   // the same start on both sides, compared number by number
   async function compare(D, name, n, steps, half) {
@@ -211,6 +212,23 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     say((failed ? failed + " FAILED" : "All checks passed") + ", " + ((performance.now() - t0) / 1000).toFixed(0) + " s");
   }
 
+  // What turns and what blows: wheels, propeller, engines, each against the same shape with everything at rest.
+  async function moves(say, grids) {
+    const D = await device(), t0 = performance.now(); let failed = 0;
+    const test = (ok, name, what) => { if (!ok) failed++; say((ok ? "PASS  " : "FAIL  ") + name + "   " + JSON.stringify(what)); };
+    say("Card: " + D.name);
+    T.SHAPES.wheel1 = { floor: true, hidden: true, color: "#ffffff", parts: [{ k: "disc", at: [0, 0.12, 0], size: [0.12, 0.12, 0.05], edge: 0.012 }] };
+    for (const n of grids) {
+      const wind = { n, u0: 0.081, nu: 2.76e-5 * n, heights: n < 96 ? 7 : 5 }, told = (r) => ({ cd: f3(r.cd), cl: f3(r.cl), side: f3(r.cz), each: r.each.map(f3), thrust: f3(r.thrust), jet: r.jet && r.jet.map(f3) });
+      for (const name of ["wheel1", "car", "racer", "truck"]) {
+        const a = await measure(D, name, { ...wind, still: true }), b = await measure(D, name, wind);
+        test(true, n + "  " + name + ": at rest and at work", [told(a), told(b)]);
+      }
+    }
+    delete T.SHAPES.wheel1;
+    say((failed ? failed + " FAILED" : "All checks passed") + ", " + ((performance.now() - t0) / 1000).toFixed(0) + " s");
+  }
+
   // Expert mode: far beyond the sliders nothing may blow up, and the wind may change from one end to the other at once.
   async function limits(say, grids) {
     const D = await device(), t0 = performance.now(), { lattice } = window.WindTunnelSim;
@@ -265,10 +283,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     if (btn) btn.disabled = true;
     out.textContent = "";
     const say = (line) => { out.textContent += line + "\n"; console.log(line); };
-    try { if (!navigator.gpu) throw new Error("this browser has no WebGPU"); if (hash[0] === "quiz") await quiz(say, hash.length > 1 ? hash.slice(1).map(Number) : [48, 64]); else if (hash[0] === "limits") await limits(say, hash.length > 1 ? hash.slice(1).map(Number) : [64]); else if (hash[0] === "forces") await forces(say, hash.length > 1 ? hash.slice(1).map(Number) : [48, 64]); else await all(say); } catch (e) { say("FAIL  " + (e.stack || e)); }
+    try { if (!navigator.gpu) throw new Error("this browser has no WebGPU"); if (hash[0] === "quiz") await quiz(say, hash.length > 1 ? hash.slice(1).map(Number) : [48, 64]); else if (hash[0] === "limits") await limits(say, hash.length > 1 ? hash.slice(1).map(Number) : [64]); else if (hash[0] === "forces") await forces(say, hash.length > 1 ? hash.slice(1).map(Number) : [48, 64]); else if (hash[0] === "moves") await moves(say, hash.length > 1 ? hash.slice(1).map(Number).filter(Boolean) : [48, 64]); else await all(say); } catch (e) { say("FAIL  " + (e.stack || e)); }
     console.log("END"); if (btn) btn.disabled = false;
   }
   if (btn) btn.addEventListener("click", go);
-  if (hash[0] === "auto" || hash[0] === "quiz" || hash[0] === "limits" || hash[0] === "forces") go();      // for a run from the command line, the lines go to the console
+  if (["auto", "quiz", "limits", "forces", "moves"].includes(hash[0])) go();      // for a run from the command line, the lines go to the console
   window.verify3d = { T, device, measure, compare, setup, go };
 })();

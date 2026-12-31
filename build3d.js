@@ -32,22 +32,26 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const nameOf = (id) => "my" + id, title = (e) => e.name || fill("clay_name", { n: e.id });
     const entry = (key) => list.find((e) => nameOf(e.id) === key) || (guest && nameOf(guest.id) === key ? guest : null);
     let rimming = false, rim = -1, both = true;              // the edges can be touched; the chosen one, -1: all of them; its partner on the other side goes along
+    let sized = false;                                        // the visitor has said how long the open one is in reality
     let guest = null;                                         // a shape from a link that there was no room to keep
 
     /* ---------------- memory ---------------- */
     let warned = false;
     function save() {
-      const text = JSON.stringify({ v: 1, list: list.map(({ id, code, name }) => ({ id, code, name: name || undefined })) });
+      const text = JSON.stringify({ v: 1, list: list.map(({ id, code, name, h, top }) => ({ id, code, name: name || undefined, h, top })) });
       store.set(KEY, text);
       if (!warned && store.get(KEY) !== text) { warned = true; say(t("clay_nosave")); }             // a private window, or the memory is full
     }
     function register(e, l) { T.SHAPES[nameOf(e.id)] = K.toShape(l); }
+    // The scale of a shape: how many metres the height of the tunnel stands for, and the wind at the end of the slider in m/s (scale.js).
+    // Nothing, when it is not known or is not a number that makes sense.
+    const scaled = (h, top) => (+h >= 1e-3 && +h <= 1e5 ? { h: +(+h).toPrecision(5), ...(+top >= 0.1 && +top <= 100 ? { top: +(+top).toPrecision(4) } : null) } : null);
     function read() {
       const found = [];
       try {
         for (const e of (JSON.parse(store.get(KEY)) || {}).list || []) {
           const l = K.decode(e.code), id = Math.floor(e.id);
-          if (l && id > 0 && found.length < MOST && !found.some((o) => o.id === id)) found.push({ id, code: e.code, name: K.called(e.name), l });
+          if (l && id > 0 && found.length < MOST && !found.some((o) => o.id === id)) found.push({ id, code: e.code, name: K.called(e.name), l, ...scaled(e.h, e.top) });
         }
       } catch { /* nothing saved, or not by us */ }
       return found;
@@ -55,7 +59,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     // The list from the browser's memory. What is being built here is newer than what is written there.
     function sync() {
       const was = list, next = read();
-      list = next.map(({ id, code, name, l }) => { const o = was.find((e) => e.id === id); if (o && (o === open || o.code === code)) { o.name = name; return o; } const e = { id, code, name }; register(e, l); return e; });
+      list = next.map(({ id, code, name, l, h, top }) => { const o = was.find((e) => e.id === id); if (o && (o === open || o.code === code)) { Object.assign(o, { name, h, top }); return o; } const e = { id, code, name, h, top }; register(e, l); return e; });
       if (open && !list.includes(open)) list.push(open);
     }
     sync();
@@ -74,7 +78,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const pose = () => ({ pitch: env.ctl.pitch, yaw: env.ctl.yaw });
     function make(l, copy) {                                  // copy: of the shape in the tunnel, so it stays as it was turned
       if (list.length >= MOST) { say(fill("clay_full", { n: MOST })); return false; }
-      const e = { id: nextId(), code: K.encode(l) }, from = env.ctl.shape;
+      const from = env.ctl.shape, now = env.scale(), e = { id: nextId(), code: K.encode(l), ...(copy ? scaled(now.h, now.top) : null) };
       list.push(e); register(e, l);
       env.pick(nameOf(e.id), copy ? pose() : null);
       begin(e, from);
@@ -82,7 +86,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       return true;
     }
     function begin(e, from) {
-      open = e; born = from; lump = K.decode(e.code); log = K.history(e.code); sel = -1; side = 1; adding = false; rimming = false; rim = -1; say("");
+      open = e; born = from; lump = K.decode(e.code); log = K.history(e.code); sel = -1; side = 1; adding = false; rimming = false; rim = -1; sized = false; say("");
       register(e, lump);
       env.reload(); env.focus(true); ui();
       tip(store.get(KEY + ".seen") ? "" : "clay_tip");
@@ -93,7 +97,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       const look = sheet.on ? { yaw: sketching.view.yaw, pitch: sketching.view.pitch } : null;
       if (look) { sheet.close(); sketching = null; }
       flush(); cancel();
-      const e = open, from = born, untouched = born && !log.back && !log.forth && !e.name;
+      const e = open, from = born, untouched = born && !log.back && !log.forth && !e.name && !sized;
       open = null; born = null; sel = -1; adding = false; rimming = false; rim = -1; el("knobs").hidden = true; env.glow(-1); env.focus(false, look); tip("");
       if (untouched) { list = list.filter((o) => o !== e); env.pick(from, pose()); delete T.SHAPES[nameOf(e.id)]; }       // nothing was changed, so there is nothing to keep
       save(); ui(); tiles();
@@ -453,7 +457,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     }
 
     /* ---------------- buttons, sliders, list ---------------- */
-    const REAL = { unit: "mm", digits: 1, get: (v) => v, set: (r) => r }, mm = (v) => num(v, v < 9.95 ? 1 : 0) + " mm";
+    const REAL = host.lengthOf(env.S), mm = host.lengthSay(REAL);       // hundredths of the tunnel, said in the units of its scale
     const sizes = ["len", "hgt", "wid"].map((k, a) => host.slider("in3-" + k, "out3-" + k, mm, REAL, (v) => {
       if (!open || sel < 0) return;
       K.resize(lump, sel, K.lies(lump.parts[sel])[a], v / 2 / MM); changed(); numbers(); later();
@@ -565,7 +569,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     // A name as it stands in a link. Signs that programs cut off at the end of a link are written as numbers too.
     const packed = (name) => encodeURIComponent(name).replace(/[!'()*.~_-]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
     const unpacked = (text) => { try { return K.called(decodeURIComponent(text || "")); } catch { return ""; } };
-    const linkOf = (e) => location.origin + location.pathname + "#3d=" + e.code + (e.name ? "&n=" + packed(e.name) : "");
+    const linkOf = (e) => location.origin + location.pathname + "#3d=" + e.code + (e.name ? "&n=" + packed(e.name) : "") + (e.h ? "&s=" + e.h + (e.top ? "," + e.top : "") : "");
     // and in the name of a file
     const plain = (name) => name.normalize("NFD").replace(/\p{M}/gu, "").replace(/ł/g, "l").replace(/Ł/g, "L").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     const fileOf = (e) => "wind-tunnel-" + (plain(e.name || "") || (host.lang === "pl" ? "ksztalt-" : "shape-") + e.id) + ".json";
@@ -579,7 +583,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     /* ---------------- files ---------------- */
     // A shape in a file is the same text as in a link, so a file from today will open in every later version too.
     function download(which, name) {
-      const text = JSON.stringify({ app: "Wind Tunnel", page: "https://tunnel.gamestheory.org/", format: FORMAT, v: 1, shapes: which.map((e) => (e.name ? { name: e.name, code: e.code } : e.code)) }, null, 1) + "\n";
+      const text = JSON.stringify({ app: "Wind Tunnel", page: "https://tunnel.gamestheory.org/", format: FORMAT, v: 1, shapes: which.map((e) => (e.name || e.h ? { name: e.name || undefined, code: e.code, h: e.h, top: e.top } : e.code)) }, null, 1) + "\n";
       const url = URL.createObjectURL(new Blob([text], { type: "application/json" })), a = document.createElement("a");
       a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 30000);
@@ -589,9 +593,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     function codesIn(text) {
       try {
         const o = JSON.parse(text), rows = Array.isArray(o) ? o : o.shapes || o.list || [];
-        if (rows.length) return Array.from(rows, (r) => (r && typeof r === "object" ? { code: r.code, name: K.called(r.name) } : { code: r, name: "" }));
+        if (rows.length) return Array.from(rows, (r) => (r && typeof r === "object" ? { code: r.code, name: K.called(r.name), ...scaled(r.h, r.top) } : { code: r, name: "" }));
       } catch { /* not JSON */ }
-      const links = [...text.matchAll(/#3d=([\w-]+)(?:&(?:amp;)?n=([\w%]*))?/g)].map((m) => ({ code: m[1], name: unpacked(m[2]) }));
+      const links = [...text.matchAll(/#3d=([\w-]+)(?:&(?:amp;)?n=([\w%]*))?(?:&(?:amp;)?s=([\d.]+)(?:,([\d.]+))?)?/g)].map((m) => ({ code: m[1], name: unpacked(m[2]), ...scaled(m[3], m[4]) }));
       return links.length ? links : /^\s*[\w-]{20,12000}\s*$/.test(text) ? [{ code: text.trim(), name: "" }] : [];
     }
     async function load(all) {
@@ -603,15 +607,16 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       for (const f of [...files].slice(0, 20)) {
         let codes = [];
         try { if (f.size <= 1e6) codes = codesIn(await f.text()); } catch { /* the file cannot be read */ }
-        for (const { code: c, name } of codes.slice(0, 500)) {
+        for (const { code: c, name, h, top } of codes.slice(0, 500)) {
           const l = K.decode(c), code = l && K.encode(l);
           if (!l) { bad++; continue; }
-          if (seen.has(code)) continue;
-          seen.add(code);
-          const old = list.find((e) => e.code === code);
+          const key = code + " " + (h || "");
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const old = known(code, h, top);
           if (old) { same++; show = show || old; if (name && !old.name) { old.name = name; called++; } continue; }
           if (list.length >= MOST) { full++; continue; }
-          const e = { id: nextId(), code, name };
+          const e = { id: nextId(), code, name, ...scaled(h, top) };
           register(e, l); list.push(e); if (!got++) show = e;
         }
       }
@@ -634,15 +639,21 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       save(); env.pick("car"); delete T.SHAPES[nameOf(e.id)]; tiles(); ui(); announce(t("a_clay_dropped"));
       el("clay-new").focus({ preventScroll: true });
     }
+    // The same shape on the list already? Another size makes it another shape; one that has none yet takes the size that came.
+    function known(code, h, top) {
+      const all = list.filter((o) => o.code === code), e = !h ? all[0] : all.find((o) => o.h && Math.abs(o.h / h - 1) < 0.01) || all.find((o) => !o.h);
+      if (e && h && !e.h) { Object.assign(e, scaled(h, top)); save(); }
+      return e;
+    }
     // A shape that came with a link.
-    function receive(code, text) {
+    function receive(code, text, h, top) {
       const l = K.decode(code);
       if (!l) { say(t("clay_bad")); return false; }
       stop(true);
       const clean = K.encode(l), name = unpacked(text);
-      let e = list.find((o) => o.code === clean);
+      let e = known(clean, h, top);
       if (e && name && !e.name) { e.name = name; save(); }
-      if (!e) { e = { id: nextId(), code: clean, name }; register(e, l); if (list.length < MOST) { list.push(e); save(); } else guest = e; }
+      if (!e) { e = { id: nextId(), code: clean, name, ...scaled(h, top) }; register(e, l); if (list.length < MOST) { list.push(e); save(); } else guest = e; }
       tiles(); env.pick(nameOf(e.id)); say(t(e === guest ? "clay_guest" : "clay_got"));
       return true;
     }
@@ -675,6 +686,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       get on() { return !!open; }, get busy() { return !!grab; }, get adding() { return adding; }, get sel() { return open ? sel : -1; }, get lump() { return lump; }, get list() { return list; }, get sheet() { return sheet; }, get body() { return body; },
       get rimming() { return rimming; }, get rim() { return rim; }, get both() { return both; }, get models() { return models; },
       down, drag, drop, cancel, yields, place, start, stop, undo, redo, receive, ui, make: () => make(K.fresh(), null),
+      // How large the visitor's own shapes are in reality. long: the length in metres, len: the same in heights of the tunnel.
+      scaleOf(key) { const e = entry(key), O = host.scales.OWN; return e ? { h: e.h || O.h, top: e.top || O.top / 3.6 } : models.scaleOf(key); },
+      setLong(key, long, len) { const e = entry(key); if (!e) { models.setLong(key, long, len); return; } Object.assign(e, scaled(long / len, e.top)); if (e === open) sized = true; save(); env.rescaled(); },
       tapAway() {
         if (!open || adding || sheet.on || (rimming && onClay)) return;
         flush();

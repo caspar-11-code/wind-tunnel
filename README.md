@@ -34,10 +34,17 @@ theme. Part of [gamestheory.org](https://gamestheory.org).
   through the air, turn the shape to the wind. The geese take turns in front, because the leader gets
   tired. It runs on the graphics card and
   needs a browser with WebGPU. Without it the other tabs work as usual.
+- **Your own shapes** (in the 3D tab): start from a lump of clay or open any ready-made shape
+  and remodel it. Drag a part, stretch it by its knobs, press Add and touch the clay to grow
+  a new ball, keep both sides alike with the mirror, undo as much as you like. The wind
+  blows all the time, so you see what each change does. Up to 12 shapes stay in your
+  browser, and a link holds a whole shape, so you can send it without any server.
 
 Keyboard: `Space` pause, `D` draw, `E` erase, `M` move (then the arrow keys, with
 `Shift` in bigger steps), `R` restart the flow. In 3D: arrow keys look around, `+`
-and `-` zoom, `0` brings the view back.
+and `-` zoom, `0` brings the view back. With the clay open: `.` and `,` choose a part, then
+the arrow keys and `Page Up`, `Page Down` move it, `Tab` goes to the knobs that stretch it,
+`N` adds a ball, `Delete` takes the part away, `Ctrl`+`Z` undoes, `Escape` lets go.
 
 ## The physics
 
@@ -94,6 +101,12 @@ once, picks a grid and drops to a coarser one when the picture is not smooth.
   that moves with the wind.
 - Shapes are built from soft parts that melt into each other, like clay. The grid
   and the picture come from the same description.
+- Your own shapes are made of the same clay, up to 48 parts. The picture follows the finger
+  in every frame and only the part of the skin that changed is made again. The air gets the
+  new shape a few times a second, and the exact one when you let go.
+- A shape in the browser or in a link is a short text of its own format (`clay3d.js`). Old
+  links have to open for ever, so `tools/clay-links.json` keeps a few for the tests. The
+  browser does not send the part of an address after the `#`.
 - Drag and lift are the momentum the air gives to the surface, per frontal area. The
   force in the brackets is for air of 1.2 kg/m³.
 - Across a gap one cell wide between two walls the air stands still. Without this rule it
@@ -124,6 +137,8 @@ compares shapes and does not predict the drag of a real car.
 | `sim3d.js` | the 3D solver (WebGPU, with a small twin on the processor for tests) and the 3D shapes |
 | `view3d.js` | the 3D picture, camera, controls and choice of the grid; loaded with `sim3d.js` when the tab is opened |
 | `loose3d.js` | what moves by itself: the cow's tail, udder and tongue (about 40 points on strings, a quarter of a millisecond per frame) and the geese taking turns |
+| `clay3d.js` | clay as numbers: parts, limits, mirror, the text of a shape, the skin that is made again piece by piece. No page needed, so Node tests it |
+| `build3d.js` | the clay workshop: gestures, knobs, keys, the list of your own shapes, links |
 | `i18n.js` | every text in English and Polish |
 | `theme.js` | sets the dark or light theme before the page is drawn |
 | `styles.css` | layout and both themes |
@@ -131,8 +146,9 @@ compares shapes and does not predict the drag of a real car.
 | `tools/verify-wide.js` | runs the 2D solver through the wide ranges of expert mode, from honey to 100 m/s in water |
 | `tools/verify-3d.js` | checks the 3D solver and shapes on the processor |
 | `tools/verify-loose.js` | checks that the dangling parts do not stretch, sink into the body, stop moving or cost much time |
+| `tools/verify-clay.js` | builds at random for hundreds of steps and checks that the skin is closed, that made in pieces it is the same as made at once, that undo and the text of a shape bring back the same clay; opens the old links from `tools/clay-links.json` |
 | `tools/verify-3d.html` | checks the 3D solver on the graphics card, against the processor and for drag and lift; with `#quiz` every 3D question and task, with `#limits` the wide ranges of expert mode |
-| `tools/verify-ui.js` | uses the page like a visitor: layout, mouse, touch, keys, typing, the 3D tab, questions and tasks |
+| `tools/verify-ui.js` | uses the page like a visitor: layout, mouse, touch, keys, typing, the 3D tab, the clay, questions and tasks |
 | `tools/bench-3d/` | the early speed test that decided whether 3D makes sense |
 | `404.html` | the page for addresses that do not exist, with its own `404.css` and `404.js` |
 
@@ -152,7 +168,7 @@ node tools/verify-quiz.js
 node tools/verify-wide.js
 ```
 
-After a change in the 3D tunnel run these three (about a minute each at most), and open
+After a change in the 3D tunnel run these four (a minute or two each at most), and open
 `tools/verify-3d.html` from the local server in a browser with WebGPU. After a change in
 the 3D questions or tasks open `tools/verify-3d.html#quiz` too, after a change in the solver
 also `tools/verify-3d.html#limits`:
@@ -160,12 +176,14 @@ also `tools/verify-3d.html#limits`:
 ```
 node tools/verify-3d.js
 node tools/verify-loose.js
+node tools/verify-clay.js
 node tools/verify-ui.js
 ```
 
 `verify-ui.js` also checks the layout of the whole page, so it is worth running after
 any change of the look. It needs Node 22 and Chrome. One part alone:
-`node tools/verify-ui.js tasks` (or `layout`, `gestures`, `life`, `expert`).
+`node tools/verify-ui.js tasks` (or `layout`, `gestures`, `life`, `expert`, `clay`).
+`node tools/verify-clay.js 7` runs another random series.
 
 ## License
 

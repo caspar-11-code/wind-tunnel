@@ -126,6 +126,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       flush(); K.mirror(lump, sel, yes, side); side = 1;
       register(open, lump); env.reload(); choose(sel); commit(); announce(t(yes ? "a_clay_twin" : "a_clay_alone"));
     }
+    // Armed, the next press on the clay grows a ball there. The knobs step aside, or a press on the middle of the chosen part would move it.
     function arm(yes) {
       adding = yes && !!open;
       if (adding && lump.parts.length >= K.MOST) { adding = false; say(fill("clay_most", { n: K.MOST })); }
@@ -277,6 +278,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     function ui() {
       const p = open && sel >= 0 ? lump.parts[sel] : null, mine = entry(env.ctl.shape), press = (id, v) => { el(id).setAttribute("aria-pressed", String(v)); el(id).classList.toggle("is-on", v); };
       document.getElementById("stage").toggleAttribute("data-build", !!open);
+      el("knobs").classList.toggle("is-armed", adding);
       el("claybar").hidden = !open; el("clay-panel").hidden = !open; el("clay-pick").hidden = !!open;
       el("grp3-shape").textContent = t(open ? "clay" : "grp_shape");
       el("clay-own").hidden = !mine || !!open;

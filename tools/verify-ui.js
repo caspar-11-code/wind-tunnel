@@ -181,6 +181,7 @@ async function clay({ send, run, size, open, enter3d, errors }) {
   const cells = () => run(`await new Promise((r) => setTimeout(r, 250)); return __wt.three.debug.body.area`), before = await cells();
   a = b; p = await run(`const r = document.getElementById("clay-add").getBoundingClientRect(); return [r.x + 9, r.y + 9]`); await mouse("mousePressed", p); await mouse("mouseReleased", p); await sleep(80);
   const armed = await run(`return __wt.three.shop.adding && document.getElementById("clay-add").getAttribute("aria-pressed") === "true" && !document.getElementById("clay-tip").classList.contains("is-hidden")`);
+  const inWay = await run(`const r = document.querySelector('[data-knob="c"]').getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).id`); check("clay: the knobs step aside when a ball is to be added", inWay === "view3d", inWay);
   const c0 = a.parts[0]; p = await at([c0.at[0], c0.at[1] + c0.size[1] * 0.8, c0.size[2] * 0.6]); await drag(p, [p[0], p[1] - 60]); b = await now();
   check("clay: Add, then one press on the clay grows a ball and carries it", armed && b.parts.length === 2 && b.sel === 1 && b.parts[1].at[1] > c0.at[1] + c0.size[1] * 0.8 && !(await run("return __wt.three.shop.adding")), b);
   check("clay: the air sees the new part", (await cells()) > before * 1.02);

@@ -1620,7 +1620,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     touched() { el("hint3").classList.add("is-hidden"); store.set("gt.tunnel.3d.seen", "1"); },
     fail(why) { three = null; loading3d = null; opening++; clear3d(); tell3d(why); },
   };
-  const FILES3 = [["WindTunnel3D", "sim3d.js?v=6"], ["WindTunnelLoose", "loose3d.js?v=4"], ["WindTunnelClay", "clay3d.js?v=1"], ["WindTunnelBuild", "build3d.js?v=1"], ["WindTunnel3DView", "view3d.js?v=6"]];
+  const FILES3 = [["WindTunnel3D", "sim3d.js?v=7"], ["WindTunnelLoose", "loose3d.js?v=4"], ["WindTunnelClay", "clay3d.js?v=1"], ["WindTunnelBuild", "build3d.js?v=1"], ["WindTunnel3DView", "view3d.js?v=7"]];
   function load(src) {
     return new Promise((ok, no) => {
       const s = document.createElement("script");

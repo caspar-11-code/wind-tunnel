@@ -207,7 +207,8 @@ h1, h2, h3, p { margin: 0; }
 .view[data-cur="add"] { cursor: copy; }
 .knobs { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .knobs[hidden] { display: none; }
-.knobs.is-held .knob { pointer-events: none; }
+.knobs.is-held .knob, .knobs.is-armed .knob { pointer-events: none; }
+.knobs.is-armed { opacity: .3; }
 .knob { position: absolute; left: 0; top: 0; width: 40px; height: 40px; margin: -20px 0 0 -20px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--on-solid); pointer-events: auto; touch-action: none; cursor: grab; display: grid; place-items: center; }
 .knob[hidden] { display: none; }
 .knob::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; background: var(--solid); border: 2px solid #ffffff; box-shadow: 0 1px 5px rgba(0, 0, 0, 0.45); transition: inset .12s; }

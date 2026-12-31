@@ -46,6 +46,11 @@ theme. Part of [gamestheory.org](https://gamestheory.org).
   browser. A switch puts a shape on the road or into the air. Give it a name if you like.
   A link holds a whole shape with its name, and a file holds one shape or the whole list,
   so you can send or keep them without any server.
+- **Edges**: touch one edge of a piece and pull it to make it round or sharp, alone, together with
+  its partner on the other side, or all at once.
+- **Models from files** (in the 3D tab): drop in an STL, OBJ or GLB, for example from Blender, a CAD program or
+  a scanning app. Turn it in quarters, set its size, put it on the road or into the air. A mesh with holes still
+  works. The file never leaves your device, and up to 8 models stay in your browser.
 - **Drawing in 3D**: the camera looks straight from the side, from above or from the front, and
   you draw on the picture or choose a ready outline. The drawing is then pulled out into a body or turned around its
   middle line, like on a lathe. Expert mode adds corners put down by tapping, several outlines
@@ -55,7 +60,7 @@ Keyboard: `Space` pause, `D` draw, `E` erase, `M` move (then the arrow keys, wit
 `Shift` in bigger steps), `R` restart the flow. In 3D: arrow keys look around, `+`
 and `-` zoom, `0` brings the view back. With the clay open: `.` and `,` choose a part, then
 the arrow keys and `Page Up`, `Page Down` move it, `Tab` goes to the knobs that stretch it,
-`N` adds a part, `Delete` takes the part away, `Ctrl`+`Z` undoes, `Escape` lets go. On the
+`N` adds a part, `E` opens the edges (`.` and `,` choose one, the arrows make it rounder or sharper), `Delete` takes the part away, `Ctrl`+`Z` undoes, `Escape` lets go. On the
 drawing pad `Enter` makes the body, `Backspace` takes back a step, `Escape` leaves.
 
 ## The physics
@@ -127,8 +132,15 @@ once, picks a grid and drops to a coarser one when the picture is not smooth.
   browser does not send the part of an address after the `#`.
 - Drag and lift are the momentum the air gives to the surface, per frontal area. The
   force in the brackets is for air of 1.2 kg/m³.
-- Across a gap one cell wide between two walls the air stands still. Without this rule it
-  bounced there for ever and shifted the drag of the racing car.
+- Across a gap one cell wide between two walls the air stands still, and no air passes aslant
+  where two cells touch only along an edge. Without these rules it bounced there for ever.
+- Every edge of a piece of clay can have a rounding of its own, from sharp to as round as the piece allows.
+- A model from a file becomes a field of distances with 256 steps per tunnel height, one for each
+  grid. Whether a point is inside is decided by a vote of rays in six directions, so a mesh with holes or with
+  faces turned the wrong way still makes a solid body. Walls thinner than a cell get about one cell of thickness.
+  Limits: 200 MB, 3 million triangles, and above 400,000 the model is simplified. Compressed GLB (Draco, Meshopt) is not read.
+- The wings of the racing car press it onto the road, on every grid. A real one is pressed down much
+  harder, because its floor runs just above the asphalt, and the grid cannot show that gap.
 - The force is the mean of the last two steps. In thin air it swings from step to step, on
   the coarsest grid by up to 44%.
 - Several bodies at once (the geese, the pairs in the quiz) are measured one by one.
@@ -158,7 +170,9 @@ compares shapes and does not predict the drag of a real car.
 | `view3d.js` | the 3D picture, camera, controls and choice of the grid; loaded with the other 3D files when the tab is opened |
 | `loose3d.js` | what moves by itself: the cow's tail, udder and tongue (about 40 points on strings, a quarter of a millisecond per frame) and the geese taking turns |
 | `clay3d.js` | clay as numbers: parts, limits, mirror, the text of a shape, the skin that is made again piece by piece. No page needed, so Node tests it |
-| `build3d.js` | the clay workshop: gestures, knobs, keys, bodies, the list of your own shapes, links and files |
+| `build3d.js` | the clay workshop: gestures, knobs, keys, bodies, single edges, the list of your own shapes, links and files |
+| `model3d.js` | models from files: reads STL, OBJ and GLB, tells inside from outside, prepares the shape for every grid. The same file is a web worker, a script of the page and a Node module |
+| `load3d.js` | models from files in the page: tiles, the panel (turn, size, unit, road or air), the browser's memory (IndexedDB) |
 | `pad3d.js` | the drawing pad over the 3D picture: strokes, corners, ready outlines, moving points |
 | `i18n.js` | every text in English and Polish |
 | `theme.js` | sets the dark or light theme before the page is drawn |
@@ -168,8 +182,9 @@ compares shapes and does not predict the drag of a real car.
 | `tools/verify-3d.js` | checks the 3D solver and shapes on the processor |
 | `tools/verify-loose.js` | checks that the dangling parts do not stretch, sink into the body, stop moving or cost much time |
 | `tools/verify-clay.js` | builds at random for hundreds of steps and checks that the skin is closed, that made in pieces it is the same as made at once, that undo and the text of a shape bring back the same clay; opens the old links from `tools/clay-links.json` |
-| `tools/verify-3d.html` | checks the 3D solver on the graphics card, against the processor and for drag and lift; with `#quiz` every 3D question and task, with `#limits` the wide ranges of expert mode |
-| `tools/verify-ui.js` | uses the page like a visitor: layout, mouse, touch, keys, typing, the 3D tab, the clay, drawings, names and files, questions and tasks |
+| `tools/verify-model.js` | makes STL, OBJ and GLB files of known bodies and reads them back: holes, faces turned the wrong way, thin plates, hundreds of damaged files. `tools/model-files.js` makes the files |
+| `tools/verify-3d.html` | checks the 3D solver on the graphics card, against the processor and for drag and lift; with `#quiz` every 3D question and task, with `#limits` the wide ranges of expert mode, with `#forces` which way every shape is pushed (`#forces,96` for one grid) |
+| `tools/verify-ui.js` | uses the page like a visitor: layout, mouse, touch, keys, typing, the 3D tab, the clay, single edges, drawings, names and files, 3D models, questions and tasks |
 | `tools/bench-3d/` | the early speed test that decided whether 3D makes sense |
 | `404.html` | the page for addresses that do not exist, with its own `404.css` and `404.js` |
 
@@ -189,21 +204,22 @@ node tools/verify-quiz.js
 node tools/verify-wide.js
 ```
 
-After a change in the 3D tunnel run these four (a minute or two each at most), and open
+After a change in the 3D tunnel run these five (a minute or two each at most), and open
 `tools/verify-3d.html` from the local server in a browser with WebGPU. After a change in
 the 3D questions or tasks open `tools/verify-3d.html#quiz` too, after a change in the solver
-also `tools/verify-3d.html#limits`:
+or in a shape also `tools/verify-3d.html#limits` and `#forces`:
 
 ```
 node tools/verify-3d.js
 node tools/verify-loose.js
 node tools/verify-clay.js
+node tools/verify-model.js
 node tools/verify-ui.js
 ```
 
 `verify-ui.js` also checks the layout of the whole page, so it is worth running after
 any change of the look. It needs Node 22 and Chrome. One part alone:
-`node tools/verify-ui.js tasks` (or `layout`, `gestures`, `life`, `expert`, `clay`, `draw`, `own`).
+`node tools/verify-ui.js tasks` (or `layout`, `gestures`, `life`, `expert`, `clay`, `draw`, `own`, `rims`, `models`).
 `node tools/verify-clay.js 7` runs another random series.
 
 ## License

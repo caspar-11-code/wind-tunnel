@@ -1675,7 +1675,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     touched() { el("hint3").classList.add("is-hidden"); store.set("gt.tunnel.3d.seen", "1"); },
     fail(why) { three = null; loading3d = null; opening++; clear3d(); tell3d(why); },
   };
-  const FILES3 = [["WindTunnelShapes", "shapes3d.js?v=2"], ["WindTunnel3D", "sim3d.js?v=10"], ["WindTunnelLoose", "loose3d.js?v=4"], ["WindTunnelClay", "clay3d.js?v=6"], ["WindTunnelPad", "pad3d.js?v=4"], ["WindTunnelModel", "model3d.js?v=1"], ["WindTunnelLoad", "load3d.js?v=1"], ["WindTunnelBuild", "build3d.js?v=6"], ["WindTunnel3DView", "view3d.js?v=12"]];
+  const FILES3 = [["WindTunnelShapes", "shapes3d.js?v=3"], ["WindTunnel3D", "sim3d.js?v=11"], ["WindTunnelLoose", "loose3d.js?v=4"], ["WindTunnelClay", "clay3d.js?v=7"], ["WindTunnelPad", "pad3d.js?v=4"], ["WindTunnelModel", "model3d.js?v=1"], ["WindTunnelLoad", "load3d.js?v=1"], ["WindTunnelBuild", "build3d.js?v=7"], ["WindTunnel3DView", "view3d.js?v=13"]];
   host3d.mesher = { file: "mesh3d.js?v=2", needs: FILES3.slice(0, 2).map(([, src]) => src) };       // the worker that makes the fine pictures
   host3d.sums = FILES3.find(([name]) => name === "WindTunnelModel")[1];                             // and the one that reads models, in the same file as the sums
   function load(src) {

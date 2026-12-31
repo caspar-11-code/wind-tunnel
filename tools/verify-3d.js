@@ -114,6 +114,27 @@ if (!isMainThread) {
     say(near(box.mass(), m0 + 0.01, 2e-4), "closed box: no air is lost", { before: m0 + 0.01, after: box.mass() });
   }
 
+  // ---- two cells that touch only along an edge: nothing may bounce between them for ever, as it once did beside the wheels of the car
+  {
+    const g = T.grid(24), solid = new Uint8Array(g.N), at = (x, y, z) => x + g.nx * (y + g.ny * z), pocket = [8, 9, 10].flatMap((z) => [at(15, 12, z), at(16, 11, z)]);
+    for (let z = 8; z < 16; z++) for (let y = 8; y < 16; y++) for (let x = 12; x < 20; x++) solid[at(x, y, z)] = 1;
+    for (const i of pocket) solid[i] = 0;                             // open only towards the side of the tunnel, and three cells deep
+    const S = T.createCpu(g, T.buildMask(g, solid, false), { u0: 0.08, nu: 0.4 });
+    for (let s = 0; s < 400; s++) S.step();
+    const left = pocket.map((i) => Math.hypot(...S.at(i).slice(0, 3)) / 0.08); say(Math.max(...left) < 0.1, "no air bounces for ever between two cells that touch along an edge", { left });
+    const odd = [];
+    for (const name of Object.keys(SHAPES)) for (const n of [48, 64]) {
+      const s = SHAPES[name], g = T.grid(n), ps = T.pose(s, s.pitch || 0, 0), { mask, cells } = T.buildMask(g, T.voxelize(g, T.compile(s), ps), !!s.floor, T.middles(s, ps)), off = C.map((c) => c[0] + g.nx * (c[1] + g.ny * c[2])); let bad = 0;
+      for (const j of cells) for (let d = 7; d < Q; d++) {              // both ends of a slanting way have to agree whether it is open
+        const i = j - off[d], up = (m, e) => m & T.FLOOR && C[e][1] === 1;
+        if (mask[j] & T.SOLID || mask[i] & (T.SOLID | T.EDGE | T.OUT) || up(mask[j], d) || up(mask[i], T.OPP[d])) continue;
+        if ((mask[j] >> d & 1) !== (mask[i] >> T.OPP[d] & 1)) bad++;
+      }
+      if (bad) odd.push([name, n, bad]);
+    }
+    say(!odd.length, "what leaves one cell aslant arrives in the next, for every shape", { odd });
+  }
+
   // ---- drag and lift
   Promise.all(Object.keys(HEAVY).map((name) => new Promise((done) => {
     const w = new Worker(__filename, { workerData: name });

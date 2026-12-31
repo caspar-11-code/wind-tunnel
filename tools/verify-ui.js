@@ -9,7 +9,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
    with mouse, touch and keyboard. life: the 3D tab from start to stop. expert: real units and typing by hand.
    tasks: the questions and the chapter in the 3D tunnel. clay: building own shapes, the list, links.
    draw: boxes and other bodies, drawings pulled out or turned around, files. own: names, the road or the air, drawings
-   from three sides, lines of smoke, the same flow in ordinary air. rims: single edges made round. No packages needed, Node 22 or newer. */
+   from three sides, lines of smoke, the same flow in ordinary air. rims: single edges made round. models: files with
+   3D models, from the button to the browser's memory. No packages needed, Node 22 or newer. */
 "use strict";
 const { spawn } = require("child_process"), fs = require("fs"), http = require("http"), os = require("os"), path = require("path");
 const ROOT = path.join(__dirname, ".."), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -650,6 +651,78 @@ async function tasks({ run, size, open, errors }) {
   check("tasks: no errors on the page", !errors.length, errors);
 }
 
+// Models from files: the button, a drop, the panel, the browser's memory, everything that can go wrong.
+async function models({ before, run, size, open, enter3d, errors }) {
+  const F = require("./model-files.js"), b64 = (b) => Buffer.from(b).toString("base64");
+  const click = (sel) => run(`document.querySelector(${JSON.stringify(sel)}).click(); await new Promise((r) => setTimeout(r, 60))`);
+  const idle = () => run(`const m = __wt.three.shop.models; await new Promise((r) => setTimeout(r, 60)); for (let i = 0; i < 300 && m.busy; i++) await new Promise((r) => setTimeout(r, 40)); await new Promise((r) => setTimeout(r, 350)); return !m.busy`);
+  const list = (files) => `const d = new DataTransfer(); for (const [name, b] of ${JSON.stringify(files.map(([n, b]) => [n, b64(b)]))}) d.items.add(new File([Uint8Array.from(atob(b), (c) => c.charCodeAt(0))], name));`;
+  const give = async (...files) => { await run(list(files) + `const n = document.getElementById("clay-input"); n.files = d.files; n.dispatchEvent(new Event("change", { bubbles: true }))`); return idle(); };
+  const slide = async (v) => { await run(`const s = document.getElementById("in3-big"); s.value = ${v}; s.dispatchEvent(new Event("input", { bubbles: true })); await new Promise((r) => setTimeout(r, 450))`); await idle(); };
+  const now = () => run(`const D = __wt.three.debug, m = __wt.three.shop.models, e = m.entry(D.ctl.shape), id = (x) => document.getElementById(x), on = (s) => [...document.querySelectorAll(s)].filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => Object.values(b.dataset)[0]).join();
+    return { shape: D.ctl.shape, n: m.list.length, tiles: [...document.querySelectorAll(".preset--model")].map((b) => b.textContent.trim()), lit: on(".preset--model").length > 0, box: !!id("model-box").offsetParent, edit: !!id("clay-acts").offsetParent, name: id("model-name").value, len: id("out3-big").textContent, info: id("model-info").textContent.replace(/\\s/g, " "),
+      unit: on("[data-munit]"), units: !!id("model-units").offsetParent, ground: on("[data-mground]"), note: id("clay-note").textContent, area: D.body.area, pitch: id("in3-pitch").disabled, floor: e && e.stand.floor, turn: e && e.stand.turn.join(" ") }`);
+  // the area a box shows to the wind when its longest side has so many millimetres
+  const shows = (a, b, len, top = 60) => (a / top * len / 100) * (b / top * len / 100), near = (a, b, d = 0.18) => Math.abs(a / b - 1) < d;
+  await size(1280, 900, false); await open("pl");
+  if (!(await enter3d())) { check("3D starts (this check needs a browser with WebGPU)", false); return; }
+  let a = await now(); check("models: at first there is no panel and no tile", !a.box && !a.n && !a.tiles.length, a);
+
+  // ---- a brick of 60 x 20 x 10, so that every turn can be counted on the fingers
+  const brick = F.stl(F.box(60, 20, 10)); await give(["klocek_testowy-1.STL", brick]); a = await now();
+  const len = parseFloat(a.len); check("models: an STL file comes into the tunnel, longest side along the wind, in millimetres", a.n === 1 && a.lit && a.box && !a.edit && a.name === "klocek testowy-1" && a.unit === "mm" && a.units && (a.ground === "road") === a.floor && a.note.includes("klocek"), a);
+  check("models: the air meets the brick as large as it is", near(a.area, shows(20, 10, len)), [a.area, shows(20, 10, len)]);
+  check("models: the panel tells its real size and how many triangles", a.info.includes("60 × 10 × 20 mm") && a.info.includes("Trójkąty: 12.") && /mniejszy|większy|tak samo/.test(a.info), a.info);
+  await slide(50); a = await now(); check("models: the slider sets its longest side", a.len.startsWith("50") && near(a.area, shows(20, 10, 50)) && a.info.includes("1,2 razy mniejszy"), a);
+  await click('[data-mturn="1"]'); await idle(); a = await now(); check("models: turned from above it stands sideways to the wind, just as large", near(a.area, shows(60, 10, 50)) && a.len.startsWith("50"), a);
+  const was = a.turn; await click('[data-mturn="0"]'); await idle(); a = await now(); check("models: turned from the front it stands on end", near(a.area, shows(60, 10, 50)) && a.info.includes("20 × 60 × 10 mm") && a.turn !== was, a);
+  for (let i = 0; i < 3; i++) { await click('[data-mturn="0"]'); await idle(); } a = await now(); check("models: four quarter turns are none", a.turn === was && a.info.includes("20 × 10 × 60 mm"), a);
+  for (const g of ["road", "air"]) { await click(`[data-mground="${g}"]`); await idle(); } a = await now(); check("models: into the air, where it can be tilted", a.ground === "air" && !a.floor && !a.pitch, a);
+  await run('const s = document.getElementById("in3-pitch"); s.value = 10; s.dispatchEvent(new Event("input", { bubbles: true }))'); await click('[data-mground="road"]'); await idle(); a = await now();
+  check("models: and back on the road, flat again", a.ground === "road" && a.floor && a.pitch && (await run("return __wt.three.debug.ctl.pitch")) === 0, a);
+  await click('[data-munit="cm"]'); a = await now(); check("models: another unit changes only what is said", a.unit === "cm" && /600/.test(a.info) && a.info.includes("12 razy mniejszy") && near(a.area, shows(60, 10, 50)), a);
+  // several quick wishes: the last one counts
+  await run('for (const v of [30, 70, 40]) { const s = document.getElementById("in3-big"); s.value = v; s.dispatchEvent(new Event("input", { bubbles: true })); await new Promise((r) => setTimeout(r, 380)); } document.querySelector(\'[data-mturn="1"]\').click(); document.querySelector(\'[data-mturn="1"]\').click()'); await sleep(400); await idle(); a = await now();
+  check("models: of several quick wishes the last one counts", a.len.startsWith("40") && a.turn.split(" ").length === 9 && near(a.area, shows(60, 10, 40)), a);
+  const t0 = a.turn; await run('for (let i = 0; i < 6; i++) document.querySelector(\'[data-mturn="1"]\').click()'); await idle(); const t2 = (await now()).turn; await run('for (let i = 0; i < 6; i++) document.querySelector(\'[data-mturn="1"]\').click()'); await idle(); a = await now();
+  check("models: six quick quarter turns are a half turn, twelve none", a.turn === t0 && t2 !== t0, [t0, t2, a.turn]);
+
+  // ---- the name, the memory
+  await run('const f = document.getElementById("model-name"); f.focus(); f.value = "Cegła <b>"; f.dispatchEvent(new Event("input", { bubbles: true }))'); await sleep(700); a = await now(); check("models: a new name shows on the tile at once, as plain text", a.tiles[0].startsWith("Cegła") && !(await run('return !!document.querySelector(".preset--model b")')), a.tiles);
+  const obj = F.obj(F.ready("car")), glb = F.meshGlb(F.ready("jet"));
+  await run(list([["auto.obj", obj]]) + `for (const type of ["dragover", "drop"]) document.getElementById("view3d").dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: d }))`); await idle(); a = await now();
+  check("models: a file dropped on the tunnel, an OBJ in metres", a.n === 2 && a.name === "auto" && a.unit === "m" && a.floor, a);
+  await give(["samolot.glb", glb]); a = await now(); check("models: a GLB is always in metres, the airliner stays in the air", a.n === 3 && a.name === "samolot" && !a.units && !a.floor && /\d mm/.test(a.info), a);
+  await open("en"); await enter3d(); await sleep(500); a = await now(); check("models: after a new visit all three are still in the list, none in the tunnel", a.n === 3 && a.tiles[0].startsWith("Cegła") && a.shape === "car" && !a.box, a);
+  await click(".preset--model"); await idle(); a = await now(); check("models: and come back as they were left", a.len.startsWith("40") && a.unit === "cm" && a.ground === "road" && near(a.area, shows(60, 10, 40)) && a.info.includes("Triangles: 12."), a);
+  await click("#btn-lang"); a = await now(); check("models: the panel follows the language", a.info.includes("Trójkąty: 12."), a.info); await click("#btn-lang");
+  await click('[data-shape3="car"]'); a = await now(); check("models: a ready shape puts the panel away", !a.box && a.edit && !a.lit, a);
+
+  // ---- files that cannot be read
+  const bad = async (name, bytes, word) => { await give([name, bytes]); const r = await now(); return r.n === 3 && r.note.includes(name) && r.note.includes(word) && !r.box ? null : [name, r.note, r.n]; };
+  const json = (o) => F.glb(o, []), wrong = [await bad("a.step", Buffer.from("ISO-10303-21;"), "STL, OBJ or GLB"), await bad("b.stl", brick.subarray(0, 40), "damaged"), await bad("c.obj", Buffer.from("hello"), "no surface"), await bad("d.glb", brick, "damaged"),
+    await bad("e.glb", json({ asset: { version: "2.0" }, extensionsRequired: ["KHR_draco_mesh_compression"] }), "compress")].filter(Boolean);
+  check("models: a file that cannot be read is refused with a reason, and nothing else changes", !wrong.length, wrong);
+  await give(["farby.mtl", Buffer.from("newmtl a\nKd 1 0 0\n")]); a = await now(); check("models: colours alone are not a model", a.note.includes("OBJ") && a.n === 3, a.note);
+  await give(["x.stl", brick.subarray(0, 30)], ["dobry.stl", brick]); a = await now(); check("models: a good file beside a bad one is still taken", a.n === 4 && a.name === "dobry" && a.note.includes("x.stl"), a);
+  await give(["f.stl", brick], ["g.stl", brick], ["h.stl", brick], ["i.stl", brick], ["j.stl", brick]); a = await now(); check("models: the list ends at eight and says so", a.n === 8 && a.note.includes("8"), a);
+
+  // ---- the layout with the longest texts, then deleting
+  const worse = []; for (const [w, h] of [[320, 640], [360, 740], [412, 915], [768, 1024], [901, 900], [1280, 800], [640, 360], [844, 390]]) { await size(w, h, w < 1000); await sleep(90); const r = await run(LAYOUT + ""); if (r) worse.push([w, h, r]); }
+  check("models: the panel fits on every screen", !worse.length, worse); await size(1280, 900, false);
+  const key = (await now()).shape; await click("#model-drop"); a = await now(); check("models: Delete asks once more", a.n === 8 && (await run('return document.getElementById("model-drop").classList.contains("is-sure")')), a); await click("#model-drop"); await sleep(200); a = await now();
+  check("models: and then takes it away, the car is in the tunnel", a.n === 7 && a.shape === "car" && !a.box && (await run(`return !WindTunnel3D.SHAPES[${JSON.stringify(key)}]`)), a);
+  await run('document.querySelector(\'[data-mturn="1"]\').click(); [...document.querySelectorAll(".preset--model")].at(-1).click(); document.querySelector(".preset--model").click()'); await idle(); a = await now(); check("models: two tiles pressed quickly, the second one is shown", a.tiles[0].startsWith(a.name) && a.name.startsWith("Cegła"), a);
+  await run('document.getElementById("privacy-clear").click()'); await sleep(400); a = await now(); check("models: clearing the local data takes the models too", a.n === 0 && a.shape === "car" && !a.tiles.length, a);
+  await open("en"); await enter3d(); await sleep(400); check("models: for good", (await now()).n === 0);
+
+  // ---- a browser without a memory and without workers
+  await before('Object.defineProperty(window, "indexedDB", { get() { throw new Error("blocked"); } }); window.Worker = function () { throw new Error("blocked"); };');
+  await open("en"); await enter3d(); await give(["klocek.stl", brick]); a = await now(); check("models: without a memory and without workers the model still flies, and the page says it will not be kept", a.n === 1 && a.box && near(a.area, shows(20, 10, parseFloat(a.len))), a);
+  await click('[data-shape3="car"]'); await click(".preset--model"); await idle(); await click('[data-mturn="1"]'); await idle(); a = await now(); check("models: and can be turned and chosen again", a.box && near(a.area, shows(60, 10, parseFloat(a.len))), a);
+  check("models: no errors on the page", !errors.length, errors);
+}
+
 (async () => {
   if (!CHROME) { console.log("No Chrome found. Set CHROME to the path of the browser."); process.exit(2); }
   const t0 = Date.now();
@@ -657,7 +730,7 @@ async function tasks({ run, size, open, errors }) {
   const wanted = process.argv.slice(2), pick = (parts) => Object.entries(parts).filter(([k]) => !wanted.length || wanted.includes(k.split(" ")[0]));
   const one = ([name, job]) => browser(job).catch((e) => check(name + " ran to the end", false, String(e)));
   // The layout needs no graphics card, so both languages run beside the rest. The 3D parts go two at a time, or the pictures get too slow to measure.
-  const queue = pick({ tasks, life, clay, draw, own, rims, gestures, expert }), worker = async () => { while (queue.length) await one(queue.shift()); };
+  const queue = pick({ tasks, life, clay, draw, own, rims, models, gestures, expert }), worker = async () => { while (queue.length) await one(queue.shift()); };
   await Promise.all([...pick({ "layout pl": layout("pl"), "layout en": layout("en") }).map(one), worker(), worker()]);
   server.close();
   console.log((failed ? failed + " checks failed, " : "All checks passed, ") + Math.round((Date.now() - t0) / 1000) + " s");

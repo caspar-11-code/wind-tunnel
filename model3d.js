@@ -286,7 +286,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       if (what === "stl") return stl(bytes);
       const paints = new Map(); for (const f of beside) if (kind(f.name) === "mtl") mtl(f.bytes, paints);
       return obj(bytes, paints);
-    } catch (e) { throw e.why ? e : fail("broken", { of: String(e) }); }
+    } catch (e) { throw e.why ? e : fail(/alloc|memory/i.test(String(e)) ? "memory" : "broken", { of: String(e) }); }
   }
 
   /* ---------------- one clean mesh ---------------- */
@@ -482,7 +482,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
     // What is thinner than a cell of the tunnel: from the skin straight inwards, until it is outside again. What is found is
     // a small disc in the middle of the wall, and discs next to each other make a wall without gaps.
-    const DISC = 0.85, walls = [], reach = GRIDS.map((g) => THIN / g / CELL), most = 2 * reach[0], within = (x, y, z) => votes[Math.round(x) + nx * (Math.round(y) + ny * Math.round(z))] >= 4;
+    const DISC = 0.85, walls = []; let looked = 0; const reach = GRIDS.map((g) => THIN / g / CELL), most = 2 * reach[0], within = (x, y, z) => votes[Math.round(x) + nx * (Math.round(y) + ny * Math.round(z))] >= 4;
     for (let t = 0; t < T.length; t += 3) {
       let A = corner(T[t]), B = corner(T[t + 1]), C = corner(T[t + 2]);
       const ab = side(A, B), bc = side(B, C), ca = side(C, A); if (ca > ab && ca >= bc) [A, B, C] = [B, C, A]; else if (ab > bc) [A, B, C] = [C, A, B];       // the longest side lies across from A
@@ -494,6 +494,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         let f = (i + 0.5) / cu, g = (j + 0.5) / cw;
         if (cu < 2 || cw < 2) { f *= 2 / 3; g *= 2 / 3; }
         if (f + g > 1.0001) continue;
+        looked++;
         const x = A[0] + f * ux + g * wx, y = A[1] + f * uy + g * wy, z = A[2] + f * uz + g * wz, front = at(x + 0.6 * mx, y + 0.6 * my, z + 0.6 * mz) < 0, back = at(x - 0.6 * mx, y - 0.6 * my, z - 0.6 * mz) < 0;
         if (front && back) continue;                            // deep in the shape: a body stuck into another one
         let deep = 0; const way = front ? 1 : -1;
@@ -518,7 +519,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
           const X = a - x, Y = b - y, Z = c - z, up = X * mx + Y * my + Z * mz, off = Math.max(0, Math.sqrt(Math.max(0, X * X + Y * Y + Z * Z - up * up)) - DISC), d = Math.sqrt(up * up + off * off) - r; if (d < f[j]) f[j] = d;
         }
       }
-      fields[g] = f ? tight(f) : plain; thin[g] = count / Math.max(1, T.length / 3);
+      fields[g] = f ? tight(f) : plain; thin[g] = count / Math.max(1, looked);       // the share of the skin that had to be thickened
     });
     const picture = portrait(P, T, mesh.tint);
     return { size, raw, k, floor: !!floor, dim, from, fields, thin, picture, thumb: thumb(P, T, mesh.tint, size, floor) };
@@ -605,25 +606,41 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   }
   function shape(p) { const s = { color: "#a8b6c8", floor: p.floor, parts: [], model: { compile: () => clay(s, p), picture: p.picture } }; return s; }
 
-  const api = { LIMITS, GRIDS, CELL, UNITS, kind, read, build, stance, fit, quarter, prepare, shape };
+  /* ---------------- for the page ---------------- */
+  // Answers one request after another and remembers the last mesh, so that a turn or another size does not send it again.
+  //   { what: "read", of, name, bytes, beside }   -> { mesh, stance, unit }
+  //   { what: "stand", of, opt: { turn, len, floor }, model }   -> { p, room, len }, or { again: true } when the mesh is needed once more; len 0: the best one
+  function serve(decode = null) {
+    let mesh = null, key = null;
+    return async ({ what, of, name, bytes, beside, model, opt }) => {
+      try {
+        if (what === "read") {
+          const next = build(await read(name, bytes, beside, decode)); mesh = next; key = of;
+          const top = Math.max(...boxOf(mesh.pos).size);       // STL and OBJ do not say what they are measured in: CAD programs write millimetres, Blender metres
+          return { mesh, stance: stance(mesh), unit: top < (mesh.kind === "obj" ? 30 : 10) ? "m" : "mm" };
+        }
+        if (model) { mesh = model; key = of; }
+        if (key !== of) return { again: true };
+        const room = fit(mesh, opt.turn), len = Math.min(room.most, opt.len || room.good);
+        return { p: prepare(mesh, { ...opt, len }), room: { most: room.most, good: room.good }, len };
+      } catch (e) { return { why: e.why || (e instanceof RangeError ? "memory" : "broken"), n: e.n || 0, of: String(e.of || e) }; }
+    };
+  }
+  // the bytes of a picture -> its points
+  async function decode(bytes, type) {
+    const bmp = await createImageBitmap(new Blob([bytes], { type: type || "" })), k = Math.min(1, 2048 / Math.max(bmp.width, bmp.height)), w = Math.max(1, Math.round(k * bmp.width)), h = Math.max(1, Math.round(k * bmp.height)), c = new OffscreenCanvas(w, h).getContext("2d");
+    c.drawImage(bmp, 0, 0, w, h); return { w, h, data: c.getImageData(0, 0, w, h).data };
+  }
+
+  const api = { LIMITS, GRIDS, CELL, UNITS, kind, read, build, stance, fit, quarter, prepare, shape, serve: () => serve(typeof OffscreenCanvas === "undefined" ? null : decode) };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WindTunnelModel = api;
 
-  /* ---------------- as a worker ---------------- */
-  if (typeof importScripts === "function" && typeof document === "undefined") {
-    let mesh = null, key = "";                                  // the last model, so that a turn or another size does not send it again
-    const decode = async (bytes, type) => {
-      const bmp = await createImageBitmap(new Blob([bytes], { type: type || "" })), k = Math.min(1, 2048 / Math.max(bmp.width, bmp.height)), w = Math.max(1, Math.round(k * bmp.width)), h = Math.max(1, Math.round(k * bmp.height)), c = new OffscreenCanvas(w, h).getContext("2d");
-      c.drawImage(bmp, 0, 0, w, h); return { w, h, data: c.getImageData(0, 0, w, h).data };
-    };
-    root.onmessage = async ({ data: { id, what, name, bytes, beside, model, of, opt } }) => {
-      try {
-        if (what === "read") { mesh = build(await read(name, bytes, beside, decode)); key = of; root.postMessage({ id, mesh, stance: stance(mesh) }); return; }
-        if (model) { mesh = model; key = of; }
-        if (key !== of) { root.postMessage({ id, again: true }); return; }
-        const p = prepare(mesh, opt), room = fit(mesh, opt.turn);
-        root.postMessage({ id, p, room }, [...new Set([...Object.values(p.fields).map((f) => f.buffer), p.picture.data.buffer, p.picture.index.buffer, p.thumb.data.buffer])]);
-      } catch (e) { root.postMessage({ id, why: e.why || "broken", n: e.n || 0, of: String(e.of || e) }); }
+  if (typeof importScripts === "function" && typeof document === "undefined") {       // this file is running as a worker
+    const answer = api.serve();
+    root.onmessage = async ({ data }) => {
+      const r = await answer(data), p = r.p;
+      root.postMessage({ ...r, id: data.id }, p ? [...new Set([...Object.values(p.fields).map((f) => f.buffer), p.picture.data.buffer, p.picture.index.buffer, p.thumb.data.buffer])] : []);
     };
   }
 })(typeof window !== "undefined" ? window : typeof self !== "undefined" ? self : this);

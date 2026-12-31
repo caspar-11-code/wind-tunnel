@@ -41,6 +41,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   // A gap one cell wide between two walls. What moves across it bounces there and back for ever with the speed it had at the
   // start, and the drag would count it, so across such a gap the air stands still. One flag for each direction x, y, z.
   const SLIT = [1 << 23, 1 << 24, 1 << 25], ACROSS = [0, 1, 2].map((k) => C.reduce((m, c, d) => (c[k] ? m | 1 << d : m), 0));
+  // Two cells that touch only along an edge, with walls on both sides of it: there is no gap there, so no air passes aslant.
+  // If it did, what moves across would again bounce there and back for ever, turning round at every step.
+  const ASLANT = C.map((c, d) => [d, [0, 1, 2].reduce((m, k) => (c[k] ? m | 1 << C.findIndex((e) => e[k] === c[k] && !e[(k + 1) % 3] && !e[(k + 2) % 3]) : m), 0)]).slice(7);
 
   // Air that comes up from the road along d is the air that went down on the other side of the road's mirror:
   // population `from` of the cell `shift` back, unless a wall (bit `wall`) stands there.
@@ -561,6 +564,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         if (!touching[j]) { touching[j] = 1; cells.push(j); }
       }
     }
+    for (const j of cells) for (const [d, both] of ASLANT) if ((mask[j] & both) === both) mask[j] |= 1 << d;
     for (const j of cells) for (let k = 0; k < 3; k++) if ((mask[j] & ACROSS[k]) === ACROSS[k]) mask[j] |= SLIT[k];
     const ends = [];
     if (apart) {                                                // several bodies: the cells of each in groups of 64 of their own

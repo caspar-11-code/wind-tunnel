@@ -257,7 +257,15 @@ h1, h2, h3, p { margin: 0; }
 .clay-acts > * { flex: 1 1 auto; }
 .clay-own { display: flex; gap: 8px; }
 .clay-files { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; } .clay-files .btn { flex: 1 1 auto; padding-inline: 8px; font-size: 0.84rem; gap: 6px; } .clay-files .btn .ic { width: 17px; height: 17px; flex: none; }
-.clay-own[hidden] { display: none; }
+.clay-own[hidden], .clay-acts[hidden] { display: none; }
+/* a model from a file */
+.model-box { transition: opacity .15s; } .model-box.is-busy { opacity: 0.6; transition-delay: .35s; }
+.model-box .seg { margin-top: 12px; } .model-box .panel__sub + .seg { margin-top: 0; }
+.model-turns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.model-turns .btn { display: grid; justify-items: center; gap: 3px; padding: 8px 2px; font-size: 0.79rem; }
+.model-turns .btn .ic { width: 20px; height: 20px; }
+#model-drop { margin-top: 10px; width: 100%; } #model-drop.is-sure { border-color: var(--bad, #e5484d); color: var(--bad, #e5484d); }
+.preset--model .shape { width: 100%; max-width: 70px; height: auto; }
 .clay-own .btn { flex: 1; min-width: 0; }
 .clay-acts .btn { padding-inline: 8px; font-size: 0.84rem; gap: 6px; }
 .clay-acts .btn .ic { width: 17px; height: 17px; flex: none; }

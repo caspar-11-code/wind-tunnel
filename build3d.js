@@ -28,6 +28,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const on = (id, what, fn) => el(id).addEventListener(what, fn, alive);
     let list = [], open = null, lump = null, log = null, born = null;       // open: the entry being worked on; born: it was made just now, from this shape
     let sel = -1, side = 1, adding = false, body = "ball", grab = null, last = null, waiting = 0, sure = 0, hushed = false;       // body: what is added next
+    const models = root.WindTunnelLoad.create(env, { say: (text) => say(text), changed: () => { tiles(); ui(); } });       // from files: load3d.js
     const nameOf = (id) => "my" + id, title = (e) => e.name || fill("clay_name", { n: e.id });
     const entry = (key) => list.find((e) => nameOf(e.id) === key) || (guest && nameOf(guest.id) === key ? guest : null);
     let rimming = false, rim = -1, both = true;              // the edges can be touched; the chosen one, -1: all of them; its partner on the other side goes along
@@ -508,7 +509,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       el("knobs").classList.toggle("is-armed", adding);
       el("claybar").hidden = !open || sheet.on; el("clay-bodies").hidden = !open || sheet.on || rimming; el("clay-rims").hidden = !open || sheet.on || !rimming; el("clay-panel").hidden = !open; el("clay-form").hidden = sheet.on; el("clay-whole").hidden = !open; el("clay-pick").hidden = !!open;
       el("grp3-shape").textContent = t(open ? "clay" : "grp_shape");
-      el("clay-own").hidden = !mine || !!open;
+      el("clay-own").hidden = !mine || !!open; el("clay-acts").hidden = !!models.entry(env.ctl.shape); models.ui();
       const own = mine && mine !== guest ? mine : null, field = el("clay-name"), slot = el(open ? "clay-panel" : "clay-named-slot");
       if (el("clay-named").parentNode !== slot) slot.prepend(el("clay-named"));
       el("clay-named").hidden = !own || sheet.on;
@@ -549,6 +550,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         b.addEventListener("click", () => { env.pick(nameOf(e.id)); say(""); });
         el("clay-new").before(b);
       }
+      models.tiles(box, el("clay-new"));
     }
     // The name, on every letter: the tile, the browser's memory, later the link and the file.
     let named = null;                                         // whose name the field shows
@@ -592,7 +594,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       const links = [...text.matchAll(/#3d=([\w-]+)(?:&(?:amp;)?n=([\w%]*))?/g)].map((m) => ({ code: m[1], name: unpacked(m[2]) }));
       return links.length ? links : /^\s*[\w-]{20,12000}\s*$/.test(text) ? [{ code: text.trim(), name: "" }] : [];
     }
-    async function load(files) {
+    async function load(all) {
+      const solid = [...all].filter(models.takes), files = [...all].filter((f) => !solid.includes(f));
+      if (solid.length) { stop(true); await models.load(solid.slice(0, 20)); if (!files.length) return; }
       const seen = new Set();
       let got = 0, same = 0, called = 0, full = 0, bad = 0, show = null;
       stop(true);
@@ -669,7 +673,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
     return {
       get on() { return !!open; }, get busy() { return !!grab; }, get adding() { return adding; }, get sel() { return open ? sel : -1; }, get lump() { return lump; }, get list() { return list; }, get sheet() { return sheet; }, get body() { return body; },
-      get rimming() { return rimming; }, get rim() { return rim; }, get both() { return both; },
+      get rimming() { return rimming; }, get rim() { return rim; }, get both() { return both; }, get models() { return models; },
       down, drag, drop, cancel, yields, place, start, stop, undo, redo, receive, ui, make: () => make(K.fresh(), null),
       tapAway() {
         if (!open || adding || sheet.on || (rimming && onClay)) return;
@@ -696,11 +700,11 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         else return false;
         return true;
       },
-      refresh() { tiles(); ui(); sheet.refresh(); calmDown(); if (!el("clay-tip").classList.contains("is-hidden")) tip(el("clay-tip").dataset.key); },
+      refresh() { tiles(); ui(); sheet.refresh(); models.refresh(); calmDown(); if (!el("clay-tip").classList.contains("is-hidden")) tip(el("clay-tip").dataset.key); },
       // everything the browser remembered is being cleared
-      forget() { stop(true); const shown = entry(env.ctl.shape); list = []; guest = null; if (shown) env.pick("car"); tiles(); ui(); },
+      forget() { stop(true); const shown = entry(env.ctl.shape); list = []; guest = null; if (shown) env.pick("car"); models.forget(); tiles(); ui(); },
       // how much of the tunnel the shape shuts, after the air has got it
-      shuts(area) { const big = !!entry(env.ctl.shape) && area > 0.11; if (big !== hushed) { hushed = big; el("clay-big").hidden = !big; } },
+      shuts(area) { const big = !!(entry(env.ctl.shape) || models.entry(env.ctl.shape)) && area > 0.11; if (big !== hushed) { hushed = big; el("clay-big").hidden = !big; } },
     };
   }
 

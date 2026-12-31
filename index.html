@@ -103,6 +103,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     <symbol id="i-rim-both" viewBox="0 0 24 24"><path d="M3.500 19v-8A5.500 5.500 0 0 1 9 5.500"/><path d="M20.500 19v-8A5.500 5.500 0 0 0 15 5.500"/><path d="M12 4v2.500M12 10v2.500M12 16v2.500"/></symbol>
     <symbol id="i-rim-all" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="5.500"/></symbol>
     <symbol id="i-mirror" viewBox="0 0 24 24"><path d="M12 3.600v2.800M12 9.200v2.400M12 14.400v2.400M12 19.200v1.200"/><path d="M8.800 7.200v9.600L3.400 16.800Z"/><path d="M15.200 7.200v9.600l5.400 0Z"/></symbol>
+    <symbol id="i-quarter" viewBox="0 0 24 24"><path d="M5 18.500V15a8.500 8.500 0 0 1 8.500-8.500H19"/><path d="m15.300 2.800 3.700 3.700-3.700 3.700"/></symbol>
     <symbol id="i-clay" viewBox="0 0 24 24"><path d="M4.200 15.600c-.9-3 1-5.700 3.900-6 .4-3 2.700-5 5.600-4.800 2.900.2 4.800 2.500 4.700 5.200 2 .9 2.900 3 2.200 5.200-.8 2.500-3.200 3.800-6.400 3.900-4.700.2-9-.3-10-3.500Z"/><path d="M8.200 9.600c1.500 0 2.700.6 3.500 1.700"/></symbol>
     <symbol id="i-b-ball" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M7.400 11.200a4.800 4.800 0 0 1 3.600-3.900"/></symbol>
     <symbol id="i-b-box" viewBox="0 0 24 24"><path d="m12 3.4 7.6 4.3v8.6L12 20.6l-7.600-4.300V7.700L12 3.400Z"/><path d="m4.600 7.900 7.400 4.200 7.400-4.200"/><path d="M12 12.100v8.300"/></symbol>
@@ -440,7 +441,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
           <div id="clay-named-slot">
             <label class="named" id="clay-named" for="clay-name" hidden><span data-i18n="clay_named">Name</span><input id="clay-name" type="text" maxlength="24" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="done" /></label>
           </div>
-          <div class="clay-acts">
+          <div class="clay-acts" id="clay-acts">
             <button id="clay-edit" class="btn" type="button"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-clay"></use></svg><span data-i18n="clay_edit">Remodel</span></button>
             <div id="clay-own" class="clay-own" hidden>
               <button id="clay-share" class="btn" type="button"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-share"></use></svg><span data-i18n="clay_share">Link</span></button>
@@ -451,7 +452,34 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
           <div class="clay-files">
             <button id="clay-load" class="btn" type="button"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-file-in"></use></svg><span data-i18n="clay_load">Load from a file</span></button>
             <button id="clay-all" class="btn" type="button" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-file-out"></use></svg><span data-i18n="clay_all">Save all</span></button>
-            <input id="clay-input" type="file" accept=".json,.txt,application/json,text/plain" multiple hidden />
+            <input id="clay-input" type="file" accept=".json,.txt,.stl,.obj,.mtl,.glb,application/json,text/plain,model/stl,model/obj,model/gltf-binary" multiple hidden />
+          </div>
+          <p class="panel__hint" data-i18n="model_kinds">STL, OBJ, GLB or a shape from this page. The file stays on your device.</p>
+          <div class="model-box" id="model-box" hidden>
+            <label class="named" for="model-name"><span data-i18n="clay_named">Name</span><input id="model-name" type="text" maxlength="24" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="done" /></label>
+            <p class="panel__sub" id="lbl3-turn" data-i18n="model_turn">A quarter turn, seen</p>
+            <div class="model-turns" role="group" aria-labelledby="lbl3-turn">
+              <button class="btn" type="button" data-mturn="2"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-quarter"></use></svg><span data-i18n="model_side">from the side</span></button>
+              <button class="btn" type="button" data-mturn="1"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-quarter"></use></svg><span data-i18n="model_top">from above</span></button>
+              <button class="btn" type="button" data-mturn="0"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-quarter"></use></svg><span data-i18n="model_front">from the front</span></button>
+            </div>
+            <div class="seg seg--full" id="model-ground" role="group" aria-label="Where the shape is" data-i18n-aria="aria_ground">
+              <button class="seg__btn" type="button" data-mground="road" aria-pressed="false"><span data-i18n="ground_road">On the road</span></button>
+              <button class="seg__btn" type="button" data-mground="air" aria-pressed="false"><span data-i18n="ground_air">In the air</span></button>
+            </div>
+            <label class="slider" for="in3-big">
+              <span class="slider__top"><span data-i18n="model_len">Longest side in the tunnel</span><output id="out3-big" for="in3-big">–</output></span>
+              <input id="in3-big" type="range" min="10" max="84" step="0.5" value="60" />
+            </label>
+            <p class="panel__sub" id="lbl3-units" data-i18n="model_unit">The file is measured in</p>
+            <div class="seg seg--full" id="model-units" role="group" aria-labelledby="lbl3-units">
+              <button class="seg__btn" type="button" data-munit="mm" aria-pressed="false"><span>mm</span></button>
+              <button class="seg__btn" type="button" data-munit="cm" aria-pressed="false"><span>cm</span></button>
+              <button class="seg__btn" type="button" data-munit="m" aria-pressed="false"><span>m</span></button>
+              <button class="seg__btn" type="button" data-munit="in" aria-pressed="false"><span data-i18n="model_inch">inches</span></button>
+            </div>
+            <p class="panel__hint" id="model-info"></p>
+            <button id="model-drop" class="btn" type="button"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-trash"></use></svg><span data-i18n="clay_drop">Delete</span></button>
           </div>
         </div>
         </div>

@@ -68,7 +68,7 @@ struct Body { @builtin(position) at: vec4f, @location(0) p: vec3f, @location(1) 
   o.at = V.vp * w; o.p = w.xyz; o.n = (V.model * vec4f(n, 0.0)).xyz; o.c = c; return o;
 }
 @fragment fn bodyF(i: Body) -> @location(0) vec4f {
-  let N = normalize(i.n); let E = normalize(V.eye.xyz - i.p); let L = normalize(LIGHT); let picked = smoothstep(1.3, 1.6, length(i.n));
+  var N = normalize(i.n); let E = normalize(V.eye.xyz - i.p); let L = normalize(LIGHT); let picked = smoothstep(1.3, 1.6, length(i.n));
   var base = i.c; var gloss = 1.0;
   if (V.opt.x == 2.0) {                                      // pressure on the skin, read a little off the wall
     let h = 1.0 / V.px.z;
@@ -77,6 +77,8 @@ struct Body { @builtin(position) at: vec4f, @location(0) p: vec3f, @location(1) 
     base = mix(mix(vec3f(dot(base, vec3f(0.3, 0.6, 0.1))), vec3f(0.82), 0.6), ramp(v), smoothstep(0.03, 0.22, abs(v)));
     gloss = 0.5;
   }
+  // a sheet out of a file is seen from both sides; its normals are half as long as others (model3d.js)
+  if (length(i.n) < 0.75 && dot(N, E) < 0.0) { N = -N; }
   let key = max(dot(N, L), 0.0); let sky = 0.5 + 0.5 * N.y;
   var c = base * (0.30 + 0.30 * sky + 0.56 * key);
   c += gloss * 0.22 * pow(max(dot(N, normalize(L + E)), 0.0), 36.0);
@@ -277,6 +279,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     const mold = { on: false, skin: null, fine: null, draft: null, left: null, chosen: -1, pull: 0, limit: 20, mesh: null, all: false, todo: null, rough: false, late: false, heavy: false, cost: 0, air: null };        // the shape in the workshop
     let dangle = null, lastSway = 0;                 // the parts of the shape that flutter, if it has any
     let skein = null, places = null, lastTurn = 0, lastAir = 0, calmFrom = 0;                  // the geese, when they take turns in front
+    let grown = 1;                                   // a model whose size is being set: its picture until the sums are done
     let own = null, aim = null, mean = null;         // the visitor's settings while a question is shown; the angle a scene turns to; averaged forces
     const forget = () => { force = mean = null; warmFrom = sim ? sim.steps : 0; calmFrom = 0; };
     const u0Of = host.u0Of, nuOf = host.nu3Of, viscOf = host.visc3Of;
@@ -359,7 +362,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     const PLAIN = 0.0095, maker = { worker: null, broken: false, job: null, next: null, id: 0 };
     function refine(key) {
       const s = T.SHAPES[key], m = meshes[key];
-      if (maker.broken || !m || m.of !== s || m.fine) return;
+      if (maker.broken || !m || m.of !== s || m.fine || s.model) return;       // a model from a file has one picture only
       if (maker.job) { maker.next = key; return; }
       const stop = () => { maker.broken = true; maker.job = null; if (maker.worker) maker.worker.terminate(); maker.worker = null; };
       try {
@@ -515,7 +518,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       m.n = used; dirtyView = true;
     }
     function pick(key, stay) {                                   // stay: the angles to keep, when it is the same shape in other clay
-      const s = T.SHAPES[key], was = T.SHAPES[ctl.shape], other = key !== ctl.shape;
+      const s = T.SHAPES[key], was = T.SHAPES[ctl.shape], other = key !== ctl.shape; grown = 1;
       ctl.shape = key; ctl.pitch = stay && !s.floor ? stay.pitch : s.pitch || 0; ctl.yaw = stay ? stay.yaw : 0;
       if (!stay) { if (other && (s.view || was.view)) goHome(); else if (!!was.floor !== !!s.floor) cam.to = null; }             // otherwise the visitor's view stays
       freshAir = freshAir || (other && !stay); dirtyShape = true; syncUI();
@@ -530,6 +533,11 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       },
       hit(r) { sculpt(); return mold.skin.hit(r.o, r.d); },
       span() { sculpt(); return mold.skin.span(); },              // from the lowest to the highest point of the clay
+      // models from files (load3d.js)
+      get grid() { return g ? g.n : 64; },
+      swell(k) { grown = k; dirtyView = true; },
+      renew(key, air) { grown = 1; if (ctl.shape !== key) return; if (T.SHAPES[key].floor) ctl.pitch = 0; if (air) { freshAir = true; cam.to = null; } dirtyShape = dirtyView = true; syncUI(); },
+      scrap(key) { if (key === ctl.shape) return; if (meshes[key] && meshes[key] !== mesh) scrap(meshes[key]); delete meshes[key]; delete clays[key]; delete T.SHAPES[key]; },
       reload() { mold.all = true; dirtyShape = dirtyView = true; },
       // the shape went from the road into the air or back: other air, another middle to look at
       stands() { if (T.SHAPES[ctl.shape].floor) ctl.pitch = 0; if (before) before.to = null; freshAir = true; mold.all = dirtyShape = true; syncUI(); glideTo(closeUp()); },
@@ -672,7 +680,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       const pal = host.pal, dark = host.theme === "dark", s = T.SHAPES[ctl.shape], m = pose.m, y0 = pose.at[1] === null ? T.groundOf(g) : pose.at[1];
       const v = new Float32Array(60);
       v.set(c.vp, 0);
-      v.set([m[0], m[3], m[6], 0, m[1], m[4], m[7], 0, m[2], m[5], m[8], 0, pose.at[0], y0, pose.at[2], 1], 16);
+      v.set([m[0] * grown, m[3] * grown, m[6] * grown, 0, m[1] * grown, m[4] * grown, m[7] * grown, 0, m[2] * grown, m[5] * grown, m[8] * grown, 0, pose.at[0], y0, pose.at[2], 1], 16);
       v.set([...c.eye, 1], 32);
       v.set([canvas.width, canvas.height, g.n, shift], 36);
       v.set([FIELD[host.field], CUT[ctl.cut], ctl.at / 100, dark ? 1 : 0], 40);

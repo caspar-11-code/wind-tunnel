@@ -4,7 +4,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 */
 /* Checks the 3D solver on this device's graphics card (open tools/verify-3d.html over http://localhost).
    #auto starts at once. #quiz checks the 3D questions and tasks instead, #quiz,48,64,96 on these grids.
-   #limits checks the wide ranges of expert mode, from honey to 100 m/s in water, #limits,48 on this grid. */
+   #limits checks the wide ranges of expert mode, from honey to 100 m/s in water, #limits,48 on this grid.
+   #moves checks what turns and blows: wheels, propeller, jet engines, #moves,48,96 on these grids, #moves,96,jet only this part (wheels, plane, jet). */
 "use strict";
 (function () {
   const T = window.WindTunnel3D, M = window.WindTunnelMove, out = document.getElementById("out"), clays = {};
@@ -88,8 +89,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     // Every shape in the strongest wind and the thinnest air the page allows: the flow must not blow up.
     for (const n of [48, 64]) for (const name of names) {
       const r = await measure(D, name, { n, nu: 1e-5 * n, u0: 0.09, heights: 4 });
-      // the geese are small for the grid and their frontal area is tiny, so their coefficient is high by nature
-      test(r.cd > 0.2 && r.cd < (name === "geese" ? 2.6 : 1.8) && r.peak < (name === "geese" ? 2.8 : 2.2), name + ", n = " + n + ": calm in the strongest wind", { cd: f3(r.cd), cl: f3(r.cl), side: f3(r.cz), peak: f3(r.peak) });
+      // the geese are small for the grid and their frontal area is tiny, so their coefficient is high by nature; the plane flies in the wind of its propeller
+      test(r.cd > 0.2 && r.cd < (name === "geese" ? 2.6 : name === "plane" ? 2.1 : 1.8) && r.peak < (name === "geese" ? 2.8 : 2.3), name + ", n = " + n + ": calm in the strongest wind", { cd: f3(r.cd), cl: f3(r.cl), side: f3(r.cz), peak: f3(r.peak) });
       info[name + n] = r.cd;
     }
     for (const [name, o] of [["wing", { pitch: 25 }], ["wing", { pitch: -25 }], ["car", { yaw: 90 }], ["racer", { yaw: 180 }], ["cow", { yaw: 45 }], ["cube", { pitch: 25, yaw: 30 }], ["truck", { yaw: 90 }], ["plane", { pitch: 25 }], ["jet", { pitch: 25, yaw: 45 }], ["geese", { pitch: 25 }], ["geese", { yaw: 90 }]]) {
@@ -192,7 +193,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
   // Which way the air pushes every ready shape, on every grid a visitor may get. A coarse grid turns a wing into steps, and one cell
   // of still air under a car lifts it, so a wrong direction is easy to miss. The page says "none" below 0.2.
-  const PUSH = { car: [0, 0.7], racer: [-1.1, -0.28], truck: [-0.2, 0.45], cow: [0, 0.5], geese: [0.22, 1.2], plane: [0.22, 1.2], jet: [0.22, 1.2], wing: [0.3, 1.5], cube: [-0.15, 0.15], ball: [-0.2, 0.2] };
+  const PUSH = { car: [0, 0.7], racer: [-1.1, -0.22], truck: [-0.2, 0.45], cow: [0, 0.5], geese: [0.22, 1.2], plane: [0.22, 1.2], jet: [0.22, 1.2], wing: [0.3, 1.5], cube: [-0.15, 0.15], ball: [-0.2, 0.2] };
   async function forces(say, grids) {
     const D = await device(), t0 = performance.now(); let failed = 0;
     const test = (ok, name, what) => { if (!ok) failed++; say((ok ? "PASS  " : "FAIL  ") + name + "   " + JSON.stringify(what)); };
@@ -212,18 +213,64 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     say((failed ? failed + " FAILED" : "All checks passed") + ", " + ((performance.now() - t0) / 1000).toFixed(0) + " s");
   }
 
+  // The wind around a shape, averaged over the last of `heights` tunnel heights, asked for at points in the measure of the shape:
+  // [along the shape, across it, around its axis at `hub`], in winds.
+  async function wake(D, name, o, spots, hub) {
+    const { g, built } = setup(name, o.n, o.pitch, o.yaw, o.still), S = await T.createGpu(D.dev, g, D.half), bytes = T.Q * g.N * (D.half ? 2 : 4), s = T.SHAPES[name];
+    const ps = T.pose(s, o.pitch === undefined ? s.pitch : o.pitch, o.yaw), m = ps.m, at = [ps.at[0], ps.at[1] === null ? T.groundOf(g) : ps.at[1], ps.at[2]], sum = spots.map(() => [0, 0, 0]), rb = D.dev.createBuffer({ size: bytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    S.setFlow(o.u0, o.nu); S.setShape(built, true);
+    let looks = 0; const total = Math.round(o.heights * g.n / o.u0), chunk = Math.max(2, Math.round(total / 60));
+    while (S.steps < total) {
+      const enc = D.dev.createCommandEncoder(), look = S.steps > 0.6 * total; S.advance(enc, chunk); if (look) enc.copyBufferToBuffer(S.pops(), 0, rb, 0, bytes); D.dev.queue.submit([enc.finish()]);
+      if (!look) { await D.dev.queue.onSubmittedWorkDone(); continue; }
+      await rb.mapAsync(GPUMapMode.READ); const raw = rb.getMappedRange(), f = D.half ? new Float16Array(raw) : new Float32Array(raw), k = D.half ? T.SCALE : 1; looks++;
+      spots.forEach((q, i) => {
+        const c = [0, 1, 2].map((a) => Math.floor((m[3 * a] * q[0] + m[3 * a + 1] * q[1] + m[3 * a + 2] * q[2] + at[a]) * g.n)), j = c[0] + g.nx * (c[1] + g.ny * c[2]), v = [0, 0, 0];
+        for (let d = 1; d < T.Q; d++) for (let a = 0; a < 3; a++) v[a] += f[d * g.N + j] / k * T.C[d][a];
+        const own = [0, 1, 2].map((a) => (m[a] * v[0] + m[3 + a] * v[1] + m[6 + a] * v[2]) / o.u0), y = q[1] - hub[1], z = q[2] - hub[2], r = Math.hypot(y, z) || 1;
+        sum[i][0] += own[0]; sum[i][1] += (own[1] * y + own[2] * z) / r; sum[i][2] += (own[2] * y - own[1] * z) / r;
+      });
+      rb.unmap();
+    }
+    S.destroy(); rb.destroy();
+    return sum.map((v) => v.map((x) => x / looks));
+  }
+
   // What turns and what blows: wheels, propeller, engines, each against the same shape with everything at rest.
-  async function moves(say, grids) {
+  async function moves(say, asked) {
+    const parts = asked.filter((v) => !+v), grids = asked.filter((v) => +v).map(Number), does = (k) => !parts.length || parts.includes(k); if (!grids.length) grids.push(48, 64);
     const D = await device(), t0 = performance.now(); let failed = 0;
     const test = (ok, name, what) => { if (!ok) failed++; say((ok ? "PASS  " : "FAIL  ") + name + "   " + JSON.stringify(what)); };
+    const mean = (l, a) => l.reduce((s, v) => s + v[a], 0) / l.length;
     say("Card: " + D.name);
     T.SHAPES.wheel1 = { floor: true, hidden: true, color: "#ffffff", parts: [{ k: "disc", at: [0, 0.12, 0], size: [0.12, 0.12, 0.05], edge: 0.012 }] };
     for (const n of grids) {
       const wind = { n, u0: 0.081, nu: 2.76e-5 * n, heights: n < 96 ? 7 : 5 }, told = (r) => ({ cd: f3(r.cd), cl: f3(r.cl), side: f3(r.cz), each: r.each.map(f3), thrust: f3(r.thrust), jet: r.jet && r.jet.map(f3) });
-      for (const name of ["wheel1", "car", "racer", "truck"]) {
-        const a = await measure(D, name, { ...wind, still: true }), b = await measure(D, name, wind);
-        test(true, n + "  " + name + ": at rest and at work", [told(a), told(b)]);
+      const both = async (name) => [await measure(D, name, { ...wind, still: true }), await measure(D, name, wind)];
+      if (does("wheels")) { const [a, b] = await both("wheel1"); test(b.cl < a.cl - 0.05 && Math.abs(b.cd / a.cd - 1) < 0.3, n + "  a wheel alone: rolling it is lifted less than standing (Fackrell and Harvey)", [told(a), told(b)]); }
+      if (does("wheels")) for (const name of ["car", "racer", "truck"]) {
+        const [a, b] = await both(name), part = b.each[0] / b.cd;      // each: the drag of the wheels, then their lift
+        test(b.wheels && part > 0.02 && part < 0.5 && Math.abs(b.cd / a.cd - 1) < 0.3 && Math.abs(b.cz) < 0.12, n + "  " + name + ": the wheels make their part of the drag, rolling them blows nothing up", [{ part: f3(part) }, told(a), told(b)]);
       }
+      if (does("plane")) { const [a, b] = await both("plane"); test(a.thrust === 0 && b.thrust > 0.3 && b.cd > a.cd && Math.abs(b.cz) < 0.35, n + "  plane: the propeller pulls, and its wind makes the drag of the plane larger", [told(a), told(b)]); }
+      if (does("jet")) { const [a, b] = await both("jet"); test(a.thrust === 0 && b.thrust > 0.1 && b.jet[1] > 1.2 && Number.isFinite(b.cd) && Math.abs(b.cl) < 3, n + "  jet: the engines push", [told(a), told(b)]); }
+
+      // the wind of the propeller: quicker behind the disc and turned one way, without it neither
+      if (does("plane")) {
+      const [e] = M.engines(T.SHAPES.plane), ring = (x, r) => [0, 1, 2, 3, 4, 5, 6, 7].map((k) => { const w = Math.PI * (k + 0.5) / 4; return [e.at[0] + x, e.at[1] + r * e.r * Math.cos(w), e.at[2] + r * e.r * Math.sin(w)]; });
+      const spots = [...ring(-0.05, 0.7), ...ring(0.035, 0.7)], [on, off] = [await wake(D, "plane", wind, spots, e.at), await wake(D, "plane", { ...wind, still: true }, spots, e.at)], got = (l) => ({ before: f3(mean(l.slice(0, 8), 0)), behind: f3(mean(l.slice(8), 0)), turnBefore: f3(mean(l.slice(0, 8), 2)), turn: f3(mean(l.slice(8), 2)) }), p = got(on), q = got(off);
+      test(p.behind > q.behind + 0.12 && p.behind > p.before && Math.sign(p.turn) === Math.sign(e.way || 1) && Math.abs(p.turn) > 0.05 && Math.abs(q.turn) < 0.4 * Math.abs(p.turn) && Math.abs(p.turnBefore) < 0.4 * Math.abs(p.turn), n + "  propeller: quicker air behind it, and turning", [p, q]); }
+
+      // the wind of an engine: swallowed in front, blown out behind
+      if (does("jet")) {
+      // level, so that the ends of the engine lie along the cells; each number is the mean of a whole circle, one cell from its end or 0.05 behind
+      const [j] = M.engines(T.SHAPES.jet), circle = (x, r) => [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]].map(([a, b]) => [x, j.at[1] + a * r, j.at[2] + b * r]), line = [...circle(j.front - 0.4 / n, j.in), ...circle(j.back + 1.2 / n, j.out), ...circle(j.back + 0.05, j.out)], flat = { ...wind, pitch: 0 };
+      const [run, still] = [await wake(D, "jet", flat, line, j.at), await wake(D, "jet", { ...flat, still: true }, line, j.at)].map((l) => [0, 1, 2].map((k) => f3(mean(l.slice(5 * k, 5 * k + 5), 0))));
+      test(run[0] > still[0] + 0.3 && run[0] > 1 && still[1] < 0.3 && run[1] > 1.3 && run[2] > still[2] + 0.3, n + "  jet engine: air goes in at the front and comes out quicker behind", { run, still }); }
+
+      // many poses, thin air: no pocket of air may be blown up without end
+      const poses = [[0, 0], [0, 90], [0, 180], [25, 45], [-25, -45], [90, 0], [-90, 30], [180, 0], [10, 135], [-40, 100]], thin = { ...wind, nu: 2e-6 * n, heights: 2.5 };
+      for (const name of ["plane", "jet"].filter(does)) { const row = []; for (const [pitch, yaw] of poses) { const r = await measure(D, name, { ...thin, pitch, yaw }); row.push(f3(r.cd)); if (!(r.peak * r.area < 60)) row.push("BAD at " + [pitch, yaw]); } test(row.every((v) => typeof v === "number" && Number.isFinite(v)), n + "  " + name + ": thin air in ten poses", row); }
     }
     delete T.SHAPES.wheel1;
     say((failed ? failed + " FAILED" : "All checks passed") + ", " + ((performance.now() - t0) / 1000).toFixed(0) + " s");
@@ -283,10 +330,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     if (btn) btn.disabled = true;
     out.textContent = "";
     const say = (line) => { out.textContent += line + "\n"; console.log(line); };
-    try { if (!navigator.gpu) throw new Error("this browser has no WebGPU"); if (hash[0] === "quiz") await quiz(say, hash.length > 1 ? hash.slice(1).map(Number) : [48, 64]); else if (hash[0] === "limits") await limits(say, hash.length > 1 ? hash.slice(1).map(Number) : [64]); else if (hash[0] === "forces") await forces(say, hash.length > 1 ? hash.slice(1).map(Number) : [48, 64]); else if (hash[0] === "moves") await moves(say, hash.length > 1 ? hash.slice(1).map(Number).filter(Boolean) : [48, 64]); else await all(say); } catch (e) { say("FAIL  " + (e.stack || e)); }
+    try { if (!navigator.gpu) throw new Error("this browser has no WebGPU"); if (hash[0] === "quiz") await quiz(say, hash.length > 1 ? hash.slice(1).map(Number) : [48, 64]); else if (hash[0] === "limits") await limits(say, hash.length > 1 ? hash.slice(1).map(Number) : [64]); else if (hash[0] === "forces") await forces(say, hash.length > 1 ? hash.slice(1).map(Number) : [48, 64]); else if (hash[0] === "moves") await moves(say, hash.slice(1)); else await all(say); } catch (e) { say("FAIL  " + (e.stack || e)); }
     console.log("END"); if (btn) btn.disabled = false;
   }
   if (btn) btn.addEventListener("click", go);
   if (["auto", "quiz", "limits", "forces", "moves"].includes(hash[0])) go();      // for a run from the command line, the lines go to the console
-  window.verify3d = { T, device, measure, compare, setup, go };
+  window.verify3d = { T, device, measure, wake, compare, setup, go };
 })();

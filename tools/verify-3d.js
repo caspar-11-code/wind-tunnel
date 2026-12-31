@@ -2,12 +2,13 @@
 Required Notice: Copyright 2026 Kacper (KWH), https://tunnel.gamestheory.org/
 License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tunnel/blob/main/LICENSE
 */
-/* Checks the core of the 3D tunnel (sim3d.js) on the processor: lattice, shapes, balance of mass, drag and lift.
+/* Checks the core of the 3D tunnel (sim3d.js) on the processor: lattice, shapes, balance of mass, drag and lift,
+   real sizes (scale.js), and what turns and blows (move3d.js).
    Run: node tools/verify-3d.js      (needs Node, no packages; the heavy cases run side by side)
    The graphics card is compared with these sums by tools/verify-3d.html in a browser. */
 "use strict";
 const { Worker, isMainThread, parentPort, workerData } = require("worker_threads");
-const T = require("../sim3d.js");
+const T = require("../sim3d.js"), Move = require("../move3d.js"), Scale = require("../scale.js"), Clay = require("../clay3d.js");
 const { C, OPP, W, Q, SHAPES } = T;
 
 const near = (a, b, tol) => Math.abs(a - b) <= tol;
@@ -28,6 +29,23 @@ function coefficients(name, n, Re, heights, pitch) {
 
 // Small grids, so the numbers are rough: about 8 cells across the ball read a third too much drag. How the error
 // shrinks on finer grids is checked on the graphics card (verify-3d-gpu.js).
+// What wheels, propeller and engines add to the air: no air of their own, nothing at rest, and as much push as they say.
+function stirs(name) {
+  const bad = [], seen = {}; for (const n of [48, 64, 96]) for (const [pitch, yaw] of [[0, 0], [SHAPES[name].pitch || 0, 0], [SHAPES[name].floor ? 0 : 14, 30]]) {
+    const s = SHAPES[name], g = T.grid(n), ps = T.pose(s, pitch, yaw), make = (works) => Move.drive(g, T.buildMask(g, T.voxelize(g, T.compile(s), ps), !!s.floor, T.middles(s, ps)), s, ps, works), on = make(true), off = make(false), mv = on.moves, thick = (b) => b.mask.reduce((k, m) => k + (m & T.THICK ? 1 : 0), 0);
+    const F = [0, 0, 0], cell = new Map(); let wall = 0, push = 0, stir = 0;
+    mv.at.forEach((v, k) => { const d = Math.floor(v / g.N), i = v % g.N; wall += mv.wall[k]; push += mv.push[k]; stir += Math.abs(mv.wall[k]); cell.set(i, (cell.get(i) || 0) + mv.wall[k]); for (let a = 0; a < 3; a++) F[a] += C[d][a] * mv.push[k]; if (on.mask[i] & T.SOLID || !Number.isFinite(mv.wall[k] + mv.push[k])) bad.push([name, n, "inside a wall"]); });
+    const at = [name, n, pitch, yaw];
+    if (off.moves.at.length || off.thrust || thick(off)) bad.push([...at, "something moves at rest"]);
+    if (!mv.at.length) bad.push([...at, "nothing moves"]);
+    if (Math.abs(wall) > 1e-3 * stir + 1e-6 || Math.abs(push) > 1e-6) bad.push([...at, "air is made", wall, push]);       // as much in as out
+    if (s.floor && [...cell.values()].some((v) => Math.abs(v) > 1e-6)) bad.push([...at, "a wheel makes air in one cell"]);
+    if (name === "plane") { const pull = Math.hypot(...F) / (0.5 * on.area * n * n); if (Math.abs(pull / on.thrust - 1) > 1e-3) bad.push([...at, "the push of the propeller is not its thrust", pull, on.thrust]); }
+    if (name === "jet" ? !thick(on) || thick(on) > 0.002 * g.N || !(on.jet[1] > 1.2 && on.jet[1] <= 2.001) : thick(on)) bad.push([...at, "stickier air", thick(on), on.jet]);
+    if (!pitch && !yaw) seen[name + n] = mv.at.length;
+  }
+  return [!bad.length, { bad: bad.slice(0, 6), numbers: seen }];
+}
 const HEAVY = {
   "ball, Re 100: drag of a coarse ball (textbook 1.09)": () => { const r = coefficients("ball", 24, 100, 2); return [r.cd > 1.1 && r.cd < 1.9 && Math.abs(r.cl) < 0.03 && Math.abs(r.cz) < 0.03, r]; },
   "ball: thicker air drags more": () => { const a = coefficients("ball", 20, 20, 1.5), b = coefficients("ball", 20, 100, 1.5); return [a.cd > 1.6 * b.cd, { Re20: a.cd, Re100: b.cd }]; },
@@ -35,6 +53,11 @@ const HEAVY = {
   "wing, nose up: lifts": () => { const r = coefficients("wing", 24, 200, 1.6, 12); return [r.cl > 0.2, r]; },
   "wing, nose down: pushes down": () => { const r = coefficients("wing", 24, 200, 1.6, -14); return [r.cl < -0.1, r]; },
   "car on the road stays calm in thin air": () => { const r = coefficients("car", 24, 2000, 2); return [r.cd > 0.5 && r.cd < 2 && Math.abs(r.cz) < 0.1, r]; },
+  "the wheels of the car make no air of their own, stand when told to, and push as much as they say": () => stirs("car"),
+  "the wheels of the racer make no air of their own, stand when told to, and push as much as they say": () => stirs("racer"),
+  "the wheels of the truck make no air of their own, stand when told to, and push as much as they say": () => stirs("truck"),
+  "the propeller makes no air of its own, stands when told to, and pushes as much as it says": () => stirs("plane"),
+  "the jet engines make no air of their own, stand when told to, and push as much as they say": () => stirs("jet"),
 };
 
 if (!isMainThread) {
@@ -133,6 +156,33 @@ if (!isMainThread) {
       if (bad) odd.push([name, n, bad]);
     }
     say(!odd.length, "what leaves one cell aslant arrives in the next, for every shape", { odd });
+  }
+
+  // ---- real sizes (scale.js): every ready shape is as long, wide and tall as such a thing really is
+  {
+    const { THINGS } = Scale, off = [], real = { car: [[4.2, 5], [1.7, 2], [1.4, 1.65]], racer: [[5, 5.7], [1.9, 2.1], [0.95, 1.55]], truck: [[7, 9], [2.4, 3.2], [3.2, 4]], plane: [[8, 8.6], [10.6, 11.4], null], jet: [[39, 40], [35.5, 37], [10.5, 13]], cow: [[2.2, 2.7], null, [1.4, 1.8]], ball: [[0.21, 0.23], [0.21, 0.23], [0.21, 0.23]], cube: [[0.98, 1.02], [0.98, 1.02], [0.98, 1.02]], wing: [[1.5, 1.7], null, null] };
+    for (const [name, o] of Object.entries(THINGS).filter(([, o]) => !o.flat)) {
+      const s = SHAPES[name], one = s.flock ? { ...s, flock: undefined, parts: s.parts.filter((p) => !p.bird), paint: undefined } : s, { data } = T.portrait(one, 0.008, 0), lo = [9, 9, 9], hi = [-9, -9, -9], h = Scale.of(name).h;
+      for (let i = 0; i < data.length; i += 9) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], data[i + a]); hi[a] = Math.max(hi[a], data[i + a]); }
+      const len = hi.map((v, a) => v - lo[a]), said = [o.len, o.wide, o.tall], m = [len[0], len[2], len[1]];
+      said.forEach((v, k) => { if (v && name !== "geese" && Math.abs(m[k] / v - 1) > 0.02) off.push([name, "said " + v, "is " + m[k].toFixed(3)]); });
+      (real[name] || []).forEach((r, k) => { if (r && !(m[k] * h >= r[0] && m[k] * h <= r[1])) off.push([name, ["long", "wide", "tall"][k], (m[k] * h).toFixed(2) + " m"]); });
+    }
+    say(!off.length, "real sizes: every ready shape has the proportions of the real thing", { off });
+    const same = [["ball", "circle"], ["wing", "airfoil"], ["cube", "square"]].filter(([a, b]) => THINGS[a].long !== THINGS[b].long || THINGS[a].top !== THINGS[b].top);
+    say(!same.length, "real sizes: the same thing is as large and as fast in 2D as in 3D", { same });
+    const s = Scale.of("car"), near = (a, b) => Math.abs(a / b - 1) < 1e-9;
+    say(near(Scale.speed(Scale.U0, s) * 3.6, 130) && near(Scale.back.speed(Scale.speed(0.05, s), s), 0.05) && near(Scale.back.viscosity(Scale.viscosity(0.002, s, 9.4), s, 9.4), 0.002), "real sizes: speeds and viscosities there and back");
+    const re = (sc, u0, nu, n) => Scale.speed(u0, sc) * sc.h * 1000 * 1000 / Scale.viscosity(nu, sc, sc.h * 1000 / n) / 1000;       // m/s times mm over mm²/s, in thousands
+    say(near(re(s, 0.08, 0.002, 64), re(Scale.MODEL, 0.08, 0.002, 64)), "real sizes: the Reynolds number does not depend on the scale the page shows");
+  }
+
+  // ---- what turns and what blows (move3d.js)
+  {
+    const count = (name) => Move.wheels(SHAPES[name]).reduce((s, w) => s + w.sides.length, 0), found = { car: count("car"), racer: count("racer"), truck: count("truck"), cow: count("cow"), ball: count("ball") };
+    say(found.car === 4 && found.racer === 4 && found.truck === 4 && !found.cow && !found.ball, "wheels are found by themselves, and only wheels", found);
+    const copy = Clay.toShape(Clay.decode(Clay.encode(Clay.fromShape("car")))), tipped = { floor: true, parts: [{ k: "disc", at: [0, 0.1, 0], size: [0.1, 0.1, 0.03], turn: [0, 0, 0] }, { k: "disc", at: [0.3, 0.1, 0], size: [0.1, 0.1, 0.03], turn: [90, 0, 0] }, { k: "disc", at: [0.6, 0.3, 0], size: [0.1, 0.1, 0.03] }] };
+    say(Move.wheels(copy).reduce((s, w) => s + w.sides.length, 0) === 4 && Move.wheels(tipped).length === 1 && !Move.wheels({ ...tipped, floor: false }).length, "a wheel of clay rolls too; one that lies, hangs or flies does not");
   }
 
   // ---- drag and lift

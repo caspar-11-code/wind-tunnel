@@ -26,7 +26,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
 (function (root) {
   const T = typeof module !== "undefined" && module.exports ? require("./sim3d.js") : root.WindTunnel3D;
-  const { C, OPP, W, Q, SOLID } = T;
+  const { C, OPP, W, Q, SOLID, THICK } = T;
 
   /* ---------------- what turns ---------------- */
   // Wheels: upright discs that touch the road. `parts`: the numbers of the parts that turn with it, so its rim and its tyre.
@@ -130,6 +130,14 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         const flow = Math.min(JET * hole, MOST * end, -GULP * mouth), quick = flow / end, gulp = -flow / mouth;
         for (const [d, j, k] of e.links[0]) add(OPP[d] * N + j, k * gulp, 0);
         for (const [d, j, k] of e.links[1]) add(OPP[d] * N + j, k * quick, 0);
+        // stickier air in front of the mouth, four cells deep, so that no chequerboard grows there (sim3d.js)
+        const hub = out([e.front, e.at[1], e.at[2]]).map((v, a) => v + at[a]), wide = e.in + 1.2 / n, lo = hub.map((v) => Math.floor(v * n - wide * n - 5)), size = Math.ceil(2 * wide * n + 11);
+        for (let k = 0; k < size ** 3; k++) {
+          const x = lo[0] + k % size, y = lo[1] + Math.floor(k / size) % size, z = lo[2] + Math.floor(k / size / size);
+          if (x < 2 || y < 1 || z < 1 || x > nx - 3 || y > ny - 2 || z > nz - 2) continue;
+          const q = inside(x, y, z), j = x + nx * (y + ny * z);
+          if (!(mask[j] & SOLID) && q[0] < e.front + 0.6 / n && q[0] > e.front - 4 / n && Math.hypot(q[1] - e.at[1], q[2] - e.at[2]) < wide) mask[j] |= THICK;
+        }
         thrust += 2 * flow * (flow / hole - 1); e.quick = flow / hole; e.gulp = flow / (Math.PI * (e.in * n) ** 2);
       }
       for (const e of props) {

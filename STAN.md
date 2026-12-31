@@ -12,16 +12,17 @@ Ostatnia zmiana: 2026-12-31. Repozytorium: `C:\Users\hkacp\dev\wind-tunnel` (kop
 - DONE: wersja 2.8, dopracowane modele, opublikowana 2026-12-31 (commity 224a2f0 i da21d6a), sprawdzona na działającej stronie w Chrome na komputerze (PL, RTX) i w układzie telefonu (EN, Intel): 9 kafelków i krowa, dokładny obraz każdego modelu z osobnego wątku po 0,3-1,6 s, kształt z linku. W środku: auto, bolid, gęsi i krowa z detalami, nowe ciężarówka, awionetka i odrzutowiec. Testy przechodzą, pytania 3D sprawdzone na RTX (siatki 48, 64, 96 i 128) i na Intelu (48 i 64). Decyzje i pomiary: `docs/analizy/2026-12-31-modele.md`. Czeka na próbę Kacpra na telefonie i iPadzie.
 - Kacper wypróbował 2.8 na tablecie i telefonie (2026-12-31): wszystko działa.
 - DONE: wersja 2.9 opublikowana 2026-12-31 (commity 25e4797 i b262a10), sprawdzona na działającej stronie w Chrome na komputerze (PL, RTX) i w układzie telefonu (EN, Intel): docisk bolidu, wczytanie STL, OBJ i GLB z teksturą, obrót, modele po ponownym wejściu, zaokrąglone krawędzie, stary link. Czeka na próbę Kacpra na telefonie i iPadzie. W środku: poprawione siły, pojedyncze krawędzie w glinie, modele z plików. Opis, pomiary i to, czego nie sprawdzono: `docs/analizy/2026-12-31-pliki-3d.md`.
+- REVIEW: wersja 3.0, prawdziwa skala i to, co się rusza, gotowa na gałęzi `skala-i-ruch` (2026-12-31), NIE opublikowana, czeka na słowo Kacpra. W środku: km/h albo m/s i prawdziwa wielkość albo mały model po jednym kliknięciu (2D i 3D zgodne), toczące się koła z udziałem w oporze, śmigło z ciągiem i skręconym powietrzem, silniki, które wciągają i wyrzucają powietrze, przełącznik „W ruchu / Zatrzymane”, dopracowane gęsi, odrzutowiec, auto i bolid. Decyzje, pomiary, źródła i to, czego nie sprawdzono: `docs/analizy/2026-12-31-skala-i-ruch.md`.
 - Tryb „Zgadnij” ma 42 pytania 2D i 12 pytań 3D, bez powtórek i z licznikiem poznanych, osobnym dla każdej talii. Akademia ma 18 zadań w sześciu rozdziałach (bez WebGPU 15 w pięciu).
 - Analiza, pomiary i lista zadań w transzach: `docs/analizy/2026-12-30-tunel-3d.md`.
 - Kolejność ustalona z Kacprem: 1 zakładka z kształtami, 2 glina jak w Spore, 2b kanciaste bryły, 2c dodatki do własnych kształtów, 3 pliki 3D, potem skany z gotowych aplikacji i realne warunki.
-- Następny krok: uwagi Kacpra do 2.9 z telefonu i iPada (wczytanie pliku, krawędzie palcem). Dalej do wyboru: skany z gotowych aplikacji, realne warunki (transza 4) albo Akademia. Każda publikacja wymaga nowej zgody.
+- Następny krok: Kacper ogląda 3.0 i decyduje o publikacji (każda wymaga nowej zgody). Dopiero po niej Akademia, tak ustalił Kacper 2026-12-31. Później: skany z gotowych aplikacji.
 - Na później (osobne zadanie): Akademia rozbudowana w prawdziwy kurs krok po kroku, najpierw 2D, potem 3D, z użyciem kształtów 3D i gliny. Każdą informację w niej sprawdzić kilka razy w niezależnych źródłach. Opis w tym samym pliku analizy.
 
 ## Publikacja
 
 - Push na `main` od razu publikuje stronę. Pliki rozchodzą się około minuty, każdy osobno, więc nowy `index.html` może przez chwilę dostać stary `i18n.js`, a przeglądarka pamięta go 4 godziny.
-- Dlatego po większej zmianie: poczekaj, aż pliki na stronie będą zgodne z repozytorium, i drugim commitem podbij same numery `?v=` w `index.html` i `404.html`, a dla plików zakładki 3D w liście `FILES3` w `app.js`. Po wersji 2.9 są to: styles 27, i18n 20, sim 17, app 42, shapes3d 4, sim3d 12, loose3d 4, clay3d 8, pad3d 4, model3d 2, load3d 2, build3d 8, view3d 14, mesh3d 2.
+- Dlatego po większej zmianie: poczekaj, aż pliki na stronie będą zgodne z repozytorium, i drugim commitem podbij same numery `?v=` w `index.html` i `404.html`, a dla plików zakładki 3D w liście `FILES3` w `app.js`. Na stronie (2.9) są: styles 27, i18n 20, sim 17, app 42, shapes3d 4, sim3d 12, loose3d 4, clay3d 8, pad3d 4, model3d 2, load3d 2, build3d 8, view3d 14, mesh3d 2. Na gałęzi z 3.0: styles 28, i18n 21, scale 1, sim 18, app 43, shapes3d 5, sim3d 13, move3d 1, loose3d 4, clay3d 8, pad3d 5, model3d 2, load3d 3, build3d 9, view3d 15, mesh3d 3.
 - Po pushu sprawdź `git ls-remote origin refs/heads/main`. Przy 2.8 połączenie zerwało się w trakcie, git napisał „Everything up-to-date”, a na GitHubie nadal był stary commit. Pomogło zwykłe powtórzenie.
 - Cloudflare dokleja na końcu `index.html` i `404.html` własny skrypt (`__CF$cv$params`). Przy porównywaniu strony z repozytorium trzeba go pominąć. Nasza polityka bezpieczeństwa go blokuje, stąd jeden komunikat w konsoli.
 
@@ -41,6 +42,8 @@ Ostatnia zmiana: 2026-12-31. Repozytorium: `C:\Users\hkacp\dev\wind-tunnel` (kop
 - Gęsi: kształt ma `flock: true`, zmiany liczy `flock()` w `loose3d.js` (co 11 s, zmiana trwa 5 s). Tylko w zakładce 3D, nigdy w pytaniach i zadaniach. W czasie zmiany pomiar siły czeka.
 - Nowy gotowy kształt: opis w `shapes3d.js` (limity są na górze pliku), ikona `s-…` i kafelek w `index.html`, nazwa `sh3_…` w `i18n.js`, listy kształtów w `tools/verify-clay.js`, `tools/verify-ui.js` i `tools/verify-3d-gpu.js`. Części cieńsze niż komórka (0,0105 połowy grubości) dostają zastępstwo `flow: true`, a same są `skin: true`. Nie zostawiaj w środku wnęk wysokich na jedną komórkę.
 - Dym: `SMOKING` i `LINES` w `view3d.js`. Liczba linii jest w `gt.tunnel.3d` jako `lines`. Gdy karta nie nadąża przy ponad 108 liniach, strona prosi o mniej linii (`lines-note`) i nie rusza siatki.
+- Co się rusza: `move3d.js`. `drive()` dostaje maskę i dokłada listę liczb, które solver dodaje do powietrza przed każdym krokiem (`built.moves`). Koła znajduje samo (`wheels()`), śmigło i silniki są w opisie kształtu (`engines`), a części z polem `on` obracają się na obrazie. `ctl.works` to przełącznik, w pytaniach i zadaniach wszystko zawsze pracuje. Komórki z `THICK` (przed wlotem silnika) mają bardziej lepkie powietrze.
+- Testy ruchu: `tools/verify-3d.html#moves` (siatka 48: 17 s na RTX, 36 s na Intelu; część osobno: `#moves,96,wheels`, `plane` albo `jet`) i część `make no air` w `verify-3d.js`.
 - Podłoga bez tarcia zastępuje ruchomą drogę. Ruchoma ściana wysadzała obliczenia pod autem.
 
 ## Jak działa glina
@@ -76,7 +79,8 @@ Ostatnia zmiana: 2026-12-31. Repozytorium: `C:\Users\hkacp\dev\wind-tunnel` (kop
 
 ## Jednostki i tryb ekspert
 
-- Skala: najmocniejszy wiatr to 1 m/s, tunel ma 10 cm wysokości (tunel 2D na telefonie 7 cm). Z tego wynika lepkość w mm²/s, więc prędkość, lepkość i liczba Reynoldsa zgadzają się ze sobą. Stałe `MS`, `TUNNEL_MM` i `CELL_MM` są w `app.js`.
+- Prawdziwa skala (od 3.0): `scale.js` ma wielkości i prędkości gotowych kształtów, `realNow()` w `app.js` mówi, czy strona ją pokazuje (piaskownica i zakładka 3D, pamięć `gt.tunnel.scale`), a `gt.tunnel.wind` pamięta km/h albo m/s. Przepływ się od tego nie zmienia. Własny kształt trzyma skalę w polach `h` i `top` (pamięć, plik, link `&s=`). Testy: `node tools/verify-ui.js scale`. Inne części tego testu włączają mały model (`SMALL`).
+- Mały model: najmocniejszy wiatr to 1 m/s, tunel ma 10 cm wysokości (tunel 2D na telefonie 7 cm). Z tego wynika lepkość w mm²/s, więc prędkość, lepkość i liczba Reynoldsa zgadzają się ze sobą. Stałe `MS`, `TUNNEL_MM` i `CELL_MM` są w `app.js`.
 - Zwykłe powietrze (15 mm²/s) mieści się w zakresie suwaków tunelu 3D, w 2D nie (tam od 115 mm²/s). W trybie ekspert mieści się w obu.
 - Duże zakresy (tylko piaskownica i zakładka 3D, `wide()` w `app.js`): wiatr 0,1–100 m/s, lepkość 1–10 000 mm²/s, kąty ±180°. Od 2.6 obejmują je też same suwaki, w skali logarytmicznej (`stretch()`, `spot()`, `read()`), a liczba Reynoldsa ma własny suwak.
 - Pod wiatrem jest km/h i nazwa ze skali Beauforta, pod lepkością porównanie z prawdziwymi płynami (`FORCES`, `FLUIDS` w `app.js`). Skąd te liczby: `docs/analizy/2026-12-31-glina.md`. Akademia i „Zgadnij” trzymają zakres suwaków, bo w nim sprawdzono progi. Po wyłączeniu trybu wartości wracają do suwaków (`tame()`).
@@ -94,4 +98,6 @@ Ostatnia zmiana: 2026-12-31. Repozytorium: `C:\Users\hkacp\dev\wind-tunnel` (kop
 - Dwa walce różnej grubości muszą stać daleko od siebie (`off`), bo ślad grubego rozkołysuje cienki.
 - Fizyka ogona, wymion i języka to własny mały plik zamiast biblioteki (2026-12-30): około 40 punktów, ćwierć milisekundy na klatkę. Gotowe silniki są wielokrotnie większe, a strona obiecuje „bez zależności”.
 - Odległość od cienkiej elipsoidy (`ballDist()` w `sim3d.js`) jest za jej brzegiem nie mniejsza niż do pudełka wokół niej (2026-12-31). Inaczej cienkie części zlewały się z oddalonymi i skóra miała dziury.
+- Pytania i zadania zostają przy małym modelu, bo ich teksty podają m/s i mm (2026-12-31).
+- Samoloty mają na końcu suwaka prędkość wznoszenia, nie przelotu, bo przelotowa ściska powietrze (2026-12-31).
 - Przy starcie zakładki 3D stoi auto, krowa z gwiazdką ma podpis „szalona”, po angielsku „crazy” (Kacper, 2026-12-30).

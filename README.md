@@ -18,14 +18,18 @@ theme. Part of [gamestheory.org](https://gamestheory.org).
 - **Sandbox**: draw, erase, change the wind, the viscosity and the angle of
   attack. Colour the air by speed, rotation or pressure. Move the shape while the
   wind blows: drag it, tap the four arrows around it or use the arrow keys.
+- **Real sizes and speeds**: the car is 4.6 m long and drives at up to 130 km/h, the airliner is 39.5 m
+  long. The same thing is as large in 2D as in 3D. Press the speed for km/h or m/s, press the size to see
+  the same tunnel as a small model. The flow stays the same, only the numbers change. A shape of
+  your own has a slider for its real length.
 - **Expert mode**: a switch above the controls. Every value can be typed in, also the
-  Reynolds number itself. Beside each percentage there is a real value (m/s, mm²/s),
-  beside drag and lift the coefficient and the force. In the sandbox and in 3D the sliders
-  reach much further: a wind from 0.1 to 100 m/s, anything from water to honey, any angle.
+  Reynolds number itself. Beside drag and lift there are the coefficient and the force. In the
+  sandbox and in 3D the sliders reach much further: a wind from 0.1 to 100 m/s (360 km/h),
+  anything from real air to honey, any angle.
   With clay it opens free drawing, turning in every direction, edges and joints.
-- **Something to compare with**: under the wind there are km/h and its name on the Beaufort
-  scale, under the viscosity the real fluids it lies between (water, air, olive oil,
-  glycerine, thick honey). Another line says which wind, or which size of the model, gives
+- **Something to compare with**: under the wind there is its name on the Beaufort scale. Another
+  line says how many times stickier than real air the air of the tunnel is, and what drag the real
+  thing has where that is well known. For the small model it says which wind, or which size, gives
   the same flow in ordinary air.
 - **Guess the flow**: 42 cases, six a round, from a humming wire and a kite to
   cyclists riding in line. You predict, then the tunnel shows who was right. No
@@ -36,7 +40,8 @@ theme. Part of [gamestheory.org](https://gamestheory.org).
 - **3D** (beta): a ball, a cube, a wing, a car, a racing car, a truck, a skein of geese, a small
   plane, an airliner or a cow (a crazy one) in a whole tunnel of air. Look around with a finger or the mouse, slide a coloured slice
   through the air, turn the shape to the wind, set how many lines of smoke there are. The geese take turns in front, because the leader gets
-  tired. It runs on the graphics card and
+  tired. Wheels roll and tell their part of the drag, the propeller pulls and leaves turning air behind it,
+  jet engines swallow air and blow it out quicker. A switch stops them, so you can compare. It runs on the graphics card and
   needs a browser with WebGPU. Without it the other tabs work as usual.
 - **Your own shapes** (in the 3D tab): start from a lump of clay or open any ready-made shape
   and remodel it. Drag a part, stretch it by its knobs, press Add and touch the clay to grow
@@ -77,15 +82,16 @@ come out of the calculation. Nothing is a scripted animation.
   The speed of that wall is capped, because the model is made for slow flows.
 - The force on the shape is the **surface pressure** ((rho - 1)/3) summed over
   the boundary and smoothed over time, without skin friction. The brackets show it as a
-  coefficient per frontal height and as a force on a body 10 cm wide, in air of
-  1.2 kg/m³. These are the numbers of a small model tunnel, not certified ones: a coarse
+  coefficient per frontal height and as a force for one metre of width (10 cm for the small
+  model), in air of 1.2 kg/m³. These are not certified numbers: a coarse
   grid and close walls read more drag than a textbook.
 
 The solver works in lattice units. The number that really governs the flow, the
-**Reynolds number**, is on the screen. The real values beside the percentages belong to
-a model tunnel 10 cm high in which the sliders end at 1 m/s, so speed, viscosity and
-the Reynolds number agree with each other. On a phone the 2D tunnel has fewer cells and
-is 7 cm high. The sliders reach everyday air (15 mm²/s) in 3D, not in 2D.
+**Reynolds number**, is on the screen. Metres, km/h and newtons are a scale put on top of it
+(`scale.js`), so changing the scale never changes the flow. At the real size the tunnel air is
+thousands of times stickier than real air, because no grid in a browser can show eddies smaller than
+a millimetre. The page says so under the viscosity. As a small model the tunnel is 10 cm high (7 cm for the 2D
+tunnel on a phone) and the sliders end at 1 m/s. Questions and tasks always use that one.
 
 ### Expert mode: up to 100 m/s
 
@@ -116,6 +122,11 @@ once, picks a grid and drops to a coarser one when the picture is not smooth.
 
 - Cars, the truck and the cow stand on a road without friction, which stands in for a road
   that moves with the wind.
+- A wheel is an upright disc that stands on the road. It rolls as fast as the road, by itself, also one made of clay.
+  Its cells push the air along but make none.
+- The propeller is a whole disc that pushes and turns the air (an actuator disc). Its pull and torque are those of a light plane in a climb.
+- A jet engine swallows as much air as it blows out, twice as fast as the wind and without heat. Four cells in front of its mouth hold
+  stickier air, because thin air answered with a chequerboard of quick and slow cells.
 - Shapes are built from soft parts that melt into each other, like clay. The grid
   and the picture come from the same description.
 - Wings and tail planes are thinner than a cell of the grid, so the air sees a thicker stand-in.
@@ -166,6 +177,8 @@ compares shapes and does not predict the drag of a real car.
 | `app.js` | the picture (colour, smoke, arrows), controls, quiz and academy |
 | `sim3d.js` | the 3D solver (WebGPU, with a small twin on the processor for tests) and what 3D shapes are made of |
 | `shapes3d.js` | the ready-made 3D shapes, only descriptions |
+| `move3d.js` | what turns and blows: finds the wheels, cuts them out for the picture, and says what wheels, propeller and engines add to the air |
+| `scale.js` | real sizes and speeds of the ready shapes, in 2D and 3D, and the sums from the units of the solver and back |
 | `mesh3d.js` | a web worker that makes the fine picture of a shape |
 | `view3d.js` | the 3D picture, camera, controls and choice of the grid; loaded with the other 3D files when the tab is opened |
 | `loose3d.js` | what moves by itself: the cow's tail, udder and tongue (about 40 points on strings, a quarter of a millisecond per frame) and the geese taking turns |
@@ -179,12 +192,12 @@ compares shapes and does not predict the drag of a real car.
 | `styles.css` | layout and both themes |
 | `tools/verify-quiz.js` | runs every quiz case through the solver and checks its answer |
 | `tools/verify-wide.js` | runs the 2D solver through the wide ranges of expert mode, from honey to 100 m/s in water |
-| `tools/verify-3d.js` | checks the 3D solver and shapes on the processor |
+| `tools/verify-3d.js` | checks the 3D solver, the shapes, their real sizes and what turns and blows, on the processor |
 | `tools/verify-loose.js` | checks that the dangling parts do not stretch, sink into the body, stop moving or cost much time |
 | `tools/verify-clay.js` | builds at random for hundreds of steps and checks that the skin is closed, that made in pieces it is the same as made at once, that undo and the text of a shape bring back the same clay; opens the old links from `tools/clay-links.json` |
 | `tools/verify-model.js` | makes STL, OBJ and GLB files of known bodies and reads them back: holes, faces turned the wrong way, thin plates, hundreds of damaged files. `tools/model-files.js` makes the files |
-| `tools/verify-3d.html` | checks the 3D solver on the graphics card, against the processor and for drag and lift; with `#quiz` every 3D question and task, with `#limits` the wide ranges of expert mode, with `#forces` which way every shape is pushed (`#forces,96` for one grid) |
-| `tools/verify-ui.js` | uses the page like a visitor: layout, mouse, touch, keys, typing, the 3D tab, the clay, single edges, drawings, names and files, 3D models, questions and tasks |
+| `tools/verify-3d.html` | checks the 3D solver on the graphics card, against the processor and for drag and lift; with `#quiz` every 3D question and task, with `#limits` the wide ranges of expert mode, with `#forces` which way every shape is pushed (`#forces,96` for one grid), with `#moves` wheels, propeller and engines (`#moves,96,jet` for one part: `wheels`, `plane` or `jet`) |
+| `tools/verify-ui.js` | uses the page like a visitor: layout, mouse, touch, keys, typing, the 3D tab, the clay, single edges, drawings, names and files, 3D models, real sizes, questions and tasks |
 | `tools/bench-3d/` | the early speed test that decided whether 3D makes sense |
 | `404.html` | the page for addresses that do not exist, with its own `404.css` and `404.js` |
 
@@ -207,7 +220,7 @@ node tools/verify-wide.js
 After a change in the 3D tunnel run these five (a minute or two each at most), and open
 `tools/verify-3d.html` from the local server in a browser with WebGPU. After a change in
 the 3D questions or tasks open `tools/verify-3d.html#quiz` too, after a change in the solver
-or in a shape also `tools/verify-3d.html#limits` and `#forces`:
+or in a shape also `tools/verify-3d.html#limits`, `#forces` and `#moves`:
 
 ```
 node tools/verify-3d.js
@@ -219,7 +232,7 @@ node tools/verify-ui.js
 
 `verify-ui.js` also checks the layout of the whole page, so it is worth running after
 any change of the look. It needs Node 22 and Chrome. One part alone:
-`node tools/verify-ui.js tasks` (or `layout`, `gestures`, `life`, `expert`, `clay`, `draw`, `own`, `rims`, `models`).
+`node tools/verify-ui.js tasks` (or `layout`, `gestures`, `life`, `expert`, `clay`, `draw`, `own`, `rims`, `models`, `scale`).
 `node tools/verify-clay.js 7` runs another random series.
 
 ## License

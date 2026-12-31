@@ -348,7 +348,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const root = { from: "top", y: -0.0175, roll: -6, tip: -2, twin: true }, tip = { from: "top", y: 0.0005, roll: -6, tip: -2, twin: true };
     const tail = [[0.302, 0.01], [0.3535, 0.133], [0.3595, 0.1395], [0.377, 0.1395], [0.38, 0.133], [0.3725, 0.01]], fin = [[0.235, 0.0375], [0.283, 0.0465], [0.3515, 0.1405], [0.359, 0.147], [0.388, 0.147], [0.391, 0.1405], [0.383, 0.028]];
     return {
-      color: WHITE, fine: 0.0055, pitch: 10, view: { yaw: -34, pitch: 24, zoom: 1 },
+      color: WHITE, fine: 0.0055, pitch: 12, view: { yaw: -34, pitch: 24, zoom: 1 },
       engines: [{ k: "jet", at: E, twin: true, r: 0.0285, in: 0.0262, out: 0.0215, front: E[0] - 0.0505, back: E[0] + 0.036 }],
       parts: [
         hull({

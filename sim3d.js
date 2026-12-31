@@ -41,6 +41,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   // A gap one cell wide between two walls. What moves across it bounces there and back for ever with the speed it had at the
   // start, and the drag would count it, so across such a gap the air stands still. One flag for each direction x, y, z.
   const SLIT = [1 << 23, 1 << 24, 1 << 25], ACROSS = [0, 1, 2].map((k) => C.reduce((m, c, d) => (c[k] ? m | 1 << d : m), 0));
+  // Air that is stickier than the rest, right in front of a jet engine (move3d.js). The engine swallows it quicker than it comes,
+  // and thin air answers to that with a chequerboard of quick and slow cells which real air does not have. SYRUP: how much more, for one unit of the wind.
+  const THICK = 1 << 26, SYRUP = 1.5;
   // Two cells that touch only along an edge, with walls on both sides of it: there is no gap there, so no air passes aslant.
   // If it did, what moves across would again bounce there and back for ever, turning round at every step.
   const ASLANT = C.map((c, d) => [d, [0, 1, 2].reduce((m, k) => (c[k] ? m | 1 << C.findIndex((e) => e[k] === c[k] && !e[(k + 1) % 3] && !e[(k + 2) % 3]) : m), 0)]).slice(7);
@@ -623,7 +626,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         let xx = 0, yy = 0, zz = 0, xy = 0, xz = 0, yz = 0;
         for (let d = 1; d < Q; d++) { const q = f[d] - e[d], X = cx[d], Y = cy[d], Z = cz[d]; xx += q * X * X; yy += q * Y * Y; zz += q * Z * Z; xy += q * X * Y; xz += q * X * Z; yz += q * Y * Z; }
         const s = Math.sqrt(xx * xx + yy * yy + zz * zz + 2 * (xy * xy + xz * xz + yz * yz));
-        const om = 2 / (tau + Math.sqrt(tau * tau + LES * s / rho));
+        const own = m & THICK ? tau + SYRUP * S.u0 : tau, om = 2 / (own + Math.sqrt(own * own + LES * s / rho));
         for (let d = 0; d < Q; d++) b[d * N + i] = f[d] - om * (f[d] - e[d]);
       }
       const t = a; a = b; b = t; S.steps++;
@@ -710,7 +713,8 @@ ${all((d) => `  let q${d} = f${d} - e${d};`)}
   let xx = ${pi(0, 0)}; let yy = ${pi(1, 1)}; let zz = ${pi(2, 2)};
   let xy = ${pi(0, 1)}; let xz = ${pi(0, 2)}; let yz = ${pi(1, 2)};
   let s = sqrt(xx * xx + yy * yy + zz * zz + 2.0 * (xy * xy + xz * xz + yz * yz));
-  let om = 2.0 / (p.tau + sqrt(p.tau * p.tau + ${lit(LES)} * s / rho));
+  let own = p.tau + select(0.0, ${lit(SYRUP)} * p.u0, (k & ${THICK}u) != 0u);
+  let om = 2.0 / (own + sqrt(own * own + ${lit(LES)} * s / rho));
 ${all((d) => `  b[${d * N} + i] = wr(f${d} - om * q${d});`)}
 }`;
 
@@ -985,7 +989,7 @@ struct M { at: u32, wall: f32, push: f32 };
     return { data, index, count: m.count * all, who };
   }
 
-  const api = { C, OPP, W, Q, SOLID, EDGE, OUT, FLOOR, WALLS, SLIT, grid, rotation, compile, SHAPES, pose, middles, groundOf, voxelize, buildMask, createCpu, createGpu, wgsl, surface, portrait, mirrored, corners, nooks, ribs, foil, NOOK, SCALE };
+  const api = { C, OPP, W, Q, SOLID, EDGE, OUT, FLOOR, WALLS, SLIT, THICK, grid, rotation, compile, SHAPES, pose, middles, groundOf, voxelize, buildMask, createCpu, createGpu, wgsl, surface, portrait, mirrored, corners, nooks, ribs, foil, NOOK, SCALE };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WindTunnel3D = api;
 })(typeof window !== "undefined" ? window : this);

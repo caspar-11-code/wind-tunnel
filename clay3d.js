@@ -262,18 +262,26 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       }
       return top++;
     }
-    const e = 0.35 * h;
+    const e = 0.35 * h, NEAR = 0.04 * h;
     function vertex(s, x, y, z, some) {
       let gx, gy, gz, l = 1;
-      for (let pass = 0; pass < 2; pass++) {                  // four samples give the slope and the distance at once
+      for (let pass = 0; pass < 2; pass++) {                  // four samples give the slope and the distance at once; a point that was nearly there needs them once
         const a = clay.dist(x + e, y - e, z - e, some), b = clay.dist(x - e, y - e, z + e, some), c = clay.dist(x - e, y + e, z - e, some), d = clay.dist(x + e, y + e, z + e, some);
         gx = a - b - c + d; gy = c + d - a - b; gz = b + d - a - c; l = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1;
         const go = clamp((a + b + c + d) * e / l, -h, h) * 0.95 / l;
         x -= go * gx; y -= go * gy; z -= go * gz;
+        if (Math.abs(go) * l < NEAR) break;
       }
-      const o = 9 * s, id = clay.near(x, y, z, some).id, k = (id === chosen ? LIT : 1) / l, c = clay.color(x, y, z, some);
+      const o = 9 * s, c = clay.color(x, y, z, some), id = clay.painted.id, k = (id === chosen ? LIT : 1) / l;
       data[o] = x; data[o + 1] = y; data[o + 2] = z; data[o + 3] = gx * k; data[o + 4] = gy * k; data[o + 5] = gz * k; data[o + 6] = c[0]; data[o + 7] = c[1]; data[o + 8] = c[2];
       who[s] = id;
+    }
+    // The middle of the points where the edges of one cell go through the skin: (px, py, pz) / m.
+    let px = 0, py = 0, pz = 0, m = 0;
+    function cut(u, v, x0, y0, z0, ax) {
+      if ((u < 0) === (v < 0)) return;
+      const f = u / (u - v);
+      px += ax === 0 ? x0 + f : x0; py += ax === 1 ? y0 + f : y0; pz += ax === 2 ? z0 + f : z0; m++;
     }
     // next: the compiled clay (as the eye sees it). box: { lo, hi } around everything that is different now; none: all of it.
     function update(next, stands, box) {
@@ -286,7 +294,12 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         const x1 = Math.min(X, xb + B), y1 = Math.min(Y, yb + B), z1 = Math.min(Z, zb + B), mid = some.length ? clay.safe(cx, cy, cz, some) : 1, flat = Math.abs(mid) > 4.5 * h, now = flat ? (mid < 0 ? 2 : 0) : 1;
         if (flat && kind[block] === now) continue;
         kind[block] = now;
-        for (let z = zb; z < z1; z++) for (let y = yb; y < y1; y++) for (let x = xb, i = xb + X * (y + Y * z); x < x1; x++, i++) val[i] = flat ? mid : clay.dist(lo[0] + x * h, lo[1] + y * h, lo[2] + z * h, some);
+        if (flat) { for (let z = zb; z < z1; z++) for (let y = yb; y < y1; y++) val.fill(mid, xb + X * (y + Y * z), x1 + X * (y + Y * z)); }
+        // In eighths, because the skin passes through about half of them: two cells away from the middle of one there is no edge it could cut.
+        else for (let zc = zb; zc < z1; zc += 2) for (let yc = yb; yc < y1; yc += 2) for (let xc = xb; xc < x1; xc += 2) {
+          const x2 = Math.min(x1, xc + 2), y2 = Math.min(y1, yc + 2), z2 = Math.min(z1, zc + 2), far = clay.safe(lo[0] + (xc + 0.5) * h, lo[1] + (yc + 0.5) * h, lo[2] + (zc + 0.5) * h, some), none = Math.abs(far) > 2 * h;
+          for (let z = zc; z < z2; z++) for (let y = yc; y < y2; y++) for (let x = xc, i = xc + X * (y + Y * z); x < x2; x++, i++) val[i] = none ? far : clay.dist(lo[0] + x * h, lo[1] + y * h, lo[2] + z * h, some);
+        }
         // The outermost points are always air, so the skin is closed even where a soft joint swells out of the room.
         if (!xb || !yb || !zb || x1 === X || y1 === Y || z1 === Z) for (let z = zb; z < z1; z++) for (let y = yb; y < y1; y++) for (let x = xb, i = xb + X * (y + Y * z); x < x1; x++, i++) if (!x || !y || !z || x === X - 1 || y === Y - 1 || z === Z - 1) val[i] = Math.max(val[i], 0.1 * h);
       }
@@ -299,8 +312,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
           const a = val[i], b = val[i + 1], c = val[i + X], d = val[i + X + 1], p = val[i + STEP[2]], q = val[i + STEP[2] + 1], r = val[i + STEP[2] + X], t = val[i + STEP[2] + X + 1];
           const k = (a < 0) + (b < 0) + (c < 0) + (d < 0) + (p < 0) + (q < 0) + (r < 0) + (t < 0);
           if (k === 0 || k === 8) { const s = slot[i]; if (s >= 0) { slot[i] = -1; cell[s] = -1; free.push(s); crowd[block]--; } continue; }
-          let px = 0, py = 0, pz = 0, m = 0;                  // the middle of the points where the edges of this cell go through the skin
-          const cut = (u, v, x0, y0, z0, ax) => { if ((u < 0) !== (v < 0)) { const f = u / (u - v); px += x0 + (ax === 0 ? f : 0); py += y0 + (ax === 1 ? f : 0); pz += z0 + (ax === 2 ? f : 0); m++; } };
+          px = py = pz = m = 0;
           cut(a, b, 0, 0, 0, 0); cut(c, d, 0, 1, 0, 0); cut(p, q, 0, 0, 1, 0); cut(r, t, 0, 1, 1, 0);
           cut(a, c, 0, 0, 0, 1); cut(b, d, 1, 0, 0, 1); cut(p, r, 0, 0, 1, 1); cut(q, t, 1, 0, 1, 1);
           cut(a, p, 0, 0, 0, 2); cut(b, q, 1, 0, 0, 2); cut(c, r, 0, 1, 0, 2); cut(d, t, 1, 1, 0, 2);
@@ -351,7 +363,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       }
       return null;
     }
-    return { update, choose, hit, get data() { return data; }, get index() { return index; }, get top() { return top; }, get used() { return used; }, get clay() { return clay; }, get who() { return who; }, get cell() { return cell; }, get points() { return top - free.length; } };
+    return { h, update, choose, hit, get data() { return data; }, get index() { return index; }, get top() { return top; }, get used() { return used; }, get clay() { return clay; }, get who() { return who; }, get cell() { return cell; }, get points() { return top - free.length; } };
   }
   // Around part i as it is, twin and soft joint included: what has to be made again when it changes.
   function around(lump, i) {

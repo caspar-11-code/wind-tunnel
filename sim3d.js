@@ -70,8 +70,11 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   function ballDist(x, y, z, s) {
     const a = x / s[0], b = y / s[1], c = z / s[2], k0 = Math.sqrt(a * a + b * b + c * c);
     if (k0 < 1e-6) return -Math.min(s[0], s[1], s[2]);
-    const p = a / s[0], q = b / s[1], r = c / s[2];
-    return k0 * (k0 - 1) / Math.sqrt(p * p + q * q + r * r);
+    const p = a / s[0], q = b / s[1], r = c / s[2], d = k0 * (k0 - 1) / Math.sqrt(p * p + q * q + r * r);
+    if (k0 < 1) return d;
+    // Beyond the rim of a thin one that is far too little, and it would melt into things a long way off. The box around it is nearer than the skin.
+    const X = Math.max(0, Math.abs(x) - s[0]), Y = Math.max(0, Math.abs(y) - s[1]), Z = Math.max(0, Math.abs(z) - s[2]);
+    return Math.max(d, Math.sqrt(X * X + Y * Y + Z * Z));
   }
   function boxDist(x, y, z, s, e) {
     const a = Math.abs(x) - s[0] + e, b = Math.abs(y) - s[1] + e, c = Math.abs(z) - s[2] + e;
@@ -85,16 +88,17 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   }
   function wingDist(x, y, z, s) {                               // NACA-like, camber 3%, thickness from size
     const L = 2 * s[0], xc = Math.min(1, Math.max(0, (x + s[0]) / L)), q = 1 - xc;
-    const half = 10 * s[1] * (0.2969 * Math.sqrt(xc) - 0.1260 * xc - 0.3516 * xc * xc + 0.2843 * xc ** 3 - 0.1015 * xc ** 4);
+    const half = 10 * s[1] * (0.2969 * Math.sqrt(xc) - 0.1260 * xc - 0.3516 * xc * xc + 0.2843 * xc * xc * xc - 0.1015 * xc * xc * xc * xc);
     const mid = L * 0.03 * (xc < 0.4 ? (0.8 * xc - xc * xc) / 0.16 : (0.2 + 0.8 * xc - xc * xc) / 0.36);
     const out = Math.max(Math.abs(x) - s[0], 0), dy = Math.abs(y - mid) - Math.max(half, 0.0045 * Math.min(1, 6 * q + 0.6));
-    const flat = out > 0 ? Math.sqrt(out * out + Math.max(dy, 0) ** 2) : dy * 0.92;
+    const flat = out > 0 ? Math.sqrt(out * out + (dy > 0 ? dy * dy : 0)) : dy * 0.92;
     return Math.max(flat, Math.abs(z) - s[2]);
   }
   const KIND = { ball: 0, box: 1, disc: 2, wing: 3 };
   // The distance from one part, in its own axes. One plain function instead of a table of them: twice as fast.
   function local(p, x, y, z) {
     const at = p.at, m = p.m, X = x - at[0], Y = y - at[1], Z = z - at[2];
+    if (p.even) return p.kind === 0 ? ballDist(X, Y, Z, p.s) : p.kind === 3 ? wingDist(X, Y, Z, p.s) : p.kind === 1 ? boxDist(X, Y, Z, p.s, p.e) : discDist(X, Y, Z, p.s, p.e);
     const a = m[0] * X + m[3] * Y + m[6] * Z, b = m[1] * X + m[4] * Y + m[7] * Z, c = m[2] * X + m[5] * Y + m[8] * Z;
     return p.kind === 0 ? ballDist(a, b, c, p.s) : p.kind === 1 ? boxDist(a, b, c, p.s, p.e) : p.kind === 2 ? discDist(a, b, c, p.s, p.e) : wingDist(a, b, c, p.s);
   }
@@ -111,7 +115,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         const m = rotation(turn), soft = p.soft || 0;
         const reach = [0, 1, 2].map((r) => Math.abs(m[3 * r]) * p.size[0] + Math.abs(m[3 * r + 1]) * p.size[1] + Math.abs(m[3 * r + 2]) * p.size[2]
           + (p.k === "wing" ? 0.08 * p.size[0] : 0) + soft * 0.5);
-        parts.push({ id, side, bird: p.bird || 0, home: at.slice(), kind: KIND[p.k], s: Float64Array.from(p.size), e: p.edge || 0, soft, at: Float64Array.from(at), m: Float64Array.from(m), reach, color: shade(p.color || shape.color) });
+        parts.push({ id, side, even: !turn[0] && !turn[1] && !turn[2], bird: p.bird || 0, home: at.slice(), kind: KIND[p.k], s: Float64Array.from(p.size), e: p.edge || 0, soft, at: Float64Array.from(at), m: Float64Array.from(m), reach, color: shade(p.color || shape.color) });
       }
     }
     const lo = [0, 0, 0], hi = [0, 0, 0];
@@ -134,17 +138,18 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     // dist() may promise too much beside a long thin ellipsoid or before the nose of a thick wing. This never does: the
     // skin is at least this far away, outside (above zero) and inside (below).
     function safe(x, y, z, some) {
+      const list = some || parts;
       let out = 1e3, deep = 0, melt = 0;
-      for (const p of some || parts) {
+      for (const p of list) {
         let v = 0;
         if (p.kind === 0 || p.kind === 3) {
           const X = x - p.at[0], Y = y - p.at[1], Z = z - p.at[2], m = p.m, s = p.s, a = m[0] * X + m[3] * Y + m[6] * Z, b = m[1] * X + m[4] * Y + m[7] * Z, c = m[2] * X + m[5] * Y + m[8] * Z;
-          if (p.kind === 0) v = (Math.hypot(a / s[0], b / s[1], c / s[2]) - 1) * Math.min(s[0], s[1], s[2]);
-          else v = Math.hypot(Math.max(0, Math.abs(a) - s[0]), Math.max(0, Math.abs(b) - 1.02 * s[1] - 0.06 * s[0] - 0.0045), Math.max(0, Math.abs(c) - s[2]));       // the box around the wing; inside it anything is possible
+          if (p.kind === 0) { const A = a / s[0], B = b / s[1], C = c / s[2]; v = (Math.sqrt(A * A + B * B + C * C) - 1) * Math.min(s[0], s[1], s[2]); }
+          else { const A = Math.max(0, Math.abs(a) - s[0]), B = Math.max(0, Math.abs(b) - 1.02 * s[1] - 0.06 * s[0] - 0.0045), C = Math.max(0, Math.abs(c) - s[2]); v = Math.sqrt(A * A + B * B + C * C); }       // the box around the wing; inside it anything is possible
         } else v = local(p, x, y, z);
         out = Math.min(out, v); deep = Math.min(deep, v); melt = Math.max(melt, p.soft);
       }
-      return deep < 0 ? deep : Math.max(0, out - melt / 2);
+      return deep < 0 ? deep : Math.max(0, list.length > 1 ? out - melt / 2 : out);
     }
     // the parts that matter within the distance r of this point
     function pick(x, y, z, r) {
@@ -164,17 +169,20 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const paint = (shape.paint || []).flatMap((p) => (p.twin ? [1, -1] : [1]).map((s) => ({ at: [p.at[0], p.at[1], p.at[2] * s], s: p.size, color: shade(p.color) })));
     // Edges of the paint are a few thousandths wide, about one triangle, so they do not look like a saw.
     const blend = (a, b, k) => (k <= 0 ? a : k >= 1 ? b : [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]);
+    let who = null;
     function color(x, y, z, some) {
       let best = 1e3, next = 1e3, c = parts[0].color, d = c;
+      who = parts[0];
       for (const p of some || parts) {
         const v = local(p, x, y, z);
-        if (v < best) { if (p.color !== c) { next = best; d = c; } best = v; c = p.color; } else if (v < next && p.color !== c) { next = v; d = p.color; }
+        if (v < best) { if (p.color !== c) { next = best; d = c; } best = v; c = p.color; who = p; } else if (v < next && p.color !== c) { next = v; d = p.color; }
       }
       c = blend(c, d, 0.5 - (next - best) / 0.007);
       for (let i = paint.length - 1; i >= 0; i--) { const p = paint[i]; c = blend(c, p.color, 0.5 - ballDist(x - p.at[0], y - p.at[1], z - p.at[2], p.s) / 0.007); }
       return c;
     }
-    return { shape, dist, safe, pick, near, color, lo, hi, shift };
+    // `painted`: the part color() has just found, the same one that near() gives
+    return { shape, dist, safe, pick, near, color, get painted() { return who; }, lo, hi, shift };
   }
   function rgb(hex) { const v = parseInt(hex.slice(1), 16); return [(v >> 16) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255]; }
 

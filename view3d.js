@@ -269,7 +269,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     let force = null, reading = false, warmFrom = 0, scale = 1, spoken = "", lastRo = 0, fps = 60, lastFrame = 0, lutKey = "";
     const meshes = {}, clays = {};
     let shop = null, cssW = 1, cssH = 1, glide = null, before = null;              // the clay workshop; the size on the page; the camera on its way, and where it was before the workshop
-    const mold = { on: false, skin: null, mesh: null, all: false, todo: null, rough: false, cost: 0 };        // the shape in the workshop
+    const mold = { on: false, skin: null, fine: null, draft: null, left: null, chosen: -1, pull: 0, limit: 20, mesh: null, all: false, todo: null, rough: false, late: false, cost: 0, air: null };        // the shape in the workshop
     let dangle = null, lastSway = 0;                 // the parts of the shape that flutter, if it has any
     let skein = null, places = null, lastTurn = 0, lastAir = 0, calmFrom = 0;                  // the geese, when they take turns in front
     let own = null, aim = null, mean = null;         // the visitor's settings while a question is shown; the angle a scene turns to; averaged forces
@@ -354,11 +354,11 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     }
     const dangling = (s, skin) => { const body = Loose.create(s.loose, skin); return { body, v: buffer(body.data, B.VERTEX), i: buffer(body.index, B.INDEX), n: body.index.length }; };
     const scrap = (m) => { for (const x of m.loose ? [m, m.loose] : [m]) { x.v.destroy(); x.i.destroy(); } };
-    // moving: the birds are changing places, so the air and the forces go on as they are. rough: clay under a finger, the exact air comes when it is let go
-    function stamp(moving, rough) {
+    // moving: the birds are changing places, so the air and the forces go on as they are.
+    function stamp(moving) {
       const key = ctl.shape, s = T.SHAPES[key];
       if (moving) { fly(); if (performance.now() - lastAir < 7000 / g.n) return; }       // the picture moves in every frame, the air about once for each cell of the way
-      lastAir = performance.now();
+      lastAir = performance.now(); mold.air = null; mold.rough = mold.late = false; mold.pull = 0;
       if (!clays[key] || clays[key].shape !== s) clays[key] = T.compile(s);
       clay = clays[key];
       if (mold.on) { sculpt(); mesh = mold.mesh; } else mesh = picture(key);
@@ -367,14 +367,30 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       hangUp();
       if (skein !== (mesh.flock || null) || (skein && own)) { skein = mesh.flock || null; if (skein) skein.birds.reset(); }     // in a question every bird stays in its place
       if (skein) { clay.shift(skein.birds.by); fly(); } else places = T.middles(s, pose);
-      body = T.buildMask(g, T.voxelize(g, clay, pose, !!skein || rough), !!s.floor, places);
+      body = T.buildMask(g, T.voxelize(g, clay, pose, !!skein), !!s.floor, places);
       flow();
       sim.setShape(body, freshAir);
-      mold.rough = !!rough; mold.cost = performance.now() - lastAir;
       if (shop) shop.shuts(body.area);
       if (freshAir) { resetSmoke = true; phase = 0; }
       if (!moving) forget();
       freshAir = false; dirtyShape = false; dirtyView = true;
+    }
+    // While the clay is being pulled the air learns of it in three steps, one in a frame, so that no frame gets long: the cells, the walls,
+    // the card. The cells are the quick kind; the exact ones come when the finger lets go.
+    function breathe() {
+      const t0 = performance.now(), a = mold.air;
+      if (!a) {
+        mold.late = false;
+        const s = T.SHAPES[ctl.shape], ps = T.pose(s, ctl.pitch, ctl.yaw), c = T.compile(s);
+        mold.air = { s, c, ps, places: T.middles(s, ps), solid: T.voxelize(g, c, ps, true), body: null, cost: performance.now() - t0 };
+        return;
+      }
+      if (!a.body) { a.body = T.buildMask(g, a.solid, !!a.s.floor, a.places); a.cost += performance.now() - t0; return; }
+      mold.air = null; clays[ctl.shape] = clay = a.c; pose = a.ps; places = a.places; body = a.body;
+      flow(); sim.setShape(body, false); mold.rough = true;
+      if (shop) shop.shuts(body.area);
+      forget(); dirtyView = true;
+      lastAir = performance.now(); mold.cost = a.cost + lastAir - t0;
     }
     // Any wind and any viscosity, brought to what the grid can carry (see lattice() in sim.js).
     function flow() { const [u, nu] = host.lattice(u0Of(ctl.speed), nuOf(ctl.visc) * g.n, 0.09); sim.setFlow(u, nu); }
@@ -434,14 +450,24 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     }
     // Brings the picture of the clay up to date: all of it, or the piece around what has changed.
     function sculpt() {
-      if (!mold.on || !(mold.all || mold.todo)) return;
+      if (!mold.on || !(mold.all || mold.todo || (mold.left && !mold.rough))) return;
       const s = T.SHAPES[ctl.shape], c = T.compile(s, true), whole = mold.all;
-      if (!mold.skin) {                                          // a slow device gets a skin of larger cells, so that it can keep up with the finger
+      if (!mold.fine) {                                          // a slow device gets a skin of larger cells, so that it can keep up with the finger
         const coarse = K.skin(0.0105); coarse.update(c, !!s.floor);
         const t0 = performance.now(); coarse.update(c, !!s.floor);
-        mold.skin = performance.now() - t0 < 60 ? K.skin() : coarse;
+        mold.skin = mold.fine = performance.now() - t0 < 60 ? K.skin() : coarse;
       }
-      mold.skin.update(c, !!s.floor, whole ? null : mold.todo);
+      const t0 = performance.now();
+      if (mold.rough && !whole && (mold.left || mold.pull > mold.limit)) {        // a big part takes too long: a draft of larger cells follows the finger, the fine skin is back when it lets go
+        if (!mold.draft) mold.draft = K.skin(1.6 * mold.fine.h);
+        if (!mold.left) mold.draft.choose(mold.chosen);
+        mold.draft.update(c, !!s.floor, mold.left ? mold.todo : null);
+        mold.left = K.join(mold.left, mold.todo); mold.skin = mold.draft;
+      } else {
+        mold.fine.update(c, !!s.floor, whole ? null : K.join(mold.left, mold.todo));
+        mold.left = null; mold.skin = mold.fine;
+        if (mold.rough && !whole) mold.pull += (performance.now() - t0 - mold.pull) / 2;
+      }
       mold.all = false; mold.todo = null;
       pour();
       if (!whole) return;
@@ -468,13 +494,13 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       host, alive, ctl, ray, toScreen, pick, get size() { return [cssW, cssH]; },
       hit(r) { sculpt(); return mold.skin.hit(r.o, r.d); },
       reload() { mold.all = true; dirtyShape = dirtyView = true; },
-      changed(box) { mold.todo = K.join(mold.todo, box); mold.rough = true; dirtyView = true; },
+      changed(box) { mold.todo = K.join(mold.todo, box); mold.rough = mold.late = true; dirtyView = true; },
       settled() { if (mold.rough) dirtyShape = true; },
-      glow(i) { if (!mold.on) return; sculpt(); mold.skin.choose(i); pour(); },
+      glow(i) { if (!mold.on) return; sculpt(); mold.chosen = i; mold.fine.choose(i); if (mold.left) mold.draft.choose(i); pour(); },
       focus(on) {
         if (on === mold.on) return;
         if (on) { host.touched(); before = { zoom: cam.zoom, to: cam.to }; mold.on = mold.all = true; glideTo(closeUp()); return; }
-        sculpt(); mold.skin.choose(-1); pour();
+        mold.rough = false; sculpt(); mold.chosen = -1; mold.fine.choose(-1); pour();
         const key = ctl.shape, m = mold.mesh, old = meshes[key];
         if (old) { if (mesh === old) { mesh = m; hangUp(); } scrap(old); }
         meshes[key] = m; m.of = T.SHAPES[key]; mold.mesh = null; mold.on = false; dirtyShape = true;
@@ -724,8 +750,8 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       if (dangle && !host.paused) dirtyView = true;            // it swings even while the air waits
       const run = !host.paused && !host.hold && !busy;
       const turn = Math.min(0.1, Math.max(0, (now - lastTurn) / 1000)); lastTurn = now;
-      if (dirtyShape && !busy) stamp();
-      else if (mold.on && mold.todo) { sculpt(); if (!busy && performance.now() - lastAir > Math.max(7000 / g.n, 6 * mold.cost)) stamp(false, true); }      // the clay follows the finger in every frame, the air as often as it can
+      if (dirtyShape && !busy) { if (mold.on && mold.left) { mold.rough = false; sculpt(); } else stamp(); }        // the finger let go: the fine skin, and in the next frame the exact air
+      else if (mold.on && (mold.todo || mold.late || mold.air)) { sculpt(); if (!busy && (mold.air || performance.now() - lastAir > Math.max(7000 / g.n, 5 * mold.cost))) breathe(); }      // the clay follows the finger in every frame, the air as often as it can
       else if (skein && run && !own && settled() && skein.birds.move(turn)) { stamp(true); calmFrom = sim.steps; }
       if (shop.on) shop.place();
       if (!run && !dirtyView) { readings(now); return; }

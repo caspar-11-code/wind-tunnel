@@ -191,6 +191,13 @@ async function clay({ send, run, size, open, enter3d, errors }) {
   await mouse("mousePressed", p); await mouse("mouseReleased", p); await sleep(80); b = await now(); check("clay: a click beside it lets the part go", b.sel === -1 && !b.knobs, b);
   p = await at([0, 0, 0]); await drag(p, [p[0] + 30, p[1] + 10], { button: "right", buttons: 2 }); a = await now(); check("clay: the right button moves the picture, not the clay", same(a.parts, b.parts) && a.sel === -1);
 
+  // ---- a part so big that its skin cannot follow the finger
+  await run("__wt.three.debug.mold.limit = 0"); p = await at([b.parts[0].at[0], b.parts[0].at[1], b.parts[0].size[2]]); await mouse("mousePressed", p); for (let i = 1; i <= 8; i++) { await mouse("mouseMoved", [p[0] + 3 * i, p[1] - 2 * i]); await sleep(30); }
+  const draft = await run("const m = __wt.three.debug.mold; return m.skin === m.draft && m.draft.h > 1.5 * m.fine.h && m.mesh.n === m.draft.used"); await mouse("mouseReleased", [p[0] + 24, p[1] - 16], { buttons: 0 }); await sleep(250);
+  const exact = await run(`const m = __wt.three.debug.mold, K = WindTunnelClay, T = WindTunnel3D, s = T.SHAPES[__wt.three.debug.ctl.shape], f = K.skin(m.fine.h); f.update(T.compile(s, true), !!s.floor); m.limit = 20; return m.skin === m.fine && !m.left && !m.rough && m.mesh.n === m.fine.used && f.used === m.fine.used`);
+  check("clay: a slow part is drawn coarser while it moves, and exactly when it is let go", draft && exact, [draft, exact]);
+  await key("Escape"); b = await now();
+
   // ---- keyboard and sliders
   await run(`document.getElementById("view3d").focus()`); await key("."); a = await now(); const focus = await run("return document.activeElement.dataset.knob");
   await key("ArrowRight"); await key("ArrowRight"); await key("ArrowUp"); b = await now();

@@ -51,6 +51,11 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const upper = line.map(([u, v]) => [(u - mid) / half, v / r]);
     return { k: "spin", draw: [hollow ? upper : [...upper, ...upper.slice().reverse().filter((p) => p[1] > 0).map(([u, v]) => [u, -v])]], at: [mid + x, y, z], size: [half, r, r], ...more };
   }
+  // A bent plate, seen from the side: a band of this half thickness along a line.
+  function plate(line, half, more) {
+    const side = (s) => line.map((p, i) => { const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]); return [p[0] - s * half * (b[1] - a[1]) / l, p[1] + s * half * (b[0] - a[0]) / l]; });
+    return cut([...side(1), ...side(-1).reverse()], more);
+  }
   const box = (at, size, more) => ({ k: "box", at, size, ...more });
   const ball = (at, size, more) => ({ k: "ball", at, size, ...more });
   const disc = (at, size, more) => ({ k: "disc", at, size, ...more });
@@ -154,26 +159,26 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         // the floor, and behind it the diffuser. Both are thinner than a cell, and the bodies above rise in the same way, so the air sees only those:
         // a plate one cell above the road would only stop the air under the car, and then the car would lift
         cut([[-0.13, -0.05], [-0.13, 0.05], [-0.07, 0.112], [0.12, 0.116], [0.18, 0.085], [0.18, -0.085], [0.12, -0.116], [-0.07, -0.112]], { from: "top", y: 0.0285, deep: 0.0045, edge: 0.004, color: CARBON, skin: true }),
-        box([0.23, 0.0425, 0], [0.066, 0.0042, 0.074], { edge: 0.004, turn: [0, 0, 13], color: CARBON, skin: true }),
+        box([0.23, 0.0330, 0], [0.066, 0.0050, 0.074], { edge: 0.0045, turn: [0, 0, 4], color: CARBON, skin: true }),
         // the driver, the halo, the mirrors
         ball([-0.012, 0.125, 0], [0.0225, 0.0215, 0.0195], { color: BAND }),
         cut([[[-0.075, -0.0085], [-0.082, 0], [-0.075, 0.0085], [-0.05, 0.025], [-0.02, 0.0345], [0.035, 0.0365], [0.035, -0.0365], [-0.02, -0.0345], [-0.05, -0.025]], [[-0.066, -0.006], [-0.066, 0.006], [-0.045, 0.0185], [-0.018, 0.0265], [0.026, 0.028], [0.026, -0.028], [-0.018, -0.0265], [-0.045, -0.0185]]], { from: "top", y: 0.139, deep: 0.0045, tip: 2, edge: 0.004, color: CARBON, skin: true }),
         box([-0.071, 0.1225, 0], [0.0045, 0.0175, 0.004], { edge: 0.003, turn: [0, 0, 14], color: CARBON, skin: true }),
         box([-0.078, 0.1085, 0.06], [0.0062, 0.0052, 0.0185], { edge: 0.004, turn: [-14, 0, 0], twin: true, skin: true }),
         // The wings push the car down, so their tails point up. They are as large as they are because a wing shorter than five cells has no
-        // angle on the coarsest grid. The air sees one thicker plane in place of three.
-        box([-0.367, 0.05, 0], [0.05, 0.0105, 0.137], { edge: 0.009, turn: [0, 0, 20], flow: true }),
+        // angle on the coarsest grid. The air sees one thicker plate in place of three planes, bent as they are.
+        plate([[-0.416, 0.04], [-0.376, 0.042], [-0.342, 0.056], [-0.318, 0.078]], 0.011, { deep: 0.137, edge: 0.004, flow: true }),
         cut([[-0.416, -0.03], [-0.416, 0.03], [-0.404, 0.137], [-0.362, 0.137], [-0.372, 0.03], [-0.372, -0.03], [-0.362, -0.137], [-0.404, -0.137]], { from: "top", y: 0.0345, deep: 0.0045, tip: 6, edge: 0.004, color: WHITE, skin: true }),
         cut([[-0.378, 0.024], [-0.37, 0.137], [-0.338, 0.137], [-0.348, 0.024]], { from: "top", y: 0.0475, deep: 0.0042, tip: 20, edge: 0.004, twin: true, skin: true }),
         cut([[-0.352, 0.026], [-0.344, 0.137], [-0.318, 0.137], [-0.327, 0.026]], { from: "top", y: 0.0625, deep: 0.0042, tip: 34, edge: 0.004, color: WHITE, twin: true, skin: true }),
         cut([[-0.418, 0.024], [-0.418, 0.044], [-0.392, 0.062], [-0.322, 0.082], [-0.316, 0.076], [-0.32, 0.024]], { z: 0.139, deep: 0.0045, edge: 0.004, twin: true, skin: true }),
         box([-0.367, 0.052, 0.139], [0.051, 0.029, 0.0085], { edge: 0.006, twin: true, flow: true }),
         // the rear wing
-        box([0.327, 0.183, 0], [0.055, 0.0105, 0.127], { edge: 0.009, turn: [0, 0, 28], flow: true }),
-        box([0.299, 0.1665, 0], [0.0275, 0.0052, 0.127], { edge: 0.005, turn: [0, 0, 13], color: WHITE, skin: true }),
-        box([0.337, 0.1815, 0], [0.0175, 0.0043, 0.127], { edge: 0.004, turn: [0, 0, 30], skin: true }),
-        box([0.3635, 0.2015, 0], [0.0165, 0.0042, 0.127], { edge: 0.004, turn: [0, 0, 44], color: WHITE, skin: true }),
-        cut([[0.265, 0.086], [0.265, 0.186], [0.279, 0.201], [0.372, 0.222], [0.385, 0.221], [0.385, 0.156], [0.364, 0.122], [0.36, 0.086]], { z: 0.1295, deep: 0.0045, edge: 0.004, color: WHITE, twin: true, skin: true }),
+        plate([[0.272, 0.164], [0.318, 0.169], [0.348, 0.19], [0.372, 0.2225]], 0.011, { deep: 0.127, edge: 0.004, flow: true }),
+        box([0.297, 0.167, 0], [0.0275, 0.0052, 0.127], { edge: 0.005, turn: [0, 0, 9], color: WHITE, skin: true }),
+        box([0.336, 0.18, 0], [0.0175, 0.0043, 0.127], { edge: 0.004, turn: [0, 0, 32], skin: true }),
+        box([0.3605, 0.2035, 0], [0.0175, 0.0042, 0.127], { edge: 0.004, turn: [0, 0, 50], color: WHITE, skin: true }),
+        cut([[0.265, 0.086], [0.265, 0.186], [0.279, 0.201], [0.366, 0.2295], [0.385, 0.229], [0.385, 0.156], [0.364, 0.122], [0.36, 0.086]], { z: 0.1295, deep: 0.0045, edge: 0.004, color: WHITE, twin: true, skin: true }),
         box([0.327, 0.153, 0.1295], [0.06, 0.066, 0.0085], { edge: 0.006, twin: true, flow: true }),
         box([0.309, 0.121, 0.015], [0.0135, 0.045, 0.0042], { edge: 0.004, turn: [0, 0, 8], color: CARBON, twin: true, skin: true }),
         box([0.327, 0.094, 0], [0.022, 0.0045, 0.127], { edge: 0.004, turn: [0, 0, 12], color: CARBON, skin: true }),

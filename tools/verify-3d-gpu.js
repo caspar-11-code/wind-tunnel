@@ -191,7 +191,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
   // Which way the air pushes every ready shape, on every grid a visitor may get. A coarse grid turns a wing into steps, and one cell
   // of still air under a car lifts it, so a wrong direction is easy to miss. The page says "none" below 0.2.
-  const PUSH = { car: [0, 0.7], racer: [-0.9, -0.22], truck: [-0.2, 0.45], cow: [0, 0.5], geese: [0.22, 1.2], plane: [0.22, 1.2], jet: [0.22, 1.2], wing: [0.3, 1.5], cube: [-0.15, 0.15], ball: [-0.2, 0.2] };
+  const PUSH = { car: [0, 0.7], racer: [-1.1, -0.28], truck: [-0.2, 0.45], cow: [0, 0.5], geese: [0.22, 1.2], plane: [0.22, 1.2], jet: [0.22, 1.2], wing: [0.3, 1.5], cube: [-0.15, 0.15], ball: [-0.2, 0.2] };
   async function forces(say, grids) {
     const D = await device(), t0 = performance.now(); let failed = 0;
     const test = (ok, name, what) => { if (!ok) failed++; say((ok ? "PASS  " : "FAIL  ") + name + "   " + JSON.stringify(what)); };

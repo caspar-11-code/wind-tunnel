@@ -482,45 +482,67 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
     // What is thinner than a cell of the tunnel: from the skin straight inwards, until it is outside again. What is found is
     // a small disc in the middle of the wall, and discs next to each other make a wall without gaps.
-    const DISC = 0.85, walls = []; let looked = 0; const reach = GRIDS.map((g) => THIN / g / CELL), most = 2 * reach[0], within = (x, y, z) => votes[Math.round(x) + nx * (Math.round(y) + ny * Math.round(z))] >= 4;
+    // A triangle is looked at in even steps along its two shorter sides. CAD programs also make long slivers with an angle close to
+    // 180 degrees, there that would be a thousand looks at next to nothing, so those are looked at in rows along the longest side.
+    const DISC = 0.85, STEP = 1.2, walls = [], reach = GRIDS.map((g) => THIN / g / CELL), most = 2 * reach[0], within = (x, y, z) => votes[Math.round(x) + nx * (Math.round(y) + ny * Math.round(z))] >= 4; let skin = 0;
     for (let t = 0; t < T.length; t += 3) {
       let A = corner(T[t]), B = corner(T[t + 1]), C = corner(T[t + 2]);
       const ab = side(A, B), bc = side(B, C), ca = side(C, A); if (ca > ab && ca >= bc) [A, B, C] = [B, C, A]; else if (ab > bc) [A, B, C] = [C, A, B];       // the longest side lies across from A
       const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], wx = C[0] - A[0], wy = C[1] - A[1], wz = C[2] - A[2]; let mx = uy * wz - uz * wy, my = uz * wx - ux * wz, mz = ux * wy - uy * wx; const l = Math.sqrt(mx * mx + my * my + mz * mz);
       if (!l) continue;
       mx /= -l; my /= -l; mz /= -l;                             // inwards
-      const cu = Math.ceil(Math.sqrt(side(A, B)) / 1.2), cw = Math.ceil(Math.sqrt(side(A, C)) / 1.2);
-      for (let i = 0; i < cu; i++) for (let j = 0; j < cw; j++) {
-        let f = (i + 0.5) / cu, g = (j + 0.5) / cw;
-        if (cu < 2 || cw < 2) { f *= 2 / 3; g *= 2 / 3; }
-        if (f + g > 1.0001) continue;
-        looked++;
-        const x = A[0] + f * ux + g * wx, y = A[1] + f * uy + g * wy, z = A[2] + f * uz + g * wz, front = at(x + 0.6 * mx, y + 0.6 * my, z + 0.6 * mz) < 0, back = at(x - 0.6 * mx, y - 0.6 * my, z - 0.6 * mz) < 0;
-        if (front && back) continue;                            // deep in the shape: a body stuck into another one
-        let deep = 0; const way = front ? 1 : -1;
-        if (front || back) {
-          const to = (s, f) => f(x + way * s * mx, y + way * s * my, z + way * s * mz);
-          if (to(2, within) && to(3.5, within) && to(5, within) && to(6.5, within)) continue;       // thick enough for every grid
-          deep = 0.75; while (deep < most && to(deep + 0.25, at) < 0) deep += 0.5;
+      const first = walls.length; let looks = 0;
+      const look = (f, v) => {                                  // the point A + f AB + v AC
+        looks++;
+        const x = A[0] + f * ux + v * wx, y = A[1] + f * uy + v * wy, z = A[2] + f * uz + v * wz, to = (s, f) => f(x + s * mx, y + s * my, z + s * mz);
+        const front = to(0.6, at) < 0, back = to(-0.6, at) < 0;
+        if (front && back) return;                            // deep in the shape: a body stuck into another one
+        // beside a sharp edge the field is too rough to tell at once, a little deeper it is not; otherwise it is a sheet, with nothing on either side
+        let deep = 0, way = front ? 1 : -1; const inner = front || back ? 0 : to(1.5, at) < 0 && to(2.25, at) < 0 ? 1 : to(-1.5, at) < 0 && to(-2.25, at) < 0 ? -1 : 0;
+        if (inner) way = inner;
+        if (front || back || inner) {
+          if (to(2 * way, within) && to(3.5 * way, within) && to(5 * way, within) && to(6.5 * way, within)) return;         // thick enough for every grid
+          deep = inner ? 2 : 0.75; while (deep < most && to((deep + 0.25) * way, at) < 0) deep += 0.5;
         }
-        if (deep >= most) continue;
-        walls.push(x + way * mx * deep / 2, y + way * my * deep / 2, z + way * mz * deep / 2, mx, my, mz, deep);
+        if (deep >= most) return;
+        walls.push(x + way * mx * deep / 2, y + way * my * deep / 2, z + way * mz * deep / 2, mx, my, mz, deep, l);
+      };
+      const long = Math.sqrt(side(A, B)), high = Math.sqrt(side(A, C)), base = Math.sqrt(side(B, C));
+      if (l > 0.35 * long * high) {
+        const cu = Math.ceil(long / STEP), cw = Math.ceil(high / STEP), k = cu < 2 || cw < 2 ? 2 / 3 : 1;
+        for (let i = 0; i < cu; i++) for (let j = 0; j < cw; j++) { const f = k * (i + 0.5) / cu, v = k * (j + 0.5) / cw; if (f + v <= 1.0001) look(f, v); }
+      } else {
+        const foot = -((C[0] - B[0]) * ux + (C[1] - B[1]) * uy + (C[2] - B[2]) * uz) / base / base, rows = Math.ceil(l / base / STEP);       // foot: where A stands over BC, from 0 to 1
+        for (let j = 0; j < rows; j++) for (let i = 0, low = j / rows, many = Math.ceil((1 - low) * base / STEP); i < many; i++) {
+          const s = low * foot + (i + 0.5) / many * (1 - low), top = Math.min(foot > 0 ? s / foot : 1, foot < 1 ? (1 - s) / (1 - foot) : 1), up = low + Math.min(0.5 / rows, (top - low) / 2);       // up: how high over BC
+          const c = s - up * foot; look(1 - up - c, c);
+        }
       }
+      skin += l; for (let i = first + 7; i < walls.length; i += 8) walls[i] /= looks;       // how much of the skin each look stands for
     }
     const tight = (f) => { const out = new Int8Array(N); for (let i = 0; i < N; i++) out[i] = Math.round(Math.max(-1, Math.min(1, f[i] / FAR)) * 127); return out; };
-    const fields = {}, thin = {}, plain = tight(field);
-    GRIDS.forEach((g, q) => {
-      const r = reach[q]; let f = null, count = 0;
-      for (let i = 0; i < walls.length; i += 7) {
-        if (walls[i + 6] > 2 * r - 0.3) continue;
-        if (!f) f = field.slice();
-        count++; const x = walls[i], y = walls[i + 1], z = walls[i + 2], mx = walls[i + 3], my = walls[i + 4], mz = walls[i + 5], R = r + 1.2;
-        for (let c = Math.max(0, Math.ceil(z - R)); c <= Math.min(nz - 1, z + R); c++) for (let b = Math.max(0, Math.ceil(y - R)); b <= Math.min(ny - 1, y + R); b++) for (let a = Math.max(0, Math.ceil(x - R)), j = a + nx * (b + ny * c); a <= Math.min(nx - 1, x + R); a++, j++) {
-          const X = a - x, Y = b - y, Z = c - z, up = X * mx + Y * my + Z * mz, off = Math.max(0, Math.sqrt(Math.max(0, X * X + Y * Y + Z * Z - up * up)) - DISC), d = Math.sqrt(up * up + off * off) - r; if (d < f[j]) f[j] = d;
+    // How far it is to the middle of a thin wall. What is thin for a fine grid is thin for a coarse one too, so the discs are laid once,
+    // from the finest grid to the coarsest.
+    const fields = {}, thin = {}, R = reach[0] + 1.2; let middle = null, done = -1, share = 0;
+    for (let q = GRIDS.length - 1; q >= 0; q--) {
+      const r = reach[q], limit = 2 * r - 0.3;
+      for (let i = 0; i < walls.length; i += 8) {
+        if (walls[i + 6] > limit || walls[i + 6] <= done) continue;
+        if (!middle) middle = new Float32Array(N).fill(99);
+        share += walls[i + 7]; const x = walls[i], y = walls[i + 1], z = walls[i + 2], mx = walls[i + 3], my = walls[i + 4], mz = walls[i + 5], a0 = Math.max(0, Math.ceil(x - R)), a1 = Math.min(nx - 1, Math.floor(x + R));
+        for (let c = Math.max(0, Math.ceil(z - R)); c <= Math.min(nz - 1, z + R); c++) for (let b = Math.max(0, Math.ceil(y - R)); b <= Math.min(ny - 1, y + R); b++) {
+          const Y = b - y, Z = c - z, flat = Y * my + Z * mz, YZ = Y * Y + Z * Z;
+          for (let a = a0, j = a + nx * (b + ny * c); a <= a1; a++, j++) {
+            const X = a - x, up = X * mx + flat, was = middle[j], far = X * X + YZ; if (up >= was || -up >= was || far >= (was + DISC) * (was + DISC)) continue;       // most have a nearer disc already
+            const across = far - up * up; if (across <= DISC * DISC) { middle[j] = Math.abs(up); continue; }
+            const off = Math.sqrt(across) - DISC, d = Math.sqrt(up * up + off * off); if (d < was) middle[j] = d;
+          }
         }
       }
-      fields[g] = f ? tight(f) : plain; thin[g] = count / Math.max(1, looked);       // the share of the skin that had to be thickened
-    });
+      done = limit; let f = field;
+      if (middle) { f = new Float32Array(N); for (let i = 0; i < N; i++) f[i] = Math.min(field[i], middle[i] - r); }
+      fields[GRIDS[q]] = tight(f); thin[GRIDS[q]] = share / (skin || 1);       // the share of the skin that had to be thickened
+    }
     const picture = portrait(P, T, mesh.tint);
     return { size, raw, k, floor: !!floor, dim, from, fields, thin, picture, thumb: thumb(P, T, mesh.tint, size, floor) };
   }

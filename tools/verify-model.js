@@ -34,7 +34,9 @@ const parts = {
     }
     // nothing falls between the cells
     const sheet = [[[0, 0, 0], [0, 3, 0], [0, 3, 2]], [[0, 0, 0], [0, 3, 2], [0, 0, 2]]];
-    for (const [name, list, deep] of [["a sheet without thickness", sheet, 0], ["a plate of 0.4 mm", F.box(0.02, 3, 2), 0.02], ["a plate of 1 mm", F.box(0.05, 3, 2), 0.05]]) {
+    // the same sheet cut into long slivers, as CAD programs do it around holes
+    const slivers = (h) => Array.from({ length: Math.round(2 / h) }, (v, i) => { const z = -1 + i * h, p = (a, b) => [0, 1.5 * a, z + b * h]; return [[p(-1, 0), p(1, 0), p(0, 1)], [p(-1, 0), p(0, 1), p(-1, 1)], [p(1, 0), p(1, 1), p(0, 1)]]; }).flat();
+    for (const [name, list, deep] of [["a sheet without thickness", sheet, 0], ["a sheet of slivers", slivers(0.1), 0], ["a sheet of very thin slivers", slivers(0.005), 0], ["a plate of 0.4 mm", F.box(0.02, 3, 2), 0.02], ["a plate of 1 mm", F.box(0.05, 3, 2), 0.05]]) {
       const p = stand(M.build(soup(list))), gaps = [], thick = [];
       for (const n of M.GRIDS) for (const yaw of [0, 25]) {
         const { solid, g, box } = cells(p, n, 0, yaw); let empty = 0;

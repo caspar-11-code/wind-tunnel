@@ -46,7 +46,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
       aria_sim3: "3D wind tunnel. Drag to look around, arrow keys turn the view, plus and minus zoom.",
       hint3: "Drag to look around, pinch or scroll to zoom",
-      sh3_ball: "Ball", sh3_cube: "Cube", sh3_wing: "Wing", sh3_car: "Car", sh3_racer: "Racing car", sh3_geese: "Geese", sh3_cow: "Cow*", cow_star: "* crazy",
+      sh3_ball: "Ball", sh3_cube: "Cube", sh3_wing: "Wing", sh3_car: "Car", sh3_racer: "Racing car", sh3_truck: "Truck", sh3_geese: "Geese", sh3_plane: "Small plane", sh3_jet: "Airliner", sh3_cow: "Cow*", cow_star: "* crazy",
       yaw3: "Turn to the wind",
       hint3_free: "Hangs in the middle of the tunnel. Tilt it up and down or turn it sideways.",
       hint3_geese: "The leader works hardest and gets tired, so every dozen seconds or so another goose takes its place. You can tilt and turn the whole V.",
@@ -480,7 +480,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
       aria_sim3: "Tunel aerodynamiczny 3D. Przeciągnij, żeby się rozejrzeć. Strzałki obracają widok, plus i minus przybliżają i oddalają.",
       hint3: "Przeciągnij, żeby obrócić. Dwa palce albo kółko myszy przybliżają",
-      sh3_ball: "Kula", sh3_cube: "Sześcian", sh3_wing: "Skrzydło", sh3_car: "Auto", sh3_racer: "Bolid", sh3_geese: "Klucz gęsi", sh3_cow: "Krowa*", cow_star: "* szalona",
+      sh3_ball: "Kula", sh3_cube: "Sześcian", sh3_wing: "Skrzydło", sh3_car: "Auto", sh3_racer: "Bolid", sh3_truck: "Ciężarówka", sh3_geese: "Klucz gęsi", sh3_plane: "Awionetka", sh3_jet: "Odrzutowiec", sh3_cow: "Krowa*", cow_star: "* szalona",
       yaw3: "Obrót do wiatru",
       hint3_free: "Wisi na środku tunelu. Możesz go pochylać w górę i w dół albo obracać na boki.",
       hint3_geese: "Prowadząca ma najciężej i się męczy, więc co kilkanaście sekund zastępuje ją inna gęś. Cały klucz możesz pochylać i obracać.",
@@ -890,7 +890,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <li>${ic("sandbox")}<span><strong>Sandbox</strong>: play freely with shapes and wind.</span></li>
         <li>${ic("quiz")}<span><strong>Guess the flow</strong>: predict what the air will do and score points, in the 2D or the 3D tunnel.</span></li>
         <li>${ic("academy")}<span><strong>Academy</strong>: 18 short tasks in six chapters, the last one in 3D.</span></li>
-        <li>${ic("cube")}<span><strong>3D</strong> (beta): a ball, a wing, a car, a skein of geese, a crazy cow or your own shape of clay in a whole tunnel of air.</span></li>
+        <li>${ic("cube")}<span><strong>3D</strong> (beta): a car, a truck, two planes, a skein of geese, a crazy cow and other shapes, or your own one of clay in a whole tunnel of air.</span></li>
       </ul>
       <h3>What to do</h3>
       <ul class="icon-list">
@@ -936,7 +936,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <li>${ic("sandbox")}<span><strong>Piaskownica</strong>: swobodna zabawa kształtem i wiatrem.</span></li>
         <li>${ic("quiz")}<span><strong>Zgadnij</strong>: przewiduj, co zrobi powietrze, i zdobywaj punkty, w tunelu 2D albo 3D.</span></li>
         <li>${ic("academy")}<span><strong>Akademia</strong>: 18 krótkich zadań w sześciu rozdziałach, ostatni w 3D.</span></li>
-        <li>${ic("cube")}<span><strong>3D</strong> (beta): kula, skrzydło, auto, klucz gęsi, szalona krowa albo Twój własny kształt z gliny w całym tunelu powietrza.</span></li>
+        <li>${ic("cube")}<span><strong>3D</strong> (beta): auto, ciężarówka, dwa samoloty, klucz gęsi, szalona krowa i inne kształty albo Twój własny z gliny w całym tunelu powietrza.</span></li>
       </ul>
       <h3>Co robić</h3>
       <ul class="icon-list">

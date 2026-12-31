@@ -165,8 +165,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       if (adding || sel < 0) { body = k; arm(true); if (byKey && adding) growOnTop(); return; }
       if (K.bodyOf(lump.parts[sel]) === k) return;
       // Trying one body after another starts from the same part each time, or a wing would leave a flat ball behind.
-      if (!tried || tried.i !== sel || tried.code !== log.now) tried = { i: sel, part: K.copy(lump.parts[sel]) };
-      lump.parts[sel] = K.copy(tried.part);
+      if (!tried || tried.i !== sel || tried.code !== log.now) tried = { i: sel, part: K.copy(lump.parts[sel]), air: lump.air };
+      lump.parts[sel] = K.copy(tried.part); lump.air = tried.air;
       if (K.bodyOf(tried.part) !== k && !K.become(lump, sel, k)) { say(t("clay_heavy")); return; }
       changed(); body = k; commit(); tried.code = log.now; announce(t("clay_b_" + k));
     }
@@ -345,7 +345,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       const stuck = k < 24; if (stuck !== tight) { tight = stuck; say(stuck ? t("clay_tight") : ""); }
       changed(); numbers(); later();
     }) }));
-    const finish = [["edge", (p) => ["box", "disc", "cut"].includes(p.k)], ["soft", () => sel > 0]].map(([k, fits]) => ({ k, fits, s: host.slider("in3-" + k, "out3-" + k, mm, REAL, (v) => {
+    const finish = [["edge", (p) => ["box", "disc", "cut", "hull"].includes(p.k)], ["soft", () => sel > 0]].map(([k, fits]) => ({ k, fits, s: host.slider("in3-" + k, "out3-" + k, mm, REAL, (v) => {
       if (!open || sel < 0) return;
       K.finish(lump, sel, { [k]: v / MM }); changed(); numbers(); later();
     }) }));

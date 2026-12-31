@@ -91,7 +91,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       test(r.cd > 0.2 && r.cd < (name === "geese" ? 2.6 : 1.8) && r.peak < (name === "geese" ? 2.8 : 2.2), name + ", n = " + n + ": calm in the strongest wind", { cd: f3(r.cd), cl: f3(r.cl), side: f3(r.cz), peak: f3(r.peak) });
       info[name + n] = r.cd;
     }
-    for (const [name, o] of [["wing", { pitch: 25 }], ["wing", { pitch: -25 }], ["car", { yaw: 90 }], ["racer", { yaw: 180 }], ["cow", { yaw: 45 }], ["cube", { pitch: 25, yaw: 30 }], ["geese", { pitch: 25 }], ["geese", { yaw: 90 }]]) {
+    for (const [name, o] of [["wing", { pitch: 25 }], ["wing", { pitch: -25 }], ["car", { yaw: 90 }], ["racer", { yaw: 180 }], ["cow", { yaw: 45 }], ["cube", { pitch: 25, yaw: 30 }], ["truck", { yaw: 90 }], ["plane", { pitch: 25 }], ["jet", { pitch: 25, yaw: 45 }], ["geese", { pitch: 25 }], ["geese", { yaw: 90 }]]) {
       const r = await measure(D, name, { n: 48, nu: 48e-5, u0: 0.09, heights: 4, ...o });
       test(r.cd > 0.2 && r.cd < 2.6 && r.peak < 3.5, name + " " + JSON.stringify(o) + ": calm when turned", { cd: f3(r.cd), cl: f3(r.cl), side: f3(r.cz), peak: f3(r.peak) });
     }
@@ -214,7 +214,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const cd = (all) => { const late = all.slice(all.length >> 1); return late.reduce((a, f) => a + f[0], 0) / late.length; };
     say("Card: " + D.name + (D.half ? ", f16" : ", f32") + ", grids " + grids.join(", "));
     for (const n of grids) {
-      for (const [name, pitch, yaw] of [["ball", 0, 0], ["cube", 30, 30], ["wing", 90, 0], ["wing", -155, 0], ["wing", 25, 45], ["car", 0, 0], ["racer", 0, 90], ["cow", 0, 90], ["geese", 90, 0], ["geese", 0, 0]]) {
+      for (const [name, pitch, yaw] of [["ball", 0, 0], ["cube", 30, 30], ["wing", 90, 0], ["wing", -155, 0], ["wing", 25, 45], ["car", 0, 0], ["racer", 0, 90], ["truck", 0, 90], ["plane", 25, 0], ["jet", 25, 45], ["cow", 0, 90], ["geese", 90, 0], ["geese", 0, 0]]) {
         const { g, built } = setup(name, n, pitch, yaw), S = await T.createGpu(D.dev, g, D.half), row = [], bad = []; let last = null;
         S.setFlow(...air(0.9, 30, n)); S.setShape(built, true);
         // one tunnel, one after another, without a rest: a common wind, a storm, a storm in water, honey, the storm again

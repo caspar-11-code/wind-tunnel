@@ -222,7 +222,7 @@ async function clay({ send, run, size, open, enter3d, errors }) {
   await click("clay-edit"); let steps = 0; while ((await now()).undo && steps < 60) { await key("z", 2); steps++; } await click("clay-done"); await sleep(300); a = await now();
   check("opened again it is the same shape, with a history of its own", a.tiles === 1 && steps === 0 && same(a.saved, b.saved), steps);
   await run(`document.querySelector("[data-shape3=car]").click()`); await click("clay-edit"); await sleep(300); a = await now(); await click("clay-done"); await sleep(300); b = await now();
-  check("a ready-made shape opened and left as it was makes no copy", a.shape === "my2" && a.parts.length === 6 && b.tiles === 1 && b.shape === "car" && b.saved.length === 1, [a.shape, b]);
+  check("a ready-made shape opened and left as it was makes no copy", a.shape === "my2" && a.parts.length === 10 && b.tiles === 1 && b.shape === "car" && b.saved.length === 1, [a.shape, b]);
   await click("clay-edit"); await sleep(500); p = await at([-0.2, 0.1, 0.1]); await drag(p, [p[0] - 20, p[1] - 30]); a = await now(); await run(`document.getElementById("mode-quiz").click()`); await sleep(300); await run(`document.getElementById("mode-3d").click()`); await sleep(400); b = await now();
   check("leaving the tab keeps the work and closes the workshop", a.on && a.undo && !b.on && b.tiles === 2 && b.shape === "my2" && !(await run(`return document.getElementById("stage").hasAttribute("data-build")`)), [a.undo, b]);
   await open("pl"); await enter3d(); a = await now(); check("after a new start of the page the shapes are there", a.tiles === 2 && same(a.saved, b.saved) && (await run(`return document.querySelectorAll("#mine3 .shape--clay ellipse, #mine3 .shape--clay rect").length`)) > 8, a);
@@ -448,11 +448,17 @@ async function life({ before, run, size, open, enter3d, errors }) {
   const blows = async (from) => { for (let i = 0; i < 200; i++) { if ((await state()).steps !== from) return true; await sleep(100); } return false; };
   await size(1280, 860, false); await open("en");
   if (!(await enter3d())) { check("3D starts (this check needs a browser with WebGPU)", false); return; }
-  for (const shape of ["ball", "cube", "wing", "car", "racer", "geese", "cow"]) {
+  for (const shape of ["ball", "cube", "wing", "car", "racer", "truck", "geese", "plane", "jet", "cow"]) {
     await click(`[data-shape3=${shape}]`); await sleep(300);    // then until the wind has really blown past it, however busy the computer is
     await run("const t0 = performance.now(), d = __wt.three.debug; while (performance.now() - t0 < 20000 && !(d.stats.settled && d.force)) await new Promise((r) => setTimeout(r, 60))"); const s = await state();
     check(`${shape}: the wind blows and pushes it back`, s.shape === shape && s.steps > 50 && s.force && s.force[0] > 0.1 && s.force[0] < 5 && !s.complaint, s);
   }
+  // the plain picture is there at once, the fine one comes from a worker; without the worker the plain one stays
+  const fine = (shape, ms) => run(`document.querySelector("[data-shape3=${shape}]").click(); const d = __wt.three.debug, t0 = performance.now(); await new Promise((r) => setTimeout(r, 300)); while (performance.now() - t0 < ${ms} && !(d.ctl.shape === "${shape}" && d.mesh.fine)) await new Promise((r) => setTimeout(r, 40)); return [!!d.mesh.fine, d.mesh.n / 3, d.maker.broken]`);
+  const made = []; for (const shape of ["cube", "geese", "jet"]) made.push(await fine(shape, 20000)); check("the fine pictures come from the worker", made.every((m) => m[0] && !m[2]) && made[2][1] > 60000, made);
+  await run("__wt.three.debug.maker.worker.onerror(new Event('error')); WindTunnel3D.SHAPES.racer = { ...WindTunnel3D.SHAPES.racer }");       // a new object, so its picture is made anew
+  const lone = await fine("racer", 1500), goes = (await state()).steps;
+  check("without the worker the plain picture stays and the wind blows", !lone[0] && lone[1] > 3000 && lone[2] === true && await blows(goes), lone);
   const grid = (n) => run(`const t0 = performance.now(); while (performance.now() - t0 < 20000) { if (__wt.three.debug.stats.n === ${n}) return true; await new Promise((r) => setTimeout(r, 50)); } return false`);
   await click('[data-level3="48"]'); check("accuracy: the grid changes", await grid(48), await state());
   await run(`for (const n of [96, 48, 64]) document.querySelector('[data-level3="' + n + '"]').click()`); await sleep(100);

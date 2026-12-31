@@ -349,14 +349,36 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       const s = T.SHAPES[key], old = meshes[key];
       if (old && old.of === s) return old;
       if (old) scrap(old);
-      const skin = T.compile(s, true), m = T.surface(skin, s.fine || 0.008), made = meshes[key] = { of: s, v: buffer(m.data, B.VERTEX), i: buffer(m.index, B.INDEX), n: m.index.length };
-      if (s.flock) {                                            // which bird each point of the picture belongs to: the nearest one
-        const who = new Uint8Array(m.count);
-        for (let i = 0; i < m.count; i++) { let near = 9; s.apart.forEach(([x, z], k) => { const d = Math.hypot(m.data[9 * i] - x, m.data[9 * i + 2] - z); if (d < near) { near = d; who[i] = k; } }); }
-        made.flock = { birds: Loose.flock(s.apart), who, home: m.data, data: m.data.slice() };
-      }
-      if (s.loose) made.loose = dangling(s, skin);
+      const m = T.portrait(s, PLAIN, 0), made = meshes[key] = { of: s, v: buffer(m.data, B.VERTEX), i: buffer(m.index, B.INDEX), n: m.index.length };
+      if (m.who) made.flock = { birds: Loose.flock(s.apart), who: m.who, home: m.data, data: m.data.slice() };       // which bird each point belongs to
+      if (s.loose) made.loose = dangling(s, T.compile(s, true));
       return made;
+    }
+    // The fine picture takes up to a second, so it is made in a worker (mesh3d.js) while the plain one is already on the screen.
+    // Without a worker the plain one stays. One at a time: of those that wait only the last is still looked at.
+    const PLAIN = 0.0095, maker = { worker: null, broken: false, job: null, next: null, id: 0 };
+    function refine(key) {
+      const s = T.SHAPES[key], m = meshes[key];
+      if (maker.broken || !m || m.of !== s || m.fine) return;
+      if (maker.job) { maker.next = key; return; }
+      const stop = () => { maker.broken = true; maker.job = null; if (maker.worker) maker.worker.terminate(); maker.worker = null; };
+      try {
+        if (!maker.worker) {
+          maker.worker = new Worker(host.mesher.file); maker.worker.onerror = (e) => { e.preventDefault(); stop(); };
+          maker.worker.onmessage = ({ data }) => { const j = maker.job, next = maker.next; if (!j || j.id !== data.id) return; maker.job = maker.next = null; if (!lost) swap(j, data); if (next) refine(next); };
+          life.signal.addEventListener("abort", stop);
+        }
+        maker.job = { id: ++maker.id, key, of: s };
+        maker.worker.postMessage({ files: host.mesher.needs, id: maker.id, shape: { color: s.color, fine: s.fine, parts: s.parts, paint: s.paint, flock: s.flock, apart: s.apart } });
+      } catch { stop(); }
+    }
+    function swap({ key, of }, { data, index, who }) {
+      const m = meshes[key];
+      if (!m || m.of !== of || T.SHAPES[key] !== of) return;       // the visitor has changed it in the meantime
+      m.v.destroy(); m.i.destroy();
+      Object.assign(m, { fine: true, v: buffer(data, B.VERTEX), i: buffer(index, B.INDEX), n: index.length });
+      if (m.flock) { Object.assign(m.flock, { who, home: data, data: data.slice() }); if (skein === m.flock) fly(); }
+      dirtyView = true;
     }
     const dangling = (s, skin) => { const body = Loose.create(s.loose, skin); return { body, v: buffer(body.data, B.VERTEX), i: buffer(body.index, B.INDEX), n: body.index.length }; };
     const scrap = (m) => { for (const x of m.loose ? [m, m.loose] : [m]) { x.v.destroy(); x.i.destroy(); } };
@@ -367,7 +389,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       lastAir = performance.now(); mold.air = null; mold.rough = mold.late = false; mold.pull = 0;
       if (!clays[key] || clays[key].shape !== s) clays[key] = T.compile(s);
       clay = clays[key];
-      if (mold.on) { sculpt(); mesh = mold.mesh; } else mesh = picture(key);
+      if (mold.on) { sculpt(); mesh = mold.mesh; } else { mesh = picture(key); refine(key); }
       pose = T.pose(s, ctl.pitch, ctl.yaw);
       if (mesh.loose && mesh.loose !== dangle) mesh.loose.body.reset();
       hangUp();
@@ -856,7 +878,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
         return true;
       },
       // test hook: the state in numbers, and frames by hand in a hidden tab
-      debug: { ctl, cam, setLevel, dev, mold, toScreen, ray, get sim() { return sim; }, get body() { return body; }, get force() { return force; }, get flock() { return skein && skein.birds; }, get loose() { return dangle && dangle.body; }, get stats() { return { n: g.n, perFrame, gpuMs, mlups: saved.mlups, scale, fps, card, complaint, settled: settled(), Re: reynolds() }; },
+      debug: { ctl, cam, setLevel, dev, mold, maker, toScreen, ray, get mesh() { return mesh; }, get sim() { return sim; }, get body() { return body; }, get force() { return force; }, get flock() { return skein && skein.birds; }, get loose() { return dangle && dangle.body; }, get stats() { return { n: g.n, perFrame, gpuMs, mlups: saved.mlups, scale, fps, card, complaint, settled: settled(), Re: reynolds() }; },
         async tick(k) { for (let i = 0; i < k; i++) { frame(performance.now()); await dev.queue.onSubmittedWorkDone(); } } },
     };
     shop = root.WindTunnelBuild.create(env);

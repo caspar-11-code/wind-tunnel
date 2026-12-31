@@ -55,11 +55,15 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   /* ---------------- clay ---------------- */
   // part: { k, at, size, turn, edge, soft, twin, color }
   //   k      "ball" (ellipsoid), "box", "disc" (a wheel, axis along z), "wing" (a cambered profile),
-  //          "cut" (a drawing seen from the side, pulled out along z), "spin" (its upper half turned around the x axis)
-  //   draw   for those two: closed outlines [[x, y], ...] within -1..1; one inside another is a hole
+  //          "cut" (a drawing seen from the side, pulled out along z), "spin" (its upper half turned around the x axis),
+  //          "hull" (two drawings, from the side and from above: a body as high as the one and as wide as the other)
+  //   draw   for those three: closed outlines [[x, y], ...] within -1..1; one inside another is a hole. A hull has just two.
   //   at     centre; size: half sizes along x, y, z; turn: degrees about x, y, z
-  //   edge   radius of the rounded edges (box, disc); soft: how far it melts into the parts before it
+  //   keel   the same for the lower edges of a hull, when they are to differ from the upper ones
+  //   edge   radius of the rounded edges (box, disc, cut, hull); soft: how far it melts into the parts before it
   //   twin   the same part once more, mirrored to the other side (z -> -z)
+  // paint: { k, at, size, turn, draw, line, twin, color }: everything inside gets the colour, the first in the list lies on top.
+  //   k      "ball" when it is left out, "box" or "cut"; line: only the outline, this far to both sides
   const RAD = Math.PI / 180;
   function rotation(turn) {
     const [a, b, c] = (turn || [0, 0, 0]).map((v) => v * RAD);
@@ -97,11 +101,11 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     return Math.max(flat, Math.abs(z) - s[2]);
   }
   // A drawing becomes a table of distances once, and then a body with sixty corners costs as much as a ball.
-  const RIM = 0.08, CELL = 0.0065, tables = new WeakMap();    // how far around the drawing the table goes, and its step
-  function table(draw, sx, sy, spin) {
-    const made = tables.get(draw) || [], key = sx + " " + sy + " " + spin, old = made.find((t) => t.key === key);
+  const RIM = 0.08, STEP = 0.0065, tables = new WeakMap();    // how far around the drawing the table goes, and its step; a small drawing gets a finer one
+  function table(draw, sx, sy, spin, paint) {
+    const made = tables.get(draw) || [], key = sx + " " + sy + " " + spin + (paint ? " paint" : ""), old = made.find((t) => t.key === key);
     if (old) return old;
-    const walls = [], x0 = -sx - RIM, y0 = spin ? 0 : -sy - RIM, nx = Math.ceil(2 * (sx + RIM) / CELL) + 2, ny = Math.ceil((spin ? sy + RIM : 2 * (sy + RIM)) / CELL) + 2;
+    const rim = paint ? 0.02 : RIM, CELL = Math.min(paint ? 0.003 : STEP, Math.max(0.0022, Math.max(sx, sy) / 18)), walls = [], x0 = -sx - rim, y0 = spin ? 0 : -sy - rim, nx = Math.ceil(2 * (sx + rim) / CELL) + 2, ny = Math.ceil((spin ? sy + rim : 2 * (sy + rim)) / CELL) + 2;
     for (const loop of draw) {
       let pts = loop.map(([x, y]) => [x * sx, y * sy]);
       if (spin) {                                              // only what is above the axis
@@ -122,12 +126,12 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       const py = y0 + y * CELL, xs = walls.filter((w) => (w[1] <= py) !== (w[3] <= py)).map((w) => w[0] + (w[2] - w[0]) * (py - w[1]) / (w[3] - w[1])).sort((a, b) => a - b);
       for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.max(0, Math.ceil((xs[k] - x0) / CELL)); x < nx && x0 + x * CELL < xs[k + 1]; x++) val[x + nx * y] *= -1;
     }
-    const t = { key, val, nx, ny, x0, y0, sx, sy };
+    const t = { key, val, nx, ny, x0, y0, sx, sy, cell: CELL };
     tables.set(draw, [t, ...made.slice(0, 3)]);
     return t;
   }
   function flatDist(t, x, y) {
-    const u = (x - t.x0) / CELL, v = (y - t.y0) / CELL;
+    const u = (x - t.x0) / t.cell, v = (y - t.y0) / t.cell;
     if (u >= 0 && v >= 0 && u < t.nx - 1 && v < t.ny - 1) {
       const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = i + t.nx * j, d = t.val;
       return (d[k] * (1 - a) + d[k + 1] * a) * (1 - b) + (d[k + t.nx] * (1 - a) + d[k + t.nx + 1] * a) * b;
@@ -139,8 +143,91 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const e = p.e, a = flatDist(p.t, x, y) + e, c = Math.abs(z) - p.s[2] + e, u = Math.max(a, 0), v = Math.max(c, 0);
     return Math.sqrt(u * u + v * v) + Math.min(Math.max(a, c), 0) - e;
   }
-  const drawnDist = (x, y, z, p) => (p.kind === 4 ? cutDist(x, y, z, p) : flatDist(p.t, x, Math.sqrt(y * y + z * z)));
-  const KIND = { ball: 0, box: 1, disc: 2, wing: 3, cut: 4, spin: 5 };
+  // A smooth line through the points [x, y], sorted by x. It never swings beyond them, and where the drawing turns by more
+  // than CORNER there stays a corner.
+  const CORNER = Math.cos(38 * RAD);
+  function smooth(pts, x, at) {
+    const last = pts.length - 1, leg = (k) => [pts[k + 1][0] - pts[k][0], pts[k + 1][1] - pts[k][1]], slope = (k) => { const [u, v] = leg(k); return v / u; };
+    while (at.k < last - 1 && x > pts[at.k + 1][0]) at.k++;
+    const k = at.k, [w, rise] = leg(k), f = Math.max(0, Math.min(1, (x - pts[k][0]) / w)), own = rise / w;
+    const bend = (i) => {                                     // the slope of the line at point i
+      if (i === 0 || i === last) return own;
+      const p = leg(i - 1), q = leg(i), a = slope(i - 1), b = slope(i);
+      if ((p[0] * q[0] + p[1] * q[1]) / Math.hypot(...p) / Math.hypot(...q) < CORNER) return own;
+      return a * b <= 0 ? 0 : 3 * (p[0] + q[0]) / ((2 * q[0] + p[0]) / a + (q[0] + 2 * p[0]) / b);
+    };
+    const m0 = bend(k) * w, m1 = bend(k + 1) * w, g = f * f, c = g * f;
+    return (2 * c - 3 * g + 1) * pts[k][1] + (c - 2 * g + f) * m0 + (3 * g - 2 * c) * pts[k + 1][1] + (c - g) * m1;
+  }
+  // A hull: at every place along it the middle and the half of its height and of its width.
+  const RIB = 0.0025, BAYS = 24, ROW = 7;
+  function ribs(draw, sx, sy, sz) {
+    const made = tables.get(draw) || [], key = sx + " " + sy + " " + sz, old = made.find((t) => t.key === key);
+    if (old) return old;
+    const n = Math.max(9, Math.ceil(2 * sx / RIB) + 1), dx = 2 * sx / (n - 1), val = new Float32Array(ROW * n);
+    const spans = [[draw[0], sy], [draw[1], sz]].map(([loop, s]) => {
+      const span = (x) => { let a = 9, b = -9; loop.forEach((p, k) => { const q = loop[(k + 1) % loop.length]; if ((p[0] <= x) !== (q[0] <= x)) { const y = p[1] + (q[1] - p[1]) * (x - p[0]) / (q[0] - p[0]); a = Math.min(a, y); b = Math.max(b, y); } }); return a > b ? [0, 0] : [a, b]; };
+      const edge = Math.min(...loop.map((p) => p[0])), tail = Math.max(...loop.map((p) => p[0])), hair = 1e-4;
+      const inner = [...new Set(loop.map((p) => p[0]))].filter((x) => x > edge + hair && x < tail - hair).sort((a, b) => a - b).filter((x, i, l) => !i || x - l[i - 1] > hair);
+      return [0, 1].map((side) => {
+        // the points of the drawing that this side of the body goes through, then the line through them
+        const on = (x) => loop.find((p) => Math.abs(p[0] - x) <= hair && [-hair / 2, hair / 2].some((d) => Math.abs(p[1] - span(p[0] + d)[side]) < 0.01));
+        const ends = [edge + hair, tail - hair].map((x) => [x, span(x)[side]]), pts = [ends[0], ...inner.map(on).filter(Boolean), ends[1]].map(([x, y]) => [x * sx, y * s]), v = new Float32Array(n), at = { k: 0 };
+        for (let i = 0; i < n; i++) v[i] = smooth(pts, -sx + i * dx, at);
+        const m = Math.max(1, Math.round(0.004 / dx));         // the corners a little rounded
+        for (let pass = 0; pass < 2; pass++) { const was = v.slice(); for (let i = 0; i < n; i++) { const w = Math.min(m, i, n - 1 - i); let sum = 0; for (let k = i - w; k <= i + w; k++) sum += was[k]; v[i] = sum / (2 * w + 1); } }
+        return v;
+      });
+    });
+    // how steeply the top, the bottom and the sides run along the hull
+    const [[y0, y1], [z0, z1]] = spans, steep = (...lines) => {
+      const all = Array.from({ length: n }, (_, i) => { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1); return Math.max(...lines.map((v) => Math.abs(v[b] - v[a]))) / ((b - a) * dx); });
+      return all.map((v, i) => Math.max(all[Math.max(0, i - 1)], v, all[Math.min(n - 1, i + 1)]));
+    };
+    const over = steep(y1), under = steep(y0), beside = steep(z0, z1);
+    for (let i = 0; i < n; i++) val.set([(y0[i] + y1[i]) / 2, (y1[i] - y0[i]) / 2, (z0[i] + z1[i]) / 2, (z1[i] - z0[i]) / 2, over[i], under[i], beside[i]], ROW * i);
+    // For safe(): the hull in pieces, for each of them the box around it and the box that fits inside.
+    const bays = [];
+    for (let k = 0; k < BAYS; k++) {
+      const a = Math.floor(k * (n - 1) / BAYS), b = Math.ceil((k + 1) * (n - 1) / BAYS), all = (v, f) => f(...v.subarray(a, b + 1));
+      bays.push({ x0: -sx + a * dx, x1: -sx + b * dx, out: [all(y0, Math.min), all(y1, Math.max), all(z0, Math.min), all(z1, Math.max)], in: [all(y0, Math.max), all(y1, Math.min), all(z0, Math.max), all(z1, Math.min)] });
+    }
+    const t = { key, val, n, dx, sx, bays };
+    tables.set(draw, [t, ...made.slice(0, 3)]);
+    return t;
+  }
+  function hullDist(x, y, z, p) {
+    const t = p.t, v = t.val, u = Math.max(0, Math.min(t.n - 1.001, (x + t.sx) / t.dx)), i = Math.floor(u), a = u - i, b = 1 - a, k = ROW * i, l = k + ROW;
+    const hy = v[k + 1] * b + v[l + 1] * a, hz = v[k + 3] * b + v[l + 3] * a, up = y - v[k] * b - v[l] * a;
+    // The upper edges are rounded by `edge`, the lower ones by `keel`; together they fit into the height.
+    const low = Math.min(p.keel, hy), high = Math.min(p.e, 2 * hy - low), top = up > (low - high) / 2, w = top ? 4 : 5;
+    const Y = (top ? up : -up) - hy, Z = Math.abs(z - v[k + 2] * b - v[l + 2] * a) - hz, sy = v[k + w] * b + v[l + w] * a, sz = v[k + 6] * b + v[l + 6] * a;
+    const ry = top ? high : low, rz = Math.min(top ? p.e : p.keel, hz), qy = Y + ry, qz = Z + rz;
+    let d = Math.max(Y, Z), lean = Y > Z ? sy : sz;
+    if (qy > 0 && qz > 0 && ry > 1e-6 && rz > 1e-6) {            // the rounded corner, a quarter of an ellipse where the hull is thinner than its edge
+      const A = qy / ry, B = qz / rz, k0 = Math.sqrt(A * A + B * B), P = A / ry, R = B / rz, g = Math.sqrt(P * P + R * R);
+      d = k0 * (k0 - 1) / g; lean = (P * sy + R * sz) / g;
+      if (d > 0) { const m = Math.max(0, Y), w = Math.max(0, Z); d = Math.max(d, Math.sqrt(m * m + w * w)); }
+    } else if (Y > 0 && Z > 0) { d = Math.sqrt(Y * Y + Z * Z); lean = Math.max(sy, sz); }
+    d /= Math.sqrt(1 + lean * lean);                            // where a side runs steeply, the way to it is shorter than straight across
+    const X = Math.abs(x) - t.sx;
+    return X > 0 ? (d > 0 ? Math.sqrt(d * d + X * X) : X) : Math.max(d, X);
+  }
+  function hullSafe(x, y, z, p) {
+    const { bays, sx } = p.t, e = 0.3 * Math.max(p.e, p.keel);
+    let out = 9, deep = sx - Math.abs(x);
+    for (const c of bays) {
+      const X = Math.max(0, c.x0 - x, x - c.x1), Y = Math.max(0, c.out[0] - y, y - c.out[1]), Z = Math.max(0, c.out[2] - z, z - c.out[3]);
+      out = Math.min(out, X * X + Y * Y + Z * Z);
+      const D = Math.max(0, Math.min(y - c.in[0], c.in[1] - y, z - c.in[2], c.in[3] - z) - e);
+      deep = Math.min(deep, Math.sqrt(X * X + D * D));
+    }
+    return out > 0 ? Math.sqrt(out) : -Math.max(0, deep);
+  }
+  // The twin of a hull is its mirror image, so there its drawing from above is read the other way round.
+  const drawnDist = (x, y, z, p) => (p.kind === 4 ? cutDist(x, y, z, p) : p.kind === 5 ? flatDist(p.t, x, Math.sqrt(y * y + z * z)) : hullDist(x, y, p.side < 0 ? -z : z, p));
+  const KIND = { ball: 0, box: 1, disc: 2, wing: 3, cut: 4, spin: 5, hull: 6 };
+  const tableOf = (p, paint) => (!p.draw ? null : p.k === "hull" ? ribs(p.draw, ...p.size) : table(p.draw, p.size[0], p.size[1], p.k === "spin", paint));
   // The distance from one part, in its own axes. One plain function instead of a table of them: twice as fast.
   function local(p, x, y, z) {
     const at = p.at, m = p.m, X = x - at[0], Y = y - at[1], Z = z - at[2];
@@ -151,7 +238,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
   // `skin`: the shape for the picture. Parts marked `flow` are only in the air (a thick stand-in for something thin or
   // something that moves), parts marked `skin` only in the picture.
-  function compile(shape, skin) {
+  // `rim`: how wide the border between two colours is; at least one triangle, or it would look like a saw.
+  function compile(shape, skin, rim = 0.007) {
     const parts = [], tint = {}, shade = (hex) => tint[hex] || (tint[hex] = rgb(hex));      // one object for one colour, compared in color()
     for (const [id, p] of shape.parts.entries()) {
       if (skin ? p.flow : p.skin) continue;
@@ -161,7 +249,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         const m = rotation(turn), soft = p.soft || 0;
         const reach = [0, 1, 2].map((r) => Math.abs(m[3 * r]) * p.size[0] + Math.abs(m[3 * r + 1]) * p.size[1] + Math.abs(m[3 * r + 2]) * p.size[2]
           + (p.k === "wing" ? 0.08 * p.size[0] : 0) + soft * 0.5);
-        parts.push({ id, side, even: !turn[0] && !turn[1] && !turn[2], bird: p.bird || 0, home: at.slice(), kind: KIND[p.k], s: Float64Array.from(p.size), e: p.edge || 0, t: p.draw ? table(p.draw, p.size[0], p.size[1], p.k === "spin") : null, soft, at: Float64Array.from(at), m: Float64Array.from(m), reach, color: shade(p.color || shape.color) });
+        parts.push({ id, side, even: !turn[0] && !turn[1] && !turn[2], bird: p.bird || 0, home: at.slice(), kind: KIND[p.k], s: Float64Array.from(p.size), e: p.edge || 0, keel: p.keel === undefined ? p.edge || 0 : p.keel, t: tableOf(p), soft, at: Float64Array.from(at), m: Float64Array.from(m), reach, color: shade(p.color || shape.color) });
       }
     }
     const lo = [0, 0, 0], hi = [0, 0, 0];
@@ -192,7 +280,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
           const X = x - p.at[0], Y = y - p.at[1], Z = z - p.at[2], m = p.m, s = p.s, a = m[0] * X + m[3] * Y + m[6] * Z, b = m[1] * X + m[4] * Y + m[7] * Z, c = m[2] * X + m[5] * Y + m[8] * Z;
           if (p.kind === 0) { const A = a / s[0], B = b / s[1], C = c / s[2]; v = (Math.sqrt(A * A + B * B + C * C) - 1) * Math.min(s[0], s[1], s[2]); }
           else { const A = Math.max(0, Math.abs(a) - s[0]), B = Math.max(0, Math.abs(b) - 1.02 * s[1] - 0.06 * s[0] - 0.0045), C = Math.max(0, Math.abs(c) - s[2]); v = Math.sqrt(A * A + B * B + C * C); }       // the box around the wing; inside it anything is possible
-        } else { v = local(p, x, y, z); if (p.kind > 3) v = v > 0 ? Math.max(0, v - CELL) : Math.min(0, v + CELL); }       // between the points of its table a drawing is that exact
+        } else if (p.kind === 6) {
+          const X = x - p.at[0], Y = y - p.at[1], Z = z - p.at[2], m = p.m;
+          v = hullSafe(m[0] * X + m[3] * Y + m[6] * Z, m[1] * X + m[4] * Y + m[7] * Z, p.side * (m[2] * X + m[5] * Y + m[8] * Z), p);
+        } else { v = local(p, x, y, z); if (p.kind > 3) v = v > 0 ? Math.max(0, v - p.t.cell) : Math.min(0, v + p.t.cell); }       // between the points of its table a drawing is that exact
         out = Math.min(out, v); deep = Math.min(deep, v); melt = Math.max(melt, p.soft);
       }
       return deep < 0 ? deep : Math.max(0, list.length > 1 ? out - melt / 2 : out);
@@ -212,10 +303,15 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       for (const p of some || parts) { const v = local(p, x, y, z); if (v < best) { best = v; who = p; } }
       return who;
     }
-    const paint = (shape.paint || []).flatMap((p) => (p.twin ? [1, -1] : [1]).map((s) => ({ at: [p.at[0], p.at[1], p.at[2] * s], s: p.size, color: shade(p.color) })));
-    // Edges of the paint are a few thousandths wide, about one triangle, so they do not look like a saw.
+    // A spot of paint is measured just like a part. `far`: further than this from its middle, along each axis, it is of no interest.
+    const paint = (shape.paint || []).flatMap((p) => (p.twin ? [1, -1] : [1]).map((side) => {
+      const turn = (p.turn || [0, 0, 0]).slice(), k = p.k || "ball";
+      if (side < 0) { turn[0] = -turn[0]; turn[1] = -turn[1]; }
+      const m = rotation(turn), far = [0, 1, 2].map((r) => Math.abs(m[3 * r]) * p.size[0] + Math.abs(m[3 * r + 1]) * p.size[1] + Math.abs(m[3 * r + 2]) * p.size[2] + 0.012);
+      return { at: [p.at[0], p.at[1], p.at[2] * side], m, even: !turn[0] && !turn[1] && !turn[2], kind: KIND[k], s: p.size, e: k === "box" ? 0.5 * Math.min(...p.size) : 0, t: tableOf({ ...p, k }, true), line: p.line || 0, far, color: shade(p.color) };
+    }));
     const blend = (a, b, k) => (k <= 0 ? a : k >= 1 ? b : [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]);
-    let who = null;
+    let who = null, brink = 9;
     function color(x, y, z, some) {
       let best = 1e3, next = 1e3, c = parts[0].color, d = c;
       who = parts[0];
@@ -223,107 +319,40 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         const v = local(p, x, y, z);
         if (v < best) { if (p.color !== c) { next = best; d = c; } best = v; c = p.color; who = p; } else if (v < next && p.color !== c) { next = v; d = p.color; }
       }
-      c = blend(c, d, 0.5 - (next - best) / 0.007);
-      for (let i = paint.length - 1; i >= 0; i--) { const p = paint[i]; c = blend(c, p.color, 0.5 - ballDist(x - p.at[0], y - p.at[1], z - p.at[2], p.s) / 0.007); }
+      c = blend(c, d, 0.5 - (next - best) / rim);
+      brink = next < 9 ? 0.7 * (next - best) : 9;
+      for (let i = paint.length - 1; i >= 0; i--) {
+        const p = paint[i], f = p.far;
+        if (Math.abs(x - p.at[0]) > f[0] || Math.abs(y - p.at[1]) > f[1] || Math.abs(z - p.at[2]) > f[2]) continue;
+        let v = local(p, x, y, z);
+        if (p.line) v = Math.abs(v) - p.line;
+        if (v < -rim) brink = 9;                                  // what lies under it does not show
+        brink = Math.min(brink, Math.abs(v));
+        c = blend(c, p.color, 0.5 - v / rim);
+      }
       return c;
     }
-    // `painted`: the part color() has just found, the same one that near() gives
-    return { shape, dist, safe, pick, near, color, get painted() { return who; }, lo, hi, shift };
+    // What color() has just found out. `painted`: the part, the same one that near() gives; `brink`: how far it is to another colour, about.
+    return { shape, dist, safe, pick, near, color, get painted() { return who; }, get brink() { return brink; }, rim, lo, hi, shift };
   }
   function rgb(hex) { const v = parseInt(hex.slice(1), 16); return [(v >> 16) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255]; }
 
   /* ---------------- ready-made shapes ---------------- */
   // The nose points into the wind (towards -x). `floor`: it stands on the road, y = 0 is the ground.
-  const TYRE = "#2b303a", GLASS = "#34435c";
-  const SHAPES = {
-    ball: { color: "#e8edf5", parts: [{ k: "ball", at: [0, 0, 0], size: [0.13, 0.13, 0.13] }] },
-    cube: { color: "#e8edf5", parts: [{ k: "box", at: [0, 0, 0], size: [0.11, 0.11, 0.11], edge: 0.006 }] },
-    wing: { color: "#e8edf5", pitch: 10, parts: [{ k: "wing", at: [0, 0, 0], size: [0.23, 0.04, 0.33] }] },
-    car: {
-      color: "#4f8cf0", floor: true,
-      parts: [
-        { k: "box", at: [0, 0.092, 0], size: [0.33, 0.052, 0.128], edge: 0.04 },
-        { k: "ball", at: [-0.2, 0.098, 0], size: [0.135, 0.042, 0.112], soft: 0.03 },
-        { k: "box", at: [0.045, 0.158, 0], size: [0.165, 0.058, 0.102], edge: 0.055, soft: 0.05, color: GLASS },
-        { k: "box", at: [0.05, 0.207, 0], size: [0.1, 0.012, 0.085], edge: 0.011, soft: 0.02 },
-        { k: "disc", at: [-0.205, 0.05, 0.112], size: [0.052, 0.052, 0.021], edge: 0.008, twin: true, color: TYRE },
-        { k: "disc", at: [0.205, 0.05, 0.112], size: [0.052, 0.052, 0.021], edge: 0.008, twin: true, color: TYRE },
-      ],
-      paint: [
-        { at: [-0.325, 0.108, 0.085], size: [0.028, 0.014, 0.03], color: "#fff3c4", twin: true },
-        { at: [0.33, 0.11, 0.09], size: [0.022, 0.014, 0.03], color: "#e2413f", twin: true },
-      ],
-    },
-    racer: {
-      color: "#e5484d", floor: true,
-      parts: [
-        { k: "box", at: [0.02, 0.058, 0], size: [0.24, 0.026, 0.085], edge: 0.022 },
-        { k: "ball", at: [0.11, 0.09, 0], size: [0.24, 0.052, 0.062], soft: 0.03 },
-        { k: "ball", at: [-0.21, 0.066, 0], size: [0.185, 0.026, 0.034], soft: 0.03, turn: [0, 0, 3] },
-        { k: "ball", at: [0.03, 0.15, 0], size: [0.075, 0.034, 0.026], soft: 0.03 },
-        { k: "ball", at: [-0.05, 0.128, 0], size: [0.03, 0.027, 0.024], color: "#f4f6fa" },
-        { k: "box", at: [-0.365, 0.034, 0], size: [0.034, 0.011, 0.15], edge: 0.009, color: "#f4f6fa" },
-        { k: "box", at: [-0.362, 0.046, 0.147], size: [0.04, 0.024, 0.009], edge: 0.007, twin: true },
-        { k: "box", at: [0.335, 0.182, 0], size: [0.036, 0.011, 0.104], edge: 0.009, turn: [0, 0, 14], color: "#f4f6fa" },
-        { k: "box", at: [0.33, 0.152, 0.1], size: [0.046, 0.046, 0.009], edge: 0.007, twin: true },
-        { k: "box", at: [0.315, 0.12, 0], size: [0.018, 0.06, 0.011], edge: 0.009 },
-        { k: "disc", at: [-0.225, 0.055, 0.122], size: [0.056, 0.056, 0.028], edge: 0.012, twin: true, color: TYRE },
-        { k: "disc", at: [0.235, 0.06, 0.12], size: [0.061, 0.061, 0.033], edge: 0.012, twin: true, color: TYRE },
-        { k: "box", at: [-0.225, 0.058, 0.07], size: [0.01, 0.008, 0.045], edge: 0.007, twin: true, color: TYRE },
-        { k: "box", at: [0.235, 0.062, 0.07], size: [0.01, 0.008, 0.045], edge: 0.007, twin: true, color: TYRE },
-      ],
-    },
-    cow: {
-      color: "#f3f1ec", floor: true, fine: 0.006,
-      parts: [
-        { k: "ball", at: [0.03, 0.235, 0], size: [0.195, 0.092, 0.088] },
-        { k: "ball", at: [0.14, 0.25, 0], size: [0.092, 0.084, 0.084], soft: 0.04 },
-        { k: "ball", at: [-0.1, 0.245, 0], size: [0.092, 0.088, 0.078], soft: 0.04 },
-        { k: "ball", at: [-0.185, 0.295, 0], size: [0.078, 0.05, 0.043], soft: 0.05, turn: [0, 0, -38] },
-        { k: "ball", at: [-0.255, 0.335, 0], size: [0.062, 0.048, 0.044], soft: 0.03, turn: [0, 0, 28] },
-        { k: "ball", at: [-0.305, 0.305, 0], size: [0.034, 0.03, 0.035], soft: 0.025, color: "#eeb0a8" },
-        { k: "ball", at: [-0.222, 0.362, 0.062], size: [0.014, 0.017, 0.034], soft: 0.01, turn: [18, 0, 0], twin: true, color: "#40352f" },
-        { k: "ball", at: [-0.232, 0.392, 0.03], size: [0.0095, 0.026, 0.0095], soft: 0.008, turn: [14, 0, 0], twin: true, color: "#d8c9a4" },
-        { k: "box", at: [-0.115, 0.095, 0.045], size: [0.022, 0.095, 0.021], edge: 0.02, soft: 0.03, twin: true },
-        { k: "box", at: [0.16, 0.095, 0.047], size: [0.023, 0.095, 0.022], edge: 0.02, soft: 0.03, twin: true },
-        // the udder and the tail as the air sees them; in the picture they dangle, see `loose` and loose3d.js
-        { k: "ball", at: [0.085, 0.146, 0], size: [0.052, 0.04, 0.046], soft: 0.02, flow: true },
-        { k: "ball", at: [0.232, 0.215, 0], size: [0.0105, 0.075, 0.0105], soft: 0.012, turn: [0, 0, 8], flow: true },
-        { k: "ball", at: [0.243, 0.135, 0], size: [0.017, 0.028, 0.017], soft: 0.01, flow: true },
-      ],
-      loose: [
-        { k: "rope", at: [0.214, 0.296, 0], dir: [0.9, 0.35, 0], length: 0.185, points: 9, wide: [0.0125, 0.0075], tuft: [0.018, 0.3], stiff: 0.008, wind: 3.4, gust: 1.5, color: "#f3f1ec", tip: "#40352f" },
-        { k: "bag", at: [0.085, 0.146, 0], size: [0.052, 0.04, 0.046], color: "#eeb0a8", tip: "#e08d88" },
-        { k: "rope", at: [-0.322, 0.29, 0.016], dir: [-0.7, -0.25, 0.66], length: 0.112, points: 8, wide: [0.0165, 0.0145], flat: 0.24, thin: [-0.45, 0.6, 0.66], stiff: 0.03, wind: 4.6, gust: 1.7, color: "#e4607a", tip: "#ee7d92" },
-      ],
-      paint: [
-        { at: [-0.294, 0.352, 0.039], size: [0.0115, 0.012, 0.014], color: "#1d1a18", twin: true },
-        { at: [-0.289, 0.354, 0.036], size: [0.02, 0.02, 0.016], color: "#ffffff", twin: true },
-        { at: [-0.336, 0.318, 0.014], size: [0.008, 0.0055, 0.0055], color: "#a55f5c", twin: true },
-        { at: [0.05, 0.285, 0.075], size: [0.07, 0.058, 0.05], color: "#40352f" },
-        { at: [0.17, 0.22, 0.08], size: [0.045, 0.045, 0.05], color: "#40352f" },
-        { at: [-0.1, 0.2, 0.07], size: [0.045, 0.036, 0.05], color: "#40352f" },
-        { at: [-0.04, 0.29, -0.075], size: [0.075, 0.05, 0.05], color: "#40352f" },
-        { at: [0.15, 0.26, -0.08], size: [0.06, 0.055, 0.05], color: "#40352f" },
-        { at: [-0.13, 0.3, -0.05], size: [0.03, 0.03, 0.04], color: "#40352f" },
-        { at: [0.16, 0.012, 0.047], size: [0.04, 0.024, 0.04], color: "#40352f", twin: true },
-        { at: [-0.115, 0.012, 0.045], size: [0.04, 0.024, 0.04], color: "#40352f", twin: true },
-        { at: [-0.245, 0.37, 0.034], size: [0.036, 0.03, 0.024], color: "#40352f" },
-      ],
-    },
-    geese: { ...skein([[-0.27, 0], [-0.05, 0.155], [0.17, 0.31]]), color: "#8d8074", fine: 0.006, arrow: 0.12, view: { yaw: -34, pitch: 42, zoom: 1.35, to: [0.75, 0.47, 0.5] } },   // view: from above, or the birds hide behind each other
-  };
+  const Ready = typeof module !== "undefined" && module.exports ? require("./shapes3d.js") : root.WindTunnelShapes;
+  const SHAPES = { ...Ready.SHAPES };
   // Shapes for the questions and tasks only: a drop, and pairs side by side in one tunnel.
   SHAPES.drop = { hidden: true, color: "#e8edf5", parts: [{ k: "ball", at: [-0.1, 0, 0], size: [0.13, 0.13, 0.13] }, { k: "ball", at: [0.04, 0, 0], size: [0.2, 0.1, 0.1], soft: 0.06 }, { k: "ball", at: [0.14, 0, 0], size: [0.22, 0.05, 0.05], soft: 0.09 }] };
   // a thin round plate across the wind, just as wide as the drop
   SHAPES.disc = { hidden: true, color: "#e8edf5", parts: [{ k: "disc", at: [0, 0, 0], size: [0.13, 0.13, 0.03], turn: [0, 90, 0], edge: 0.012 }] };
+  const mirrored = ([side, top]) => [side, top.map(([x, y]) => [x, -y])];       // the two drawings of a hull in a mirror
   // big: how many times larger than alone. On the coarsest grid a small ball and a small cube look alike to the air.
   function pair(left, right, gap, big = 1) {
     const two = [[SHAPES[left], -gap], [SHAPES[right], gap]];
     const all = (what) => two.flatMap(([s, z]) => (s[what] || []).flatMap((p) => {
       const color = p.color || s.color, sides = p.twin ? [1, -1] : [1];
-      const more = {}; for (const w of ["soft", "edge"]) if (p[w]) more[w] = p[w] * big;
-      return sides.map((k) => ({ ...p, ...(p.size ? { size: p.size.map((x) => x * big) } : {}), ...more, color, twin: false, at: [p.at[0] * big, p.at[1] * big, p.at[2] * big * k + z], ...(p.turn ? { turn: [p.turn[0] * k, p.turn[1] * k, p.turn[2]] } : {}) }));
+      const more = {}; for (const w of ["soft", "edge", "keel", "line"]) if (p[w]) more[w] = p[w] * big;
+      return sides.map((k) => ({ ...p, ...(k < 0 && p.k === "hull" ? { draw: mirrored(p.draw) } : {}), ...(p.size ? { size: p.size.map((x) => x * big) } : {}), ...more, color, twin: false, at: [p.at[0] * big, p.at[1] * big, p.at[2] * big * k + z], ...(p.turn ? { turn: [p.turn[0] * k, p.turn[1] * k, p.turn[2]] } : {}) }));
     }));
     const loose = all("loose");
     return { hidden: true, color: SHAPES[left].color, floor: SHAPES[left].floor, fine: 0.007, pair: [left, right], parts: all("parts"), paint: all("paint"), ...(loose.length ? { loose } : {}), apart: [[0, -gap], [0, gap]] };
@@ -337,29 +366,6 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   SHAPES.ball_cube = pair("ball", "cube", 0.25, 1.24);
   SHAPES.drop_disc = pair("drop", "disc", 0.24);
   SHAPES.car_cow = pair("car", "cow", 0.24);
-  // A skein of geese: the leader and pairs behind it, each a little to the side, as they fly in autumn.
-  // The wings are thicker for the air than in the picture, because a thin one would fall between the cells.
-  function skein(rows) {
-    const parts = [], paint = [];
-    let bird = -1;
-    for (const [x, off] of rows) for (const z of off ? [off, -off] : [0]) {
-      bird++;
-      const add = (list, p) => list.push({ ...p, bird, at: [p.at[0] + x, p.at[1], p.at[2] + z] });
-      const both = (p) => { add(parts, p); add(parts, { ...p, at: [p.at[0], p.at[1], -p.at[2]], turn: [-p.turn[0], -p.turn[1], p.turn[2]] }); };
-      add(parts, { k: "ball", at: [0.005, 0, 0], size: [0.066, 0.0215, 0.0225] });
-      add(parts, { k: "ball", at: [-0.075, 0.007, 0], size: [0.042, 0.0098, 0.0098], soft: 0.016, color: "#75685c" });
-      add(parts, { k: "ball", at: [-0.115, 0.012, 0], size: [0.0155, 0.0115, 0.0105], soft: 0.006, color: "#75685c" });
-      add(parts, { k: "ball", at: [-0.134, 0.0095, 0], size: [0.012, 0.005, 0.006], soft: 0.003, color: "#f0862c" });
-      add(parts, { k: "box", at: [0.074, 0.004, 0], size: [0.022, 0.0045, 0.017], edge: 0.004, soft: 0.012, color: "#f1eee8" });
-      both({ k: "box", at: [-0.006, 0.013, 0.063], size: [0.029, 0.0108, 0.05], edge: 0.009, turn: [-7, -10, -9], flow: true });
-      both({ k: "box", at: [-0.008, 0.011, 0.042], size: [0.032, 0.0052, 0.034], edge: 0.005, soft: 0.014, turn: [-7, -4, -9], skin: true, color: "#6d6156" });
-      both({ k: "box", at: [0.004, 0.019, 0.089], size: [0.022, 0.0042, 0.025], edge: 0.004, soft: 0.014, turn: [-7, -26, -9], skin: true, color: "#4a4139" });
-      for (const s of [1, -1]) add(paint, { at: [-0.121, 0.0165, 0.0085 * s], size: [0.0032, 0.0032, 0.004], color: "#1d1a18" });
-      add(paint, { at: [0.045, -0.016, 0], size: [0.04, 0.012, 0.03], color: "#f1eee8" });
-    }
-    return { parts, paint, flock: true, apart: rows.flatMap(([x, off]) => (off ? [[x, off], [x, -off]] : [[x, 0]])) };
-  }
-
   /* ---------------- placing a shape in the tunnel ---------------- */
   // pitch: angle of attack, nose up is positive. yaw: turned about the vertical axis.
   function pose(shape, pitch, yaw) {
@@ -720,13 +726,19 @@ ${C.map((c, d) => (d ? `    if ((k & ${1 << d}u) != 0u${c[1] === 1 ? " && !up" :
   }
 
   /* ---------------- the surface for the picture ---------------- */
-  // Naive surface nets, then every point is pulled onto the exact surface.
-  function surface(clay, h) {
+  // Naive surface nets, then every point is pulled onto the exact surface. `sharp`: afterwards the triangles are halved this
+  // many times where the skin bends or its colour changes, so windows, lamps and edges are crisp and the plain parts stay cheap.
+  function surface(clay, h, sharp = 0) {
     const pad = 2, lo = clay.lo.map((v) => v - pad * h), dim = clay.hi.map((v, a) => Math.ceil((v - lo[a]) / h) + pad + 1);
     const [X, Y, Z] = dim, val = new Float32Array(X * Y * Z).fill(1), id = (x, y, z) => x + X * (y + Y * z), B = 4;
     for (let zb = 0; zb < Z; zb += B) for (let yb = 0; yb < Y; yb += B) for (let xb = 0; xb < X; xb += B) {
-      const some = clay.pick(lo[0] + (xb + 1.5) * h, lo[1] + (yb + 1.5) * h, lo[2] + (zb + 1.5) * h, 5 * h);
+      const mid = [lo[0] + (xb + 1.5) * h, lo[1] + (yb + 1.5) * h, lo[2] + (zb + 1.5) * h], some = clay.pick(...mid, 5 * h);
       if (!some.length) continue;
+      const far = clay.safe(...mid, some);
+      if (Math.abs(far) > 4.5 * h) {                           // no skin near this block
+        if (far < 0) for (let z = zb; z < Math.min(Z, zb + B); z++) for (let y = yb; y < Math.min(Y, yb + B); y++) val.fill(far, id(xb, y, z), id(Math.min(X, xb + B), y, z));
+        continue;
+      }
       for (let z = zb; z < Math.min(Z, zb + B); z++) for (let y = yb; y < Math.min(Y, yb + B); y++) for (let x = xb; x < Math.min(X, xb + B); x++) {
         val[id(x, y, z)] = clay.dist(lo[0] + x * h, lo[1] + y * h, lo[2] + z * h, some);
       }
@@ -756,23 +768,79 @@ ${C.map((c, d) => (d ? `    if ((k & ${1 << d}u) != 0u${c[1] === 1 ? " && !up" :
         if (here) idx.push(A, Bq, Cq, A, Cq, D); else idx.push(A, Cq, Bq, A, D, Cq);
       }
     }
-    const count = pos.length / 3, data = new Float32Array(count * 9), e = h * 0.35;
-    for (let i = 0; i < count; i++) {
-      let x = pos[3 * i], y = pos[3 * i + 1], z = pos[3 * i + 2], gx, gy, gz, l;
-      const some = clay.pick(x, y, z, 3 * h);
-      for (let pass = 0; pass < 3; pass++) {
-        gx = clay.dist(x + e, y, z, some) - clay.dist(x - e, y, z, some); gy = clay.dist(x, y + e, z, some) - clay.dist(x, y - e, z, some); gz = clay.dist(x, y, z + e, some) - clay.dist(x, y, z - e, some);
-        l = Math.hypot(gx, gy, gz) || 1;
-        if (pass === 2) break;
-        const d = Math.max(-h, Math.min(h, clay.dist(x, y, z, some) * 2 * e / l)) * 0.9;
-        x -= d * gx / l; y -= d * gy / l; z -= d * gz / l;
-      }
-      data.set([x, y, z, gx / l, gy / l, gz / l, ...clay.color(x, y, z, some)], 9 * i);
+    let count = pos.length / 3, data = new Float32Array(count * 9), brink = new Float32Array(count), index = Uint32Array.from(idx);
+    // The parts near a place, remembered for each block of 4 x 4 x 4 cells.
+    const lists = new Map(), wide = 4 * h;
+    function around(x, y, z) {
+      const i = Math.floor((x - lo[0]) / wide), j = Math.floor((y - lo[1]) / wide), k = Math.floor((z - lo[2]) / wide), key = i + 4096 * (j + 4096 * k);
+      let some = lists.get(key);
+      if (!some) lists.set(key, some = clay.pick(lo[0] + (i + 0.5) * wide, lo[1] + (j + 0.5) * wide, lo[2] + (k + 0.5) * wide, 4 * h));
+      return some;
     }
-    return { data, index: Uint32Array.from(idx), count };
+    // Puts point i at the place on the skin that is nearest to x, y, z. Four samples at the distance e give the slope and
+    // the way to go at once; a point that is nearly there needs them only once more.
+    function settle(i, x, y, z, e) {
+      const some = around(x, y, z);
+      let gx, gy, gz, l;
+      for (let pass = 0; pass < 3; pass++) {
+        const a = clay.dist(x + e, y - e, z - e, some), b = clay.dist(x - e, y - e, z + e, some), c = clay.dist(x - e, y + e, z - e, some), d = clay.dist(x + e, y + e, z + e, some);
+        gx = a - b - c + d; gy = c + d - a - b; gz = b + d - a - c; l = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1;
+        const go = Math.max(-h, Math.min(h, (a + b + c + d) * e / l)) * 0.95;
+        if (pass === 2 || Math.abs(go) < 0.03 * e) break;
+        x -= go * gx / l; y -= go * gy / l; z -= go * gz / l;
+      }
+      const c = clay.color(x, y, z, some), o = 9 * i;
+      data[o] = x; data[o + 1] = y; data[o + 2] = z; data[o + 3] = gx / l; data[o + 4] = gy / l; data[o + 5] = gz / l; data[o + 6] = c[0]; data[o + 7] = c[1]; data[o + 8] = c[2];
+      brink[i] = clay.brink;
+    }
+    for (let i = 0; i < count; i++) settle(i, pos[3 * i], pos[3 * i + 1], pos[3 * i + 2], h * 0.35);
+    for (let round = 0; round < sharp; round++) {
+      const least = 0.62 * h / 2 ** round, half = new Map(), next = [], more = [], D = data;
+      // the point in the middle of an edge, or -1 when the edge may stay as it is
+      const middle = (a, b) => {
+        const p = 9 * a, q = 9 * b, long = Math.hypot(D[p] - D[q], D[p + 1] - D[q + 1], D[p + 2] - D[q + 2]);
+        if (long < least) return -1;
+        if (Math.min(brink[a], brink[b]) > clay.rim / 2 && brink[a] + brink[b] > 1.15 * long && D[p + 3] * D[q + 3] + D[p + 4] * D[q + 4] + D[p + 5] * D[q + 5] > 0.93) return -1;
+        const key = a < b ? a * 4194304 + b : b * 4194304 + a;
+        let m = half.get(key);
+        if (m === undefined) { m = count + more.length / 3; more.push((D[p] + D[q]) / 2, (D[p + 1] + D[q + 1]) / 2, (D[p + 2] + D[q + 2]) / 2); half.set(key, m); }
+        return m;
+      };
+      for (let i = 0; i < index.length; i += 3) {
+        const a = index[i], b = index[i + 1], c = index[i + 2], ab = middle(a, b), bc = middle(b, c), ca = middle(c, a), n = (ab >= 0) + (bc >= 0) + (ca >= 0);
+        if (n === 0) next.push(a, b, c);
+        else if (n === 3) next.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+        else if (n === 1) { if (ab >= 0) next.push(a, ab, c, ab, b, c); else if (bc >= 0) next.push(b, bc, a, bc, c, a); else next.push(c, ca, b, ca, a, b); }
+        else if (ab < 0) next.push(c, ca, bc, ca, a, bc, a, b, bc); else if (bc < 0) next.push(a, ab, ca, ab, b, ca, b, c, ca); else next.push(b, bc, ab, bc, c, ab, c, a, ab);
+      }
+      if (!more.length) break;
+      const all = count + more.length / 3;
+      data = new Float32Array(all * 9); data.set(D); const was = brink; brink = new Float32Array(all); brink.set(was);
+      for (let i = count; i < all; i++) settle(i, more[3 * (i - count)], more[3 * (i - count) + 1], more[3 * (i - count) + 2], h * 0.18 / 2 ** round);
+      count = all; index = Uint32Array.from(next);
+    }
+    return { data, index, count };
   }
 
-  const api = { C, OPP, W, Q, SOLID, EDGE, OUT, FLOOR, WALLS, SLIT, grid, rotation, compile, SHAPES, pose, middles, groundOf, voxelize, buildMask, createCpu, createGpu, wgsl, surface, SCALE };
+  // The mesh a visitor sees. The birds of a skein are all alike, so only the first one is made and the others are copies of it;
+  // `who` says which bird a point belongs to.
+  const RIMS = 1.6 / 4;                                       // the border between two colours, in steps of the mesh after halving it twice
+  // sharp: 0 for a plain and quick one, with colours that run into each other.
+  function portrait(shape, h = shape.fine || 0.007, sharp = 2) {
+    const rim = sharp ? RIMS * h : h, one = shape.flock ? { ...shape, parts: shape.parts.filter((p) => !p.bird), paint: (shape.paint || []).filter((p) => !p.bird) } : shape;
+    const m = surface(compile(one, true, rim), h, sharp);
+    if (!shape.flock) return m;
+    const all = shape.apart.length, data = new Float32Array(m.data.length * all), index = new Uint32Array(m.index.length * all), who = new Uint8Array(m.count * all);
+    shape.apart.forEach(([x, z], k) => {
+      const o = k * m.data.length, dx = x - shape.apart[0][0], dz = z - shape.apart[0][1];
+      data.set(m.data, o); for (let i = 0; i < m.data.length; i += 9) { data[o + i] += dx; data[o + i + 2] += dz; }
+      for (let i = 0; i < m.index.length; i++) index[k * m.index.length + i] = m.index[i] + k * m.count;
+      who.fill(k, k * m.count, (k + 1) * m.count);
+    });
+    return { data, index, count: m.count * all, who };
+  }
+
+  const api = { C, OPP, W, Q, SOLID, EDGE, OUT, FLOOR, WALLS, SLIT, grid, rotation, compile, SHAPES, pose, middles, groundOf, voxelize, buildMask, createCpu, createGpu, wgsl, surface, portrait, mirrored, SCALE };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WindTunnel3D = api;
 })(typeof window !== "undefined" ? window : this);

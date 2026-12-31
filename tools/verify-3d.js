@@ -51,8 +51,8 @@ if (!isMainThread) {
   say(ok, "lattice: weights, opposite directions, isotropy");
 
   // ---- every ready-made shape
-  const measureSkin = (clay, cell) => {
-    const { data, index } = T.surface(clay, cell), edges = new Map();
+  const measureSkin = (mesh, most = 0.02) => {       // most: the share of triangles at sharp edges whose normals may point past them
+    const { data, index } = mesh, edges = new Map();
     let vol = 0, out = 0;
     for (let i = 0; i < index.length; i += 3) {
       const [a, b, c] = [0, 1, 2].map((k) => index[i + k]), P = (v) => [0, 1, 2].map((k) => data[9 * v + k]), A = P(a), B = P(b), D = P(c);
@@ -61,20 +61,20 @@ if (!isMainThread) {
       const n = [0, 1, 2].map((k) => data[9 * a + 3 + k]), u = B.map((v, k) => v - A[k]), w = D.map((v, k) => v - A[k]);
       if (n[0] * (u[1] * w[2] - u[2] * w[1]) + n[1] * (u[2] * w[0] - u[0] * w[2]) + n[2] * (u[0] * w[1] - u[1] * w[0]) < -1e-9) out++;
     }
-    return { sound: [...edges.values()].every((v) => v === 0) && data.every(Number.isFinite) && vol > 0 && out / (index.length / 3) < 0.02, vol, out, triangles: index.length / 3 };
+    return { sound: [...edges.values()].every((v) => v === 0) && data.every(Number.isFinite) && vol > 0 && out / (index.length / 3) < most, vol, out, triangles: index.length / 3 };
   };
   for (const name of Object.keys(SHAPES)) {
-    const { sound, vol, out, triangles } = measureSkin(clayOf(name), 0.009);
+    const { sound, vol, out, triangles } = measureSkin(T.surface(clayOf(name), 0.009));
     const { g, built } = setup(name, 64, SHAPES[name].pitch || 0, 0), cells = built.count / g.n ** 3, b = built.box;
     const inside = b.x0 > 8 && b.x1 < g.nx * 0.55 && b.z0 > 4 && b.z1 < g.nz - 5 && b.y1 < g.ny - 8 && (SHAPES[name].floor ? b.y0 <= 2 : b.y0 > 4);
     // a body that fills more of the tunnel squeezes the wind and reads too much drag; a pair is only compared with itself
     const most = SHAPES[name].pair ? 0.17 : 0.11;
     say(sound && near(cells / vol, 1, 0.12) && inside && built.area < most, "shape " + name + ": closed surface, matches the cells, fits the tunnel",
       { triangles, volume: vol, cells, frontal: built.area, size: built.size, turnedNormals: out });
-    if (SHAPES[name].parts.some((p) => p.flow || p.skin)) {       // what is drawn differs from what the air sees
-      const s = measureSkin(T.compile(SHAPES[name], true), SHAPES[name].fine || 0.008);
-      say(s.sound, "shape " + name + ": closed surface in the picture too", { triangles: s.triangles, volume: s.vol, turnedNormals: s.out });
-    }
+    // what is drawn: the plain mesh that is there at once, and the fine one with sharp colours that follows
+    const plain = measureSkin(T.portrait(SHAPES[name], 0.0095, 0), 0.06), mesh = T.portrait(SHAPES[name]), fine = measureSkin(mesh), birds = SHAPES[name].flock ? new Set(mesh.who).size : 0;
+    say(plain.sound && fine.sound && near(plain.vol / fine.vol, 1, 0.15) && fine.triangles < 260000 && (!SHAPES[name].flock || birds === SHAPES[name].apart.length), "shape " + name + ": closed surface in both pictures of it",
+      { plain: plain.triangles, fine: fine.triangles, volume: fine.vol, turnedNormals: [plain.out, fine.out], ...(birds ? { birds } : {}) });
   }
   {
     // several bodies in one tunnel: the touching cells of each are kept apart, and none is lost

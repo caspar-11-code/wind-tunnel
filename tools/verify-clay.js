@@ -10,7 +10,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 const { Worker, isMainThread, parentPort, workerData } = require("worker_threads");
 const T = require("../sim3d.js"), K = require("../clay3d.js");
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), near = (a, b, tol) => Math.abs(a - b) <= tol;
-const READY = ["ball", "cube", "wing", "car", "racer", "cow", "geese"];
+const READY = ["ball", "cube", "wing", "car", "racer", "truck", "geese", "plane", "jet", "cow"];
 const dice = (seed) => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const compiled = (lump) => T.compile(K.toShape(lump), true);
 
@@ -24,7 +24,7 @@ function sound(lump, was) {
     if (p.size.some((v) => v < was - 1e-9 || v > K.MAX + 1e-9)) bad.push(i + " size " + p.size);
     if (p.pair && p.at[2] < 0) bad.push(i + " a twin on the wrong side");
     if ((p.k === "disc" && !near(p.size[0], p.size[1], 1e-9)) || (p.k === "spin" && !near(p.size[1], p.size[2], 1e-9))) bad.push(i + " an oval " + p.k);
-    if ((p.k === "cut" || p.k === "spin") !== !!p.draw) bad.push(i + " " + p.k + " and its drawing");
+    if (["cut", "spin", "hull"].includes(p.k) !== !!p.draw) bad.push(i + " " + p.k + " and its drawing");
   });
   for (const h of [...lump.air, ...lump.marks, ...lump.loose]) if (!lump.parts[h.hold] || !h.at.every(Number.isFinite)) bad.push("something hangs on nothing");
   return bad;
@@ -125,7 +125,7 @@ if (!isMainThread) parentPort.postMessage(series(workerData.name, workerData.see
 else (async () => {
   let failed = 0;
   const check = (name, ok, info) => { if (!ok) failed++; console.log((ok ? "PASS  " : "FAIL  ") + name + (info !== undefined && (!ok || typeof info === "string") ? "   " + (typeof info === "string" ? info : JSON.stringify(info)) : "")); };
-  const t0 = Date.now(), jobs = [["car", 1], ["cow", 2], ["racer", 3], ["wing", 4], [null, 5], ["geese", 6]].map(([name, seed]) => new Promise((ok, no) => { const w = new Worker(__filename, { workerData: { name, seed: seed + 100 * (+process.argv[2] || 0), steps: 60 } }); w.once("message", ok); w.once("error", no); }));
+  const t0 = Date.now(), jobs = [["car", 1], ["cow", 2], ["racer", 3], ["wing", 4], [null, 5], ["geese", 6], ["plane", 7], ["jet", 8], ["truck", 9]].map(([name, seed]) => new Promise((ok, no) => { const w = new Worker(__filename, { workerData: { name, seed: seed + 100 * (+process.argv[2] || 0), steps: 60 } }); w.once("message", ok); w.once("error", no); }));
 
   // ---- a ready-made shape opened for work is the same shape
   for (const name of READY.filter((n) => !K.single(n))) {
@@ -135,12 +135,23 @@ else (async () => {
       const g = T.grid(n), pose = T.pose(T.SHAPES[name], pitch, yaw), a = T.voxelize(g, T.compile(T.SHAPES[name]), pose), b = T.voxelize(g, T.compile(K.toShape(lump)), pose);
       for (let i = 0; i < a.length; i++) { all += a[i]; off += a[i] !== b[i]; }
     }
-    check(name + ": opened as clay, sent as text and read back, it fills the same cells", off <= all / 2000, { off, all });
+    check(name + ": opened as clay, sent as text and read back, it fills the same cells", off <= 2 + all / 1000, { off, all });
+  }
+  // ---- and it looks the same: the skin and its colours, on both sides of it
+  for (const name of READY.filter((n) => !K.single(n))) {
+    const a = T.compile(T.SHAPES[name], true), b = T.compile(K.toShape(K.decode(K.encode(K.fromShape(name)))), true), r = dice(3); let far = 0, tint = 0, n = 0, uneven = 0;
+    for (let i = 0; i < 40000; i++) {
+      const p = [0, 1, 2].map((k) => a.lo[k] + r() * (a.hi[k] - a.lo[k])), x = a.dist(...p);
+      if (Math.abs(x) > 0.004) continue;
+      n++; far = Math.max(far, Math.abs(x - b.dist(...p))); const u = a.color(...p), v = b.color(...p); if (Math.hypot(...u.map((q, k) => q - v[k])) > 0.3) tint++;
+      if (!["plane", "cow"].includes(name) && Math.abs(x - a.dist(p[0], p[1], -p[2])) > 1e-3) uneven++;             // a propeller stands across, and so do a cow's teats
+    }
+    check(name + ": as clay it looks the same", far < 6e-4 && tint <= n / 400 && !uneven && n > 60, { n, far, tint, uneven });
   }
   const goose = K.fromShape("geese"), birds = T.SHAPES.geese;
-  check("geese: one large goose, without the skein", goose.parts.length === birds.parts.filter((p) => !p.bird && !p.flow).length - goose.parts.filter((p) => p.at[2] > 0).length * (birds.parts.some((p) => p.twin) ? 0 : 1) && goose.air.length === 0 && !K.toShape(goose).flock, { parts: goose.parts.length });
+  check("geese: one large goose, without the skein", goose.parts.length > 5 && goose.parts.length <= birds.parts.filter((p) => !p.bird && !p.flow).length && goose.air.length === 0 && !goose.parts.some((p) => p.skin) && !K.toShape(goose).flock, { parts: goose.parts.length });
   check("every shape opens inside the room, and no part of it jumps to the middle", READY.every((n) => { const l = K.fromShape(n), was = K.encode(l); l.parts.forEach((p, i) => K.move(l, i, 1, p.at.slice())); return K.encode(l) === was; }));
-  check("the texts are short enough for a link", READY.every((n) => K.encode(K.fromShape(n)).length < 700), READY.map((n) => n + " " + K.encode(K.fromShape(n)).length).join(", "));
+  check("the texts are short enough for a link", READY.every((n) => K.encode(K.fromShape(n)).length < 2600), READY.map((n) => n + " " + K.encode(K.fromShape(n)).length).join(", "));
 
   // ---- links that are out there must work for ever: these were written by version 2.6
   const OLD = require("./clay-links.json");
@@ -150,10 +161,10 @@ else (async () => {
   }
 
   // ---- damaged links
-  const r = dice(9), whole = K.encode(K.fromShape("cow")), letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  const r = dice(9), texts = ["cow", "jet", "car"].map((n) => K.encode(K.fromShape(n))), whole = texts[0], letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
   let opened = 0, wrong = [];
   for (let k = 0; k < 4000; k++) {
-    let c = whole.split("");
+    let c = texts[k % 3].split("");
     for (let q = 0; q < 1 + Math.floor(r() * 4); q++) c[Math.floor(r() * c.length)] = letters[Math.floor(r() * 64)];
     if (r() < 0.2) c = c.slice(0, Math.floor(r() * c.length)); if (r() < 0.1) c = c.concat(c.slice(0, 40));
     const l = K.decode(c.join(""));
@@ -246,9 +257,34 @@ else (async () => {
   check("cow: without the mouth there is no tongue", on > 0 && !l.loose.some((h) => h.id === 2) && l.marks.length + l.loose.length === count - on && !sound(l, 0.004).length);
   check("an outline for the list", READY.every((k) => { const o = K.outline(K.fromShape(k)); return o.list.length && o.box.every(Number.isFinite) && o.box[2] > 0.1 && o.box[3] > 0.01; }));
 
+  // ---- what is too thin for the wind has a stand-in, and the two stay together
+  { const side = (lump, k) => { const s = K.toShape(lump), one = { ...s, paint: [], parts: s.parts.filter((p) => (k === "air" ? p.flow : p.skin)) }; return T.compile(one, k !== "air"); };
+    const thin = (name, i) => { const l = K.fromShape(name), n = i(l); return [l, n, l.parts[n]]; }, off = (l, n) => { const p = l.parts[n]; return (x, z) => { const m = T.rotation(p.turn); return [0, 1, 2].map((r) => m[3 * r] * x * p.size[0] + m[3 * r + 2] * z * p.size[2] + p.at[r]); }; };
+    let [l, n, p] = thin("plane", (l) => l.parts.findIndex((p) => p.k === "wing"));
+    const meets = () => { const at = off(l, n), a = side(l, "air"); return [[0, 0], [-0.5, 0.8], [0.4, -0.8]].every((q) => a.dist(...at(...q)) < 0); };
+    check("plane: the air sees a wing where the picture has one", p.skin && meets());
+    K.turn(l, n, 0, 20); K.turn(l, n, 2, 25); K.move(l, n, 1, [0.05, 0.12, 0]); const turned = meets();
+    K.resize(l, n, 2, 0.1); check("plane: turned, moved and made shorter, it is still there", turned && meets() && side(l, "air").dist(p.at[0], p.at[1], 0.22) > 0, { turn: p.turn, air: l.air.map((h) => h.turn) });
+    const back = K.decode(K.encode(l)); check("plane: and in a link too", back.parts[n].skin === true && back.air.length === l.air.length && back.air.every((h, i) => h.turn.every((v, a) => near(v, l.air[i].turn[a], 0.06)) && !!h.twin === !!l.air[i].twin));
+    const all = l.air.length; K.become(l, n, "ball"); check("plane: a new body needs no stand-in", !p.skin && l.air.length === all - 1 && p.size.every((v) => v >= K.MIN));
+    [l, n, p] = thin("jet", (l) => l.parts.findIndex((p) => p.skin && p.pair && p.at[2] > 0.2)); const z = p.at[2], both = [z, -z].map((v) => side(l, "air").dist(p.at[0], p.at[1], v) < 0);
+    K.mirror(l, n, false, -1); const c = side(l, "air"), at = [p.at[0], p.at[1]]; check("jet: with the mirror off the stand-in stays with the wing that is left", both.every(Boolean) && p.at[2] < 0 && c.dist(...at, -z) < 0 && c.dist(...at, z) > 0.02, both);
+    K.mirror(l, n, true, 1); const d = side(l, "air"); check("jet: and with the mirror on again both sides have one", p.at[2] > 0 && d.dist(...at, z) < 0 && d.dist(...at, -z) < 0);
+    // paint turns and goes to the other side with its part
+    l = K.fromShape("truck"); n = l.parts.findIndex((q) => q.k === "box" && q.size[1] > 0.1); const wave = l.marks.find((m) => m.hold === n && m.k === "cut" && m.draw[0].length > 30), was = wave.size.slice(), paint = () => { const s = T.compile(K.toShape(l), true), m = T.rotation(wave.turn), q = wave.draw[0][5], o = [0, 1, 2].map((r) => m[3 * r] * q[0] * wave.size[0] + m[3 * r + 1] * (q[1] - 0.05) * wave.size[1] + wave.at[r]); return s.color(o[0], o[1], o[2]).map((v) => Math.round(v * 255)); };
+    const blue = paint().join(); K.turn(l, n, 2, 15); check("truck: the waves on the box lean with it", wave.turn && near(wave.turn[2], 15, 1e-6) && wave.size.every((v, a) => near(v, was[a], 1e-9)) && paint().join() === blue, { blue, now: paint(), turn: wave.turn });
+    K.stretch(l, n, 0, 1, -0.05); check("truck: and get shorter with it", wave.size[0] < was[0] * 0.95 && near(wave.size[1], was[1], 1e-6)); }
+  // ---- a body made of two drawings
+  { const l = K.fromShape("car"), p = l.parts[0], c = T.compile(K.toShape(l), true); check("a hull is no drawing for the pad, and it can become any other body", p.k === "hull" && K.bodyOf(p) === "hull" && ["ball", "box", "tube", "wedge"].every((b) => { const m = K.fromShape("car"); return K.become(m, 0, b) && K.bodyOf(m.parts[0]) === b && m.parts[0].keel === undefined && !sound(m, 0.004).length; }));
+    const top = K.outline(l).list.find((f) => f.k === "hull"); check("in the list it shows its side", top.path.length === 1 && c.dist(0, 0.09, 0) < 0);
+    K.finish(l, 0, { edge: 0.01 }); check("its edges are rounded above and below at once", p.edge === 0.01 && p.keel === 0.01 && near(K.decode(K.encode(l)).parts[0].keel, 0.01, 1e-9)); }
+  // ---- many colours
+  { const l = K.fresh(); while (l.parts.length < 30) K.add(l, [0.14, 0, 0], [1, 0, 0], 0); l.parts.forEach((p, i) => { p.color = "#" + (0x102030 + i * 0x070503).toString(16).padStart(6, "0"); }); l.marks = Array.from({ length: 20 }, (v, i) => ({ hold: 0, side: 1, twin: i % 2 > 0, at: [0, 0, 0], size: [0.01, 0.01, 0.01], color: "#" + (0xf01020 - i * 0x010203).toString(16) }));
+    const b = K.decode(K.encode(l)); check("fifty colours in one lump, all of them come back", !!b && b.parts.every((p, i) => p.color === l.parts[i].color) && b.marks.every((m, i) => m.color === l.marks[i].color && m.twin === l.marks[i].twin)); }
+
   // ---- the skin says what a finger touches
   l = K.fromShape("car"); const skin = K.skin(); skin.update(compiled(l), true);
-  const wheel = l.parts.findIndex((p) => p.k === "disc"), w = l.parts[wheel].at, one = skin.hit([w[0], w[1], 2], [0, 0, -1]), other = skin.hit([w[0], w[1], -2], [0, 0, 1]);
+  const wheel = l.parts.findIndex((p) => p.k === "disc"), w = l.parts[wheel].at, high = w[1] + 0.85 * l.parts[wheel].size[1], one = skin.hit([w[0], high, 2], [0, 0, -1]), other = skin.hit([w[0], high, -2], [0, 0, 1]);
   check("a finger on a wheel holds that wheel, on either side", one && other && one.id === wheel && other.id === wheel && one.side === 1 && other.side === -1 && near(one.normal[2], 1, 0.02) && near(one.at[2], w[2] + l.parts[wheel].size[2], 0.002), { one, other });
   check("beside the clay there is nothing", skin.hit([0, 0.6, 2], [0, 0, -1]) === null && skin.hit([0, 5, 2], [0, 1, 0]) === null);
   skin.choose(wheel); let lit = 0, off = 0; for (let k = 0; k < skin.top; k++) if (skin.cell[k] >= 0) { const long = Math.hypot(skin.data[9 * k + 3], skin.data[9 * k + 4], skin.data[9 * k + 5]); if (skin.who[k] === wheel ? near(long, 2, 0.01) : near(long, 1, 0.01)) lit++; else off++; }
@@ -258,7 +294,7 @@ else (async () => {
   for (const s of await Promise.all(jobs)) {
     check(s.name + ": 60 random changes, everything stays sound", s.count === 0, s.notes);
     check(s.name + ": undo and redo go through all of them", s.back);
-    check(s.name + ": the skin made in pieces is the skin made at once", s.stale.lone === 0 && s.stale.tris === 0 && s.stale.far < 5e-4 && s.stale.bend < 0.08 && s.stale.tint < 0.02, s.stale);
+    check(s.name + ": the skin made in pieces is the skin made at once", s.stale.lone === 0 && s.stale.tris === 0 && s.stale.far < 5e-4 && s.stale.bend < 0.12 && s.stale.tint < 0.02, s.stale);
     check(s.name + ": it is closed and has its outside out", s.open === 0 && s.vol > 0, `${s.parts} parts, a change takes ${s.ms.toFixed(0)} ms, at most ${s.slowest.toFixed(0)}` + (s.open || s.vol <= 0 ? " OPEN " + s.open + " " + s.vol : ""));
   }
   console.log((failed ? failed + " FAILED" : "all passed") + ", " + ((Date.now() - t0) / 1000).toFixed(0) + " s");

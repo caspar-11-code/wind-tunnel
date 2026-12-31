@@ -511,6 +511,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   /* ---------------- controls ---------------- */
   const u0Of = (s) => 0.03 + (s - 20) / 80 * 0.06;
   const nuOf = (v) => 0.012 + (v / 100) * 0.14;
+  const nu3Of = (v) => 1e-5 * Math.pow(100, v / 100), visc3Of = (nu) => 50 * Math.log10(nu / 1e-5);       // the slider of the 3D tunnel, viscosity in heights of it
   const percent = (v) => Math.round(v) + "%";
   const degrees = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + num(Math.abs(v), v % 1 ? 1 : 0) + "°";
   // Real units for the wind and the air. The picture depends only on the Reynolds number, so one size may be chosen
@@ -524,11 +525,23 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   // What a slider means in real units, there (get) and back (set). The wind is the same in 2D and 3D.
   // wide: how far expert mode goes in the sandbox and in the 3D tab. Above 100 m/s real air starts to compress, and the
   // model does not count that. 1 mm²/s is water, 10 000 is honey.
-  const WIND = { unit: "m/s", digits: 2, wide: [0.1, 100], get: (v) => u0Of(v) * MS, set: (r) => 20 + (r / MS - 0.03) / 0.06 * 80 };
-  const viscosity = (nu, back, mm) => ({ unit: "mm²/s", digits: 1, wide: [1, 10000], get: (v) => mm2(nu(v), mm), set: (r) => back(r / MS / mm / 1000) });
+  const WIND = { unit: "m/s", digits: 2, wide: [0.1, 100], like: (r) => windLike(r), get: (v) => u0Of(v) * MS, set: (r) => 20 + (r / MS - 0.03) / 0.06 * 80 };
+  const viscosity = (nu, back, mm) => ({ unit: "mm²/s", digits: 1, wide: [1, 10000], like: (r) => fluidLike(r), get: (v) => mm2(nu(v), mm), set: (r) => back(r / MS / mm / 1000) });
   const PLAIN = { unit: "%", digits: 0, get: (v) => v, set: (r) => r }, ANGLE = { unit: "°", digits: 1, wide: [-180, 180], get: (v) => v, set: (r) => r };
   const speedText = (r) => num(r, r < 9.995 ? 2 : Math.abs(r - Math.round(r)) < 0.05 ? 0 : 1) + "\u00a0m/s";
   const windText = (v) => percent((v - 20) / 80 * 100) + " (" + speedText(WIND.get(v)) + ")";
+  // Something to compare with, under the sliders. The wind: km/h and its name on the Beaufort scale (the first speed of
+  // each force from 1 to 12, m/s). The viscosity: real fluids at 20 °C, mm²/s, rounded; honey thick and at 25 °C.
+  // Where the numbers come from: docs/analizy/2026-12-31-glina.md.
+  const FORCES = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7];
+  const FLUIDS = [["water", 1], ["air", 15], ["olive", 90], ["glycerine", 1100], ["honey", 10000]];
+  const windLike = (r) => num(3.6 * r, r < 2.77 ? 1 : 0) + " km/h, " + t("wind_" + FORCES.filter((f) => r >= f - 0.005).length);
+  function fluidLike(r) {
+    const k = FLUIDS.findIndex(([, v]) => Math.abs(r / v - 1) < 0.12);
+    if (k >= 0) return fill("like_one", { a: t("fluid_" + FLUIDS[k][0]) });
+    const j = clamp(FLUIDS.findIndex(([, v]) => v > r), 1, FLUIDS.length - 1), name = ([id, v]) => t("fluid_" + id + "_i") + " (" + reText(v) + ")";
+    return fill("like_between", { a: name(FLUIDS[j - 1]), b: name(FLUIDS[j]) });
+  }
   const viscText = (real) => (v) => percent(v) + " (" + brief(real.get(v)) + " mm²/s)";
 
   /* Every slider can also be typed in, in expert mode. use(v): what to do with a new value, exact to the last digit;
@@ -542,8 +555,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       box.className = "type"; ends.className = "type__ends"; ends.setAttribute("aria-hidden", "true");
       Object.assign(field, { type: "text", id: "ty-" + id, autocomplete: "off", spellcheck: false, enterKeyHint: "done" });
       field.inputMode = +s.in.min < 0 ? "text" : "decimal";   // the number pad of a phone has no minus
+      const like = real.like ? document.createElement("small") : null;
       box.append(field, unit); s.out.after(box); s.in.after(ends);
-      typed.set(id, f = { field, unit, ends, owner: s, min: +s.in.min, max: +s.in.max, step: s.in.step, far: null });
+      if (like) { like.className = "like"; like.id = "like-" + id; ends.after(like); }
+      typed.set(id, f = { field, unit, ends, like, owner: s, min: +s.in.min, max: +s.in.max, step: s.in.step, far: null });
       field.addEventListener("focus", () => { box.classList.remove("is-bad"); field.select(); });
       field.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); field.blur(); } else if (e.key === "Escape") { paintTyped(f.owner); field.blur(); } });
       field.addEventListener("change", () => commit(f.owner));
@@ -667,6 +682,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     if (exact !== undefined) s.in.value = x;
     fillTrack(s.in, clamp((x - lo) / (hi - lo), 0, 1), lo < 0 ? -lo / (hi - lo) : -1);
     s.out.textContent = s.fmt(v);
+    if (s.typed.like) s.typed.like.textContent = s.real.like(s.real.get(v));
     s.in.setAttribute("aria-valuetext", s.typed.far ? show(s, s.real.get(v)) + " " + s.real.unit : s.fmt(v));
     paintTyped(s);
   }
@@ -1352,6 +1368,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     el("q-question").textContent = t("q_" + sc.type);
     const info = sc.story ? [t("st_" + sc.story)] : sc.type === "wake" ? [] : [t("q_info_" + (sc.scene ? sc.type : typeOf(sc).family))];
     if (sc.type === "wake") info.push(fill("q_info_re", { re: Math.round(reNow()) }));
+    info.push(fill("q_info_air", { u: speedText(WIND.get(sc.speed)), v: brief(sc.scene ? mm2(nu3Of(sc.visc), TUNNEL_MM) : VISC.get(sc.visc)) }));
     el("q-info").textContent = info.join(" ");
     all("#q-opts .q-opt").forEach((b) => {
       const v = b.dataset.val;
@@ -1641,7 +1658,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   let three = null, loading3d = null;
   const host3d = {
     el, all, t, fill, num, clamp, store, press, paintSlider, percent, announce, icon,
-    slider, reynoldsField, degrees, windText, viscText, viscosity, u0Of, WIND, PLAIN, ANGLE, TUNNEL_MM, AIR, ends, wideNote, paintForces, reText, legend: renderLegend, lattice: window.WindTunnelSim.lattice, get expert() { return expert; },
+    slider, reynoldsField, degrees, windText, viscText, viscosity, u0Of, nu3Of, visc3Of, WIND, PLAIN, ANGLE, TUNNEL_MM, AIR, ends, wideNote, paintForces, reText, legend: renderLegend, lattice: window.WindTunnelSim.lattice, get expert() { return expert; },
     get lang() { return lang; }, get theme() { return theme; }, get pal() { return PAL[theme]; }, lut: (f) => lutFor(theme, f),
     get field() { return field; }, get smoke() { return smokeOn; }, get forces() { return forcesOn; }, get paused() { return paused; }, get hold() { return hold; }, get quiet() { return mode === "quiz"; },
     touched() { el("hint3").classList.add("is-hidden"); store.set("gt.tunnel.3d.seen", "1"); },

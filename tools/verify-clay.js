@@ -68,7 +68,7 @@ function series(name, seed, steps) {
     done[what] = (done[what] || 0) + 1;
     if (what === "add") {
       const a = some(3.1), b = some(1.2), eye = [2 * Math.cos(a) * Math.cos(b), 2 * Math.sin(b) + 0.2, 2 * Math.sin(a) * Math.cos(b)], goal = lump.parts[i].at, d = goal.map((v, k) => v - eye[k]), l = Math.hypot(...d), hit = skin.hit(eye, d.map((v) => v / l));
-      if (!hit) { notes.push("no clay where part " + i + " is"); continue; }
+      if (!hit) { if (!lump.parts[i].draw || compiled(lump).dist(...goal) < -0.004) notes.push("no clay where part " + i + " is"); continue; }       // the middle of a drawing may be a hole
       if (Math.abs(skin.clay.dist(...hit.at)) > 0.007)               // a ray that only brushes the clay stops within one cell of it
         notes.push("the ray stopped " + skin.clay.dist(...hit.at) + " from the skin");
       const k = K.add(lump, hit.at, hit.normal, hit.id, Object.keys(K.BODIES)[pick(6)]);

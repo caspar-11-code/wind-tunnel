@@ -420,6 +420,7 @@ h1, h2, h3, p { margin: 0; }
 .type input:disabled { opacity: 0.6; }
 .type i { font-style: normal; font-size: 0.82rem; min-width: 2.9em; }
 .expert .type__ends { display: block; margin-top: 1px; font-size: 0.75rem; color: var(--faint); }
+.like { display: block; margin-top: 2px; font-size: 0.78rem; color: var(--dim); }
 .type.is-bad input { animation: refuse .4s; border-color: var(--bad, #e5484d); }
 @keyframes refuse { 25% { transform: translateX(-4px); } 60% { transform: translateX(4px); } }
 .expert .slider--row { grid-template-columns: auto minmax(0, 1fr) auto; }

@@ -274,7 +274,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     let skein = null, places = null, lastTurn = 0, lastAir = 0, calmFrom = 0;                  // the geese, when they take turns in front
     let own = null, aim = null, mean = null;         // the visitor's settings while a question is shown; the angle a scene turns to; averaged forces
     const forget = () => { force = mean = null; warmFrom = sim ? sim.steps : 0; calmFrom = 0; };
-    const u0Of = host.u0Of, nuOf = (v) => 1e-5 * Math.pow(100, v / 100), viscOf = (nu) => 50 * Math.log10(nu / 1e-5);
+    const u0Of = host.u0Of, nuOf = host.nu3Of, viscOf = host.visc3Of;
     const cap = (n) => Math.round(n * 3 / 16);   // more steps than this and the wind is too quick for the eye
 
     /* ---------------- accuracy ---------------- */

@@ -417,6 +417,10 @@ async function expert({ send, run, size, open, enter3d, errors }) {
   const d = read(c.drag), l = read(c.lift), one = 0.5 * 1.2 * 1e4 * c.L * 0.1 / 116 * 0.1;
   check("2D: drag and lift as a coefficient and a force that belong together", near(d.f / (d.c * one), 1, 0.05) && near(l.f / (l.c * one), 1, 0.05) && d.c > 0.05 && !c.bad, [c, d, l]);
   check("2D: big numbers in groups, the wind on the colour scale", /^\d+ \d{3}$/.test(c.re) && c.legend === "wiatr (100 m/s)", c);
+  // what the numbers are like
+  const like = async (u, v) => { await type("ty-in-speed", String(u)); await type("ty-in-visc", String(v)); return [await text("like-in-speed"), await text("like-in-visc")].join(" | "); };
+  a = [await like(0.2, 1), await like(5, 15), await like(12, 31), await like(20, 95), await like(100, 5000)].join(" / ");
+  check("a comparison with real winds and fluids under the sliders", a === "0,7 km/h, cisza | jak woda / 18 km/h, łagodny wiatr | jak powietrze / 43 km/h, silny wiatr | między powietrzem (15) a oliwą (90) / 72 km/h, sztorm | jak oliwa / 360 km/h, huragan | między gliceryną (1100) a gęstym miodem (10 000)".replace(/ (?=000\))/g, " "), a);
   // the sliders reach as far as the typed values
   const slide = (id, v) => run(`const s = document.getElementById("${id}"); s.value = ${v}; s.dispatchEvent(new Event("input", { bubbles: true })); await new Promise((r) => setTimeout(r, 60)); const f = document.getElementById("ty-${id}"); return [f ? f.value : "", +s.value, s.getAttribute("aria-valuetext")]`);
   a = [await slide("in-speed", 1000), await slide("in-speed", 0), await slide("in-speed", 500)]; check("2D: the slider of the wind goes from 0.1 to 100 m/s, each tenfold as long as the next", a[0][0] === "100" && a[1][0] === "0,10" && a[2][0] === "3,16" && a[2][2] === "3,16 m/s", a);
@@ -471,8 +475,9 @@ async function tasks({ run, size, open, errors }) {
   await click("#btn-pause"); await sleep(300); const t2 = await tail(); await sleep(300); check("and rest while the tunnel is paused", far(t2, await tail()) === 0); await click("#btn-pause");
   await slide("in3-yaw", 60); await slide("in3-visc", 40); await sleep(300);
   // ---- a round of questions
-  await click("#mode-quiz"); await click('[data-deck="3d"]'); check("3D questions open", await until('__wt.quiz.phase === "question"', 5000));
+  await click("#mode-quiz"); await click('[data-deck="3d"]'); check("3D questions open", await until('__wt.quiz.phase === "question" && __wt.quiz.scenario.scene && __wt.three && !__wt.three.state().busy', 9000));
   const still = await run("return __wt.three.debug.sim.steps"); await sleep(300); check("the air waits for the answer", (await run("return __wt.three.debug.sim.steps")) === still);
+  check("a question says what blows in the tunnel", /In the tunnel: wind [\d.]+\sm\/s, viscosity [\d.]+\smm²\/s/.test(await run("return document.getElementById('q-info').textContent")), await run("return document.getElementById('q-info').textContent"));
   check("the readings do not give the answer away", await run("return document.getElementById('gauges').hidden && document.getElementById('toolbar').hidden && document.getElementById('controls-3d').hidden"));
   await click("#btn-lang"); check("the language changes inside a question", (await run("return document.getElementById('q-round').textContent.replace(/\\s/g, ' ')")) === "Pytanie 1 z 6"); await click("#btn-lang");
   const bad = [];

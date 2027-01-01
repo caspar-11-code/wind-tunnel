@@ -687,7 +687,20 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       get rimming() { return rimming; }, get rim() { return rim; }, get both() { return both; }, get models() { return models; },
       down, drag, drop, cancel, yields, place, start, stop, undo, redo, receive, ui, make: () => make(K.fresh(), null),
       // a copy of a shape from a lesson, h: how many metres one height of the tunnel stands for, pitch: how it was turned there
-      take(key, h, pitch) { if (open) stop(true); const l = K.fromShape(key), cut = K.seat(l); if (!make(l, false)) return false; const e = open; Object.assign(e, scaled(h)); sized = true; if (pitch) { env.ctl.pitch = pitch; env.reload(); } save(); env.rescaled(); ui(); if (cut) say(t("clay_cut")); return true; },
+      // name: of a project in the course. Then one untouched copy is enough, and a shape of the visitor's own is opened itself.
+      take(key, h, pitch, name) {
+        if (open) stop(true);
+        if (name && entry(key)) { env.pick(key); start(); return !!open; }
+        const l = K.fromShape(key), cut = K.seat(l), old = name && known(K.encode(l), h);
+        if (old) { env.pick(nameOf(old.id)); start(); return !!open; }
+        if (!make(l, false)) return false;
+        const e = open; Object.assign(e, scaled(h)); if (name) e.name = K.called(name); sized = true; if (pitch) { env.ctl.pitch = pitch; env.reload(); } save(); env.rescaled(); tiles(); ui(); if (cut) say(t("clay_cut")); return true;
+      },
+      // what a project of the course can be done with: the shape it starts from, the visitor's own shapes, and models from files that are ready for the tunnel
+      shapes(from) {
+        const pic = (e) => { const c = document.createElement("canvas"), i = e.thumb; c.className = "shape shape--model"; c.width = i ? i.w : 1; c.height = i ? i.h : 1; c.setAttribute("aria-hidden", "true"); if (i) c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(i.data), i.w, i.h), 0, 0); return c; };
+        return [{ key: from, pic: () => thumb(K.fromShape(from)) }, ...(guest ? [...list, guest] : list).map((e) => ({ key: nameOf(e.id), name: title(e), pic: () => thumb(K.decode(e.code)) })), ...models.ready.map((e) => ({ key: e.key, name: e.name, pic: () => pic(e) }))];
+      },
       // How large the visitor's own shapes are in reality. long: the length in metres, len: the same in heights of the tunnel.
       scaleOf(key) { const e = entry(key), O = host.scales.OWN; return e ? { h: e.h || O.h, top: e.top || O.top / 3.6 } : models.scaleOf(key); },
       setLong(key, long, len) { const e = entry(key); if (!e) { models.setLong(key, long, len); return; } Object.assign(e, scaled(long / len, e.top)); if (e === open) sized = true; save(); env.rescaled(); },

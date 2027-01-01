@@ -331,18 +331,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       ex_above: "Above a wing with a raised nose the air speeds up and the pressure drops, so the wing is pulled up as well as pushed.",
       ex_below: "The nose points down, so everything is reversed: the air speeds up below the wing, the pressure drops there and the wing is pulled down.",
 
-
-      ac_guide: "About this chapter",
       ac_wait: "Loading the course...",
       ac_fail: "The course could not be loaded. Check your connection and try again.",
       ac_retry: "Try again",
 
-      ch3_guide: "<p>A wing turned upside down presses a car onto the track. That is useful, but every extra degree of angle adds drag.</p><ul><li><strong>What you want:</strong> strong downforce, so a big arrow pointing down.</li><li><strong>What it costs:</strong> the drag, which slows the car on the straights.</li><li><strong>How to look for it:</strong> tilt the wing down in small steps and watch both numbers. Stop before the drag runs away.</li></ul>",
-
-      l11_title: "Race car downforce",
-      l11_brief: "Tilt the wing the other way for downforce. The price is drag. Set the angle for strong downforce while keeping the drag under control.",
-      l11_goal: "Strong downforce, drag under control",
-      l11_lesson: "<strong>Downforce glues a race car to the track, but every extra degree also adds drag.</strong> Go too far and the drag runs away for little extra grip, so engineers take the most downforce they can before drag becomes the limit.",
       // questions and tasks in the 3D tunnel
       aria_deck: "Which tunnel", deck_2d: "2D tunnel", deck_3d: "3D tunnel",
       q_drag3: "Which shape has less drag?",
@@ -699,18 +691,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       ex_above: "Nad skrzydłem z zadartym nosem powietrze przyspiesza, a ciśnienie spada, więc skrzydło jest też wciągane w górę.",
       ex_below: "Nos jest skierowany w dół, więc wszystko jest na odwrót: powietrze przyspiesza pod skrzydłem, ciśnienie tam spada i skrzydło jest wciągane w dół.",
 
-
-      ac_guide: "O tym rozdziale",
       ac_wait: "Wczytuję kurs...",
       ac_fail: "Nie udało się wczytać kursu. Sprawdź połączenie i spróbuj jeszcze raz.",
       ac_retry: "Spróbuj jeszcze raz",
 
-      ch3_guide: "<p>Skrzydło odwrócone do góry nogami dociska auto do toru. To się przydaje, ale każdy dodatkowy stopień kąta dokłada oporu.</p><ul><li><strong>Czego chcesz:</strong> mocnego docisku, czyli dużej strzałki w dół.</li><li><strong>Ile to kosztuje:</strong> opór, który spowalnia auto na prostych.</li><li><strong>Jak szukać:</strong> przechylaj skrzydło w dół po trochu i patrz na obie liczby. Zatrzymaj się, zanim opór ucieknie.</li></ul>",
-
-      l11_title: "Docisk bolidu",
-      l11_brief: "Przechyl skrzydło w drugą stronę, żeby dociskać. Ceną jest opór. Ustaw kąt tak, żeby docisk był silny, a opór pod kontrolą.",
-      l11_goal: "Silny docisk, opór pod kontrolą",
-      l11_lesson: "<strong>Docisk przykleja bolid do toru, ale każdy dodatkowy stopień dokłada też oporu.</strong> Gdy przesadzisz, opór ucieka, a przyczepności prawie nie przybywa. Dlatego inżynierowie biorą tyle docisku, ile się da, zanim opór stanie się ograniczeniem.",
       // pytania i zadania w tunelu 3D
       aria_deck: "Który tunel", deck_2d: "Tunel 2D", deck_3d: "Tunel 3D",
       q_drag3: "Który kształt stawia mniejszy opór?",
@@ -757,7 +741,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       <ul class="icon-list">
         <li>${ic("sandbox")}<span><strong>Sandbox</strong>: play freely with shapes and wind.</span></li>
         <li>${ic("quiz")}<span><strong>Guess the flow</strong>: predict what the air will do and score points, in the 2D or the 3D tunnel.</span></li>
-        <li>${ic("academy")}<span><strong>Academy</strong>: a course in aerodynamics, step by step. 45 lessons with a probe, measurements and tests, the last 13 of them in the 3D tunnel.</span></li>
+        <li>${ic("academy")}<span><strong>Academy</strong>: a course in aerodynamics, step by step. 56 lessons with a probe, measurements, tests and projects, 20 of them in the 3D tunnel. At the end there is an exam and a diploma.</span></li>
         <li>${ic("cube")}<span><strong>3D</strong> (beta): a car, a truck, two planes, a skein of geese, a crazy cow and other shapes, or your own one of clay in a whole tunnel of air.</span></li>
       </ul>
       <h3>What to do</h3>
@@ -807,7 +791,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       <ul class="icon-list">
         <li>${ic("sandbox")}<span><strong>Piaskownica</strong>: swobodna zabawa kształtem i wiatrem.</span></li>
         <li>${ic("quiz")}<span><strong>Zgadnij</strong>: przewiduj, co zrobi powietrze, i zdobywaj punkty, w tunelu 2D albo 3D.</span></li>
-        <li>${ic("academy")}<span><strong>Akademia</strong>: kurs aerodynamiki krok po kroku. 45 lekcji z sondą, pomiarami i testami, ostatnie 13 w tunelu 3D.</span></li>
+        <li>${ic("academy")}<span><strong>Akademia</strong>: kurs aerodynamiki krok po kroku. 56 lekcji z sondą, pomiarami, testami i projektami, z tego 20 w tunelu 3D. Na końcu egzamin i dyplom.</span></li>
         <li>${ic("cube")}<span><strong>3D</strong> (beta): auto, ciężarówka, dwa samoloty, klucz gęsi, szalona krowa i inne kształty albo Twój własny z gliny w całym tunelu powietrza.</span></li>
       </ul>
       <h3>Co robić</h3>

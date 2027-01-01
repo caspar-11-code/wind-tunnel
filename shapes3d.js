@@ -548,7 +548,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     cow: cow(),
     geese: { ...skein([[-0.265, 0], [-0.045, 0.153], [0.175, 0.293]]), arrow: 0.12, view: { yaw: -34, pitch: 42, zoom: 1.35, to: [0.75, 0.47, 0.5] } },   // view: from above, or the birds hide behind each other
   };
-  const api = { SHAPES, cut, hull, spin, box, ball, disc };
+  const api = { SHAPES, cut, hull, spin, box, ball, disc, plate };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WindTunnelShapes = api;
 })(typeof window !== "undefined" ? window : this);

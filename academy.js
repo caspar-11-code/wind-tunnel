@@ -6,12 +6,14 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
    Wind Tunnel: the Academy on the page.
    The card of a lesson in five steps, its bench under the
    tunnel (controls, numbers, chart), the probe, the tests, the
-   map of the course, and the short tasks from before the course.
+   map of the course, the projects that are built in the clay
+   workshop, the exam and its diploma.
 
    lab.js    the bench: tunnels, probe, measurements
    lab3.js   the same for the lessons in the 3D tunnel
    course.js lessons, tasks, right answers, order
    lessons.js all the words, Polish and English
+   diploma.js draws the diploma
    app.js    lends its tunnel, its drawing and its units (host)
    ============================================================ */
 "use strict";
@@ -22,7 +24,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   const HOLD_MS = 900;                                        // a condition counts once it has held this long
   const PASS = 4;                                             // right answers needed in a test of five
   const LATER = [1, 3, 7], AT_ONCE = 10;                      // a question answered wrong comes back after so many days; at most ten in one go
-  const WATT = 0.5 * C.AIR;
+  const WATT = 0.5 * C.AIR, CALM = matchMedia("(prefers-reduced-motion: reduce)");
 
   function create(host) {
     const { el, clamp, store, num, icon, announce } = host;
@@ -30,7 +32,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     /* ---------------- words ---------------- */
     // one-letter Polish words never stay alone at the end of a line, and a number keeps its unit
     const UNITS = /(\d) (?=(?:m\/s|km\/h|km|kg|kN|kWh|kW|mm|cm|Hz|Pa|m[²³]?|N|t|s|°|×|÷|=)(?![\wąćęłńóśźż]))/g, each = (o, f) => JSON.parse(JSON.stringify(o), (k, v) => (typeof v === "string" ? f(v) : v));
-    const T = { pl: each(TEXT.pl, (s) => host.glue(s).replace(UNITS, "$1\u00a0")), en: each(TEXT.en, (s) => s.replace(UNITS, "$1\u00a0")) };
+    const T = { pl: each(TEXT.pl, (s) => host.glue(s).replace(UNITS, "$1\u00a0").replace(/(\d) (?=\d{3}(?!\d))/g, "$1\u00a0")), en: each(TEXT.en, (s) => s.replace(UNITS, "$1\u00a0")) };
     const words = () => T[host.lang], put = (s, o) => s.replace(/\{(\w+)\}/g, (m, k) => (k in o ? o[k] : m));
     const ui = (k, o) => (o ? put(words().ui[k], o) : words().ui[k]);
     const big = (v) => num(v, 0).replace(/\B(?=(\d{3})+$)/g, v < 1e4 ? "" : host.lang === "pl" ? "\u00a0" : ",");       // 10 790, and 1050 as it is
@@ -53,20 +55,24 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const primary = (text, onclick, o) => h("button", { type: "button", className: "btn btn--primary", onclick, ...o }, h("span", {}, text), icon("i-next"));
 
     /* ---------------- the order, and what has been done ---------------- */
-    const gpu = !!navigator.gpu, ROW = [];
+    const gpu = !!navigator.gpu, ROW = [], shut = (id) => !gpu && !!C.lesson(id).d3;
     for (const c of C.CHAPTERS) {
-      for (const id of c.lessons) ROW.push({ id, ch: c.n, kind: c.full ? "lesson" : "task", off: !!c.d3 && !gpu });
-      if (c.full) ROW.push({ id: c.n + ".T", ch: c.n, kind: "test", off: !!c.d3 && !gpu });
+      for (const id of c.lessons) ROW.push({ id, ch: c.n, kind: "lesson", off: shut(id) });
+      if (c.full) ROW.push({ id: c.n + ".T", ch: c.n, kind: "test", off: c.lessons.filter(shut).length * 2 > c.lessons.length });      // there is no point in a test when most of its chapter cannot be done here
+      if (c.exam) ROW.push({ id: c.n + ".E", ch: c.n, kind: "exam", off: false });
     }
     const item = (id) => ROW.find((r) => r.id === id), able = ROW.filter((r) => !r.off), of = (ch, kind) => able.filter((r) => r.ch === ch && (!kind || r.kind === kind));
-    const saved = { v: 1, done: {}, tests: {}, at: ROW[0].id, best: {}, again: {} };     // again: "4.2" (chapter, question) -> { d: the day it comes back, g: after how many days }
+    // the right answer to a question from a test ("4.2") or from the exam ("E.7")
+    const keyOf = (id) => { const [ch, k] = id.split("."); return (ch === "E" ? C.EXAM.keys : C.TESTS[ch] || [])[k]; };
+    const saved = { v: 1, done: {}, tests: {}, at: ROW[0].id, best: {}, again: {}, exam: null };     // again: "4.2" (chapter, question) or "E.7" (the exam) -> { d: the day it comes back, g: after how many days }; exam: the best result { n, d: its day }
     try {
       const s = JSON.parse(store.get(KEY) || "null");
       if (s && typeof s === "object") {
         for (const r of ROW) if (s.done && s.done[r.id]) saved.done[r.id] = 1;
         for (const n in C.TESTS) if (s.tests && s.tests[n] >= 0) saved.tests[n] = clamp(s.tests[n] | 0, 0, C.TESTS[n].length);
         for (const l of C.LESSONS) if (l.best && s.best && s.best[l.id] > 0) saved.best[l.id] = +s.best[l.id];
-        for (const k in s.again || {}) { const [ch, q] = k.split("."), o = s.again[k]; if (C.TESTS[ch] && C.TESTS[ch][q] !== undefined && o && Number.isInteger(o.d) && LATER.includes(o.g)) saved.again[k] = { d: o.d, g: o.g }; }
+        if (s.exam && Number.isInteger(s.exam.n) && s.exam.n > 0 && s.exam.n <= C.EXAM.n && /^\d{4}-\d\d-\d\d$/.test(s.exam.d)) saved.exam = { n: s.exam.n, d: s.exam.d };
+        for (const k in s.again || {}) { const o = s.again[k]; if (keyOf(k) !== undefined && o && Number.isInteger(o.d) && LATER.includes(o.g)) saved.again[k] = { d: o.d, g: o.g }; }
         if (item(s.at) && !item(s.at).off) saved.at = s.at;
       } else {                                                // somebody who was here before the course
         const old = JSON.parse(store.get(OLD_KEY) || "null");
@@ -95,12 +101,12 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     let live = { knobs: [], tiles: [], parts: [] };           // the nodes that change while the tunnel runs
     let L = null;                                             // its lesson from course.js
     const txt = () => words().lessons[now.id];
-    const fresh = (r) => ({ ...r, step: 0, reach: 0, pick: null, parts: [], hold: [], vals: [], miss: [], say: [], calc: [], kept: [], skipped: false, q: 0, picks: [], over: false, passed: false, score: 0 });
+    const fresh = (r) => ({ ...r, step: 0, reach: 0, pick: null, parts: [], hold: [], vals: [], miss: [], say: [], calc: [], kept: [], skipped: false, q: 0, picks: [], set: null, over: false, passed: false, score: 0 });
 
     // what came back for today: a short test made of old questions
     function again() {
       const list = due().slice(0, AT_ONCE); if (!list.length) return;
-      now = { ...fresh({ id: "again", ch: +list[0].split(".")[0], kind: "again" }), list };
+      now = { ...fresh({ id: "again", ch: +quest(list[0]).q.from.split(".")[0], kind: "again" }), list };
       el("stage").dataset.lesson = "test"; delete el("stage").dataset.step; desk.hidden = true;
       host.setPaused(false); host.release(); L = null;
       openLab(); render(); lookAt("ah-title");
@@ -110,11 +116,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       if (!seen.has(r.id) || o.anew) seen.set(r.id, fresh(r));
       now = seen.get(r.id);
       saved.at = r.id; if (!o.quiet) save();
-      const full = now.kind !== "task";
-      el("stage").dataset.lesson = full ? now.kind : ""; delete el("stage").dataset.step; desk.hidden = now.kind !== "lesson";
+      el("stage").dataset.lesson = now.kind === "lesson" ? "lesson" : "test"; delete el("stage").dataset.step; desk.hidden = now.kind !== "lesson";
       host.setPaused(false); host.release();
       L = now.kind === "lesson" ? C.lesson(now.id) : null;
-      if (full) openLab(); else { closeLab(); openTask(); }
+      openLab();
       render();
       if (o.focus !== false) lookAt("ah-title");
     }
@@ -125,9 +130,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     }
 
     /* ---------------- the laboratory of a lesson ---------------- */
-    const SHOW = { 1: ["1.1"], 2: ["2.2", { wind: 100, visc: 5 }], 3: ["3.1", { shape: "ellipse" }], 4: ["4.1", { wind: 100, size: 12 }], 5: ["5.1", { angle: 10 }], 6: ["6.1", { angle: 12 }], 7: ["7.4"], 8: ["8.2", { pull: 1.5 }], 9: ["9.1"] };       // what the tunnel plays while a test is on
+    const SHOW = { 1: ["1.1"], 2: ["2.2", { wind: 100, visc: 5 }], 3: ["3.1", { shape: "ellipse" }], 4: ["4.1", { wind: 100, size: 12 }], 5: ["5.1", { angle: 10 }], 6: ["6.1", { angle: 12 }], 7: ["7.4"], 8: ["8.2", { pull: 1.5 }], 9: ["9.1"], 10: ["10.1", { angle: 13, bend: 12 }], 11: ["11.2"], 12: ["2.2", { wind: 100, visc: 5 }] };       // what the tunnel plays while a test is on
     function openLab() {
-      const [id, set] = L ? [L.id] : SHOW[now.ch], l = L || C.lesson(id), v = { ...l.v };
+      const [id, set] = L ? [L.id] : SHOW[shut(SHOW[now.ch][0]) ? 1 : now.ch], l = L || C.lesson(id), v = { ...l.v };
       if (now.v) for (const k in v) if (k in now.v) v[k] = now.v[k];
       for (const k in l.knobs) v[k] = now.v && k in now.v ? now.v[k] : l.knobs[k].v;
       if (now.v && now.v.shape) v.shape = now.v.shape;
@@ -141,17 +146,21 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       if (L && now.points) bench.points = now.points;
       host.setField(l.look, true);
       if (L && L.probe) bench.look(...(now.spot || [L.probe.x, L.probe.y]));
-      host.newStage(bench.sims);
+      host.newStage(bench.sims); staged = bench.main;
     }
     // the same in the 3D tunnel, which may still have to be loaded
     function openDeep(l, v) {
       const mine = now;
       bench.load(l, v);
       if (L && now.points) bench.points = now.points;
-      if (L && now.notes) bench.notes = now.notes;
+      if (L && now.notes) { bench.notes = l.own ? Object.fromEntries(Object.entries(now.notes).filter(([k]) => k === l.own.start)) : now.notes; bench.grid = now.grid; }      // the visitor's own shapes may have changed in the workshop
       host.setField(l.look, true);
       host.deep(() => {
         if (now !== mine || !bench.deep) return;
+        if (L && L.own) {                                     // only now the list of own shapes is known, and a shape may have been deleted
+          if (!yours().some((o) => o.key === bench.v.shape)) { bench.v.shape = L.own.start; now.v = { ...bench.v }; }
+          if (now.step > 0) renderDesk();
+        }
         bench.show((x, y) => { const p = free() && host.three.onSlice(x, y); if (p) moveDeep(p); });
         if (L && L.probe) bench.look(now.spot || L.probe.at);
       });
@@ -172,7 +181,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const dueButton = (id, onclick) => h("button", { type: "button", className: "due", id, onclick }, icon("i-redo"), h("span", {}, ui("again_n", { n: due().length })), icon("i-next"));
     function render() {
       live = { knobs: [], tiles: [], parts: [] };
-      const body = now.over ? (now.kind === "again" ? againEnd() : chapterEnd()) : now.kind === "lesson" ? lesson() : now.kind === "task" ? task() : test();
+      const body = now.kind === "exam" ? exam() : now.over ? (now.kind === "again" ? againEnd() : chapterEnd()) : now.kind === "lesson" ? lesson() : test();
       card.replaceChildren(...[...head(), body].flat().filter(Boolean));
       if (L) renderDesk();
       host.still(!!L && now.step === 0);
@@ -247,7 +256,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         if (!Number.isFinite(v)) now.say[k] = ui("no_number");
         else if (Math.abs(v - right) <= by + 1e-9) { now.parts[k] = true; now.say[k] = ui("good"); }
         else {
-          const trap = traps.find(([w]) => Math.abs(v - w) <= Math.max(0.02 * Math.abs(w), 1e-9));
+          const trap = traps.filter(([w]) => Math.abs(v - w) <= Math.max(0.02 * Math.abs(w), 1e-9)).sort((a, c) => Math.abs(v - a[0]) - Math.abs(v - c[0]))[0];
           now.miss[k] = (now.miss[k] || 0) + 1;
           now.say[k] = trap ? x[trap[1]] : ui(v < right ? "bad_low" : "bad_high");
         }
@@ -305,14 +314,14 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         h("details", { className: "more" }, h("summary", {}, ui("not")), h("p", {}, x.not)),
         h("details", { className: "more" }, h("summary", {}, ui("sources")), h("ul", {}, L.sources.map(([name, url]) => h("li", {}, h("a", { href: url, target: "_blank", rel: "noopener" }, name))))),
         !saved.done[now.id] && h("p", { className: "lesson__guess" }, ui("skipped")),
-        nav(back(), primary(next && next.kind === "test" ? ui("to_test") : ui("next_lesson"), () => go(next.id), { id: "ah-next" })),
+        nav(back(), primary(next && next.kind === "test" ? ui("to_test") : next && next.kind === "exam" ? ui("to_exam") : ui("next_lesson"), () => go(next.id), { id: "ah-next" })),
         h("button", { type: "button", className: "linkish lesson__skip", onclick: () => go(now.id, { anew: true }) }, icon("i-reset"), ui("redo"))];
     }
     const after = (id) => able[able.findIndex((r) => r.id === id) + 1] || null;
 
     /* ---- the test of a chapter ---- */
-    // the questions on the card: [chapter, number, words, right answer]
-    const asked = () => (now.list || C.TESTS[now.ch].map((a, k) => now.ch + "." + k)).map((id) => { const [ch, k] = id.split("."); return { id, q: words().tests[ch][k], key: C.TESTS[ch][k] }; });
+    const quest = (id) => { const [ch, k] = id.split("."); return { id, q: (ch === "E" ? words().exam : words().tests[ch])[k], key: keyOf(id) }; };
+    const asked = () => (now.set ? now.set.map((x) => x.id) : now.list || C.TESTS[now.ch].map((a, k) => now.ch + "." + k)).map(quest);
     function test() {
       const set = asked(), qs = set.map((x) => x.q), keys = set.map((x) => x.key), q = qs[now.q], pick = now.picks[now.q], said = pick !== undefined;
       const dots = h("div", { className: "dots", "aria-hidden": "true" }, qs.map((x, k) => h("i", { className: k < now.picks.length ? (now.picks[k] === keys[k] ? "ok" : "no") : k === now.q ? "now" : "" })));
@@ -339,39 +348,116 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         bad.length > 0 && [h("p", { className: "cert__sub" }, ui("review") + ":"), toLessons(bad)],
         left > 0 && dueButton("ah-more", again), primary(ui("again_back"), () => go(saved.at), { id: "ah-again" }));
     }
-    // the end of a chapter: after its test, or after the last of its short tasks
+    // the end of a chapter, after its test
     function chapterEnd() {
-      const c = words().chapters[now.ch], keys = C.TESTS[now.ch], ok = now.kind === "task" || now.passed, next = after(now.id), total = keys && keys.length;
-      const kids = [icon(ok ? "i-medal" : "i-quiz", "ic cert__ic" + (ok ? "" : " is-dim")), h("h2", { className: "cert__title", id: "ah-title", tabIndex: -1 }, !ok ? ui("failed") : next ? ui("passed", { n: now.ch }) : ui("final"))];
-      if (now.kind === "test") kids.push(h("p", { className: "cert__sub" }, ui("score", { n: now.score, t: total }) + " " + (ok ? c.sub : ui("need", { n: PASS }))));
-      else kids.push(h("p", { className: "cert__sub" }, next ? c.sub : ui("final_sub", { n: count(), t: able.length })));
-      if (now.kind === "test" && now.score < total) {
-        const from = [...new Set(words().tests[now.ch].filter((q, k) => now.picks[k] !== keys[k]).map((q) => q.from))];
-        kids.push(h("p", { className: "cert__sub" }, ui("review") + ":"), toLessons(from), h("p", { className: "cert__sub" }, ui("again_later")));
-      }
-      if (ok && next) kids.push(primary(ui("to_chapter", { n: next.ch }), () => go(next.id), { id: "ah-again" }));
-      if (!ok) kids.push(primary(ui("again"), () => go(now.id, { anew: true }), { id: "ah-again" }));
-      if (ok && !next) kids.push(button("btn btn--primary", ui("to_map"), openMap, "academy", { id: "ah-again" }));
+      const c = words().chapters[now.ch], keys = C.TESTS[now.ch], ok = now.passed, next = after(now.id), total = keys.length;
+      const kids = [icon(ok ? "i-medal" : "i-quiz", "ic cert__ic" + (ok ? "" : " is-dim")), h("h2", { className: "cert__title", id: "ah-title", tabIndex: -1 }, ok ? ui("passed", { n: now.ch }) : ui("failed")),
+        h("p", { className: "cert__sub" }, ui("score", { n: now.score, t: total }) + " " + (ok ? c.sub : ui("need", { n: PASS })))];
+      if (now.score < total) kids.push(h("p", { className: "cert__sub" }, ui("review") + ":"), toLessons([...new Set(words().tests[now.ch].filter((q, k) => now.picks[k] !== keys[k]).map((q) => q.from))]), h("p", { className: "cert__sub" }, ui("again_later")));
+      if (ok) kids.push(primary(ui("to_chapter", { n: next.ch }), () => go(next.id), { id: "ah-again" }));
+      else kids.push(primary(ui("again"), () => go(now.id, { anew: true }), { id: "ah-again" }));
       return h("div", { className: "mission__cert", id: "ah-cert" }, kids);
     }
 
+    /* ---------------- the exam ---------------- */
+    const E = C.EXAM, shuffle = (l) => { const a = l.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    // One of the two exam questions from every chapter that is open here, the rest from the tests. mix: the order of the answers.
+    function draw() {
+      const open = (q) => !shut(q.from), own = [], rest = [];
+      for (let k = 0; k < E.keys.length; k += 2) { const two = [k, k + 1].filter((i) => open(words().exam[i])); if (two.length) own.push("E." + shuffle(two)[0]); }
+      for (const ch in C.TESTS) words().tests[ch].forEach((q, k) => { if (open(q)) rest.push(ch + "." + k); });
+      return shuffle([...own, ...shuffle(rest).slice(0, E.n - own.length)]).map((id) => ({ id, mix: shuffle([0, 1, 2]) }));
+    }
+    function exam() {
+      if (now.over) return examEnd();
+      if (!now.set) {
+        const o = saved.exam;
+        return [title(ui("exam_title")), h("p", { className: "mission__brief" }, ui("exam_brief", { n: E.n, p: E.pass })),
+          o && h("div", { className: "callout " + (o.n >= E.pass ? "is-ok" : "is-plain") }, icon(o.n >= E.pass ? "i-medal" : "i-info"), h("div", {}, h("p", { className: "callout__t" }, ui("exam_best", { n: o.n, t: E.n })), o.n >= E.pass && button("linkish", ui("diploma_get"), openDiploma, null, { id: "ah-diploma" }))),
+          primary(ui(o ? "exam_more" : "exam_go"), () => { Object.assign(now, { set: draw(), picks: [], q: 0 }); render(); el("test-q").focus({ preventScroll: true }); }, { id: "ah-next" })];
+      }
+      const set = asked(), { q } = set[now.q], mix = now.set[now.q].mix, left = set.filter((x, k) => now.picks[k] === undefined).length, last = now.q === set.length - 1;
+      const to = (k) => { now.q = k; render(); el("test-q").focus({ preventScroll: true }); };
+      const dots = h("div", { className: "dots dots--go", role: "group", "aria-label": ui("exam_dots") }, set.map((x, k) => h("button", { type: "button", className: (k === now.q ? "now" : "") + (now.picks[k] !== undefined ? " has" : ""), "aria-current": k === now.q ? "true" : null, "aria-label": ui("q_of", { n: k + 1, t: set.length }) + (now.picks[k] !== undefined ? ", " + ui("answered") : ""), onclick: () => to(k) }, String(k + 1))));
+      const opts = h("div", { className: "quiz__opts", role: "group", "aria-labelledby": "test-q" }, mix.map((a, k) => button("q-opt" + (now.picks[now.q] === a ? " is-picked" : ""), q.a[a], () => { now.picks[now.q] = a; render(); opts2()[k].focus({ preventScroll: true }); }, null, { "aria-pressed": String(now.picks[now.q] === a) })));
+      const opts2 = () => card.querySelectorAll(".q-opt");
+      return [title(ui("exam_title")), dots, h("p", { className: "mission__lvl" }, ui("q_of", { n: now.q + 1, t: set.length })), h("p", { className: "quiz__q", id: "test-q", tabIndex: -1 }, q.q), opts,
+        h("div", { className: "lesson__nav" }, now.q > 0 ? button("btn btn--back", ui("back"), () => to(now.q - 1)) : h("span", {}), last || !left ? primary(ui(left ? "exam_to" : "exam_end"), () => (left ? to(set.findIndex((x, k) => now.picks[k] === undefined)) : endExam()), { id: "ah-next" }) : primary(ui("q_next"), () => to(now.q + 1), { id: "ah-next" })),
+        last && left > 0 && h("p", { className: "lesson__guess", role: "status" }, ui("exam_left", { n: left }))];
+    }
+    function endExam() {
+      const set = asked(), n = set.filter((x, k) => x.key === now.picks[k]).length, d = new Date(), two = (v) => String(v).padStart(2, "0");
+      Object.assign(now, { over: true, score: n, passed: n >= E.pass });
+      set.forEach((x, k) => { if (x.key !== now.picks[k]) later(x.id, false); });
+      if (!saved.exam || n > saved.exam.n) saved.exam = { n, d: d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()) };
+      if (now.passed) finish(now.id);
+      save(); render(); lookAt("ah-title"); announce(ui(now.passed ? "exam_ok" : "failed") + ". " + ui("score", { n, t: E.n }));
+    }
+    function examEnd() {
+      const ok = now.passed, bad = asked().map((x, k) => ({ ...x, mine: now.picks[k] })).filter((x) => x.key !== x.mine);
+      return h("div", { className: "mission__cert", id: "ah-cert" }, icon(ok ? "i-medal" : "i-quiz", "ic cert__ic" + (ok ? "" : " is-dim")), h("h2", { className: "cert__title", id: "ah-title", tabIndex: -1 }, ui(ok ? "exam_ok" : "failed")),
+        h("p", { className: "cert__sub" }, ui("score", { n: now.score, t: E.n }) + " " + (ok ? ui("final_sub", { n: count(), t: able.length }) : ui("need", { n: E.pass }))),
+        ok && primary(ui("diploma_get"), openDiploma, { id: "ah-diploma" }),
+        bad.length > 0 && [h("details", { className: "more more--bad", open: !ok }, h("summary", {}, ui("exam_bad", { n: bad.length })), bad.map(({ q, key, mine }) => h("div", { className: "missed" }, h("p", { className: "missed__q" }, q.q), h("p", {}, h("b", {}, ui("yours") + ": "), q.a[mine]), h("p", {}, h("b", {}, ui("right_is") + " "), q.a[key]), h("p", {}, q.why)))),
+          h("p", { className: "cert__sub" }, ui("review") + ":"), toLessons([...new Set(bad.map((x) => x.q.from))].slice(0, 5)), h("p", { className: "cert__sub" }, ui("again_later"))],
+        button("btn" + (ok ? "" : " btn--primary"), ui("again"), () => go(now.id, { anew: true }), "redo", { id: "ah-again" }), button("btn", ui("to_map"), openMap, "academy"));
+    }
+
+    /* ---- the diploma: made in this browser, sent nowhere, the name is not kept ---- */
+    function openDiploma() {
+      const o = saved.exam; if (!o || o.n < E.pass) return;
+      const cv = h("canvas", { className: "diploma", width: window.WindTunnelDiploma.W, height: window.WindTunnelDiploma.H, role: "img", "aria-label": ui("diploma_alt") }), name = h("input", { type: "text", id: "diploma-name", maxLength: 40, autocomplete: "off", spellcheck: false, enterKeyHint: "done", oninput: () => paint() });
+      const day = new Date(o.d + "T12:00:00").toLocaleDateString(host.lang === "pl" ? "pl-PL" : "en-GB", { day: "numeric", month: "long", year: "numeric" });
+      const say = { top: ui("dip_top"), title: ui("dip_title"), of: ui("dip_for"), what: ui("dip_what"), score: [ui("exam_title"), ui("count_of", { n: o.n, t: E.n })], done: [ui("dip_done"), ui("count_of", { n: count(), t: able.length })], day: [ui("dip_day"), day], note: ui("dip_note"), topics: ui("dip_topics"), site: "tunnel.gamestheory.org", font: host.font };
+      const paint = () => window.WindTunnelDiploma.draw(cv, name.value.replace(/\s+/g, " ").trim(), say);
+      const get = button("btn btn--primary", ui("diploma_save"), () => cv.toBlob((b) => { if (!b) return; const url = URL.createObjectURL(b), a = h("a", { href: url, download: ui("diploma_file") }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); announce(ui("diploma_saved")); }, "image/png"), "file-out", { id: "diploma-get" });
+      el("diploma-title").textContent = ui("diploma_get");
+      el("diploma-body").replaceChildren(h("form", { className: "named", onsubmit: (e) => { e.preventDefault(); get.click(); } }, h("label", { htmlFor: "diploma-name" }, ui("diploma_name")), name), h("p", {}, ui("diploma_why")), cv, h("div", { className: "modal__actions" }, get));
+      paint();
+      host.openDialog("modal-diploma"); name.focus({ preventScroll: true });
+    }
+
+    /* ---------------- the projects: a shape goes to the clay workshop and comes back ---------------- */
+    // project: what is being built now, so that the 3D tab can say it and lead back
+    let project = null;
+    const yours = () => { const shop = host.three && host.three.shop; return shop ? shop.shapes(L.own.start) : [{ key: L.own.start, pic: () => icon("i-cube", "shape") }]; };
+    function build() {                                        // a model from a file cannot be worked on, so then the start goes there
+      project = { id: now.id };
+      host.workshop(/^my\d/.test(bench.v.shape) ? bench.v.shape : L.own.start, L.own.h, 0, ui("own_names")[now.id]);
+    }
+    function paintProject() {
+      if (!project) return;
+      const x = words().lessons[project.id], say = h("p", { className: "lesson__guess", role: "status", id: "project-say" });
+      card.replaceChildren(h("div", { className: "mission__top" }, h("span", { className: "mission__lvl" }, ui("project")), h("button", { type: "button", className: "linkish", id: "project-off", onclick: () => { project = null; host.card(); } }, icon("i-x"), h("span", {}, ui("project_off")))),
+        h("h2", { className: "mission__title", id: "ah-title", tabIndex: -1 }, x.title), h("p", { className: "mission__brief", html: x.parts[0] }), h("p", { className: "mission__brief" }, x.tip),
+        h("div", { className: "project__go" }, primary(ui("project_back"), () => {
+          const three = host.three; if (!three) return;
+          three.shop.stop(true);
+          const key = three.state().shape, mine = seen.get(project.id);
+          if (!/^(my|model)\d/.test(key)) { say.textContent = ui("project_none"); announce(say.textContent); return; }
+          if (mine) { mine.v = { ...(mine.v || C.lesson(project.id).v), shape: key }; if (!mine.parts[0]) { mine.step = 3; mine.reach = Math.max(3, mine.reach); } }
+          saved.at = project.id; save(); project = null; host.enter("academy");
+        }, { id: "project-back" })), say);
+    }
+
     /* ---------------- the bench under the tunnel ---------------- */
-    const NAMES = { square: "s_plate", circle: "s_circle", ellipse: "s_ellipse", airfoil: "s_airfoil", strip: "s_strip", wing: "s_wing", flip: "s_flip", c_wheel: "s_wheel", car: "s_car", racer: "s_racer" };
+    const NAMES = { square: "s_plate", circle: "s_circle", ellipse: "s_ellipse", airfoil: "s_airfoil", strip: "s_strip", wing: "s_wing", flip: "s_flip", c_wheel: "s_wheel", c_cabin: "s_start", c_glider: "s_start", c_bare: "s_start", car: "s_car", racer: "s_racer" };
     const KNOB = { "1.2": { wind: "k_wind", area: "k_area" }, "1.3": { gap: "k_gap" }, "2.1": { visc: "k_visc" }, "2.2": { wind: "k_wind", visc: "k_visc" }, "2.3": { times: "k_times", visc: "k_visc2" }, "2.4": { re: "k_re" }, "3.3": { angle: "k_angle" }, "3.4": { kmh: "k_kmh_wind" }, "3.5": { kmh: "k_kmh" },
-      "4.4": { kmh: "k_kmh_wind" }, "4.5": { gap: "k_gap2", side: "k_side" }, "6.5": { kmh: "k_plane" }, "8.1": { thrust: "k_thrust", kmh: "k_plane" }, "9.4": { side: "k_wind_side" }, "9.5": { kmh: "k_kmh", cd: "k_cd" } };
+      "4.4": { kmh: "k_kmh_wind" }, "4.5": { gap: "k_gap2", side: "k_side" }, "6.5": { kmh: "k_plane" }, "8.1": { thrust: "k_thrust", kmh: "k_plane" }, "9.4": { side: "k_wind_side" }, "9.5": { kmh: "k_kmh", cd: "k_cd" }, "11.4": { kmh: "k_flying", high: "k_high" } };
     const KNOBS = { wind: "k_wind", size: "k_size", ms: "k_ms", angle: "k_angle", bend: "k_bend", thick: "k_thick",
-      yaw: "k_yaw", at: "k_at", span: "k_span", pull: "k_pull", blow: "k_blow", mass: "k_mass", ld: "k_ld", nose: "k_nose", tail: "k_tail" };       // where a lesson has no name of its own for it
+      yaw: "k_yaw", at: "k_at", span: "k_span", pull: "k_pull", blow: "k_blow", mass: "k_mass", ld: "k_ld", nose: "k_nose", tail: "k_tail", plates: "k_plates", down: "k_down", radius: "k_radius", flap: "k_flap", grid: "k_grid", shut: "k_shut", air: "k_air" };       // where a lesson has no name of its own for it
     const minus = (s) => s.replace("-", "−"), mm = (v, d = 1) => num(v * bench.main.ny * host.cellMm, d) + "\u00a0mm";
     const SAY = {
       ms: (v) => num(v, v % 1 ? (v * 10 % 1 ? 2 : 1) : 0) + "\u00a0m/s (" + num(v * 3.6, v < 3 ? 1 : 0) + "\u00a0km/h)", m2: (v) => num(v, 1) + "\u00a0m²", pct: (v) => v + "%", int: (v) => String(v), deg: (v) => minus(v + "°"), size: (v) => mm(v / 100), share: (v) => num(v / 100, 2) + "\u00a0m/s", sizes: (v) => ui("sizes", { x: num(v, 1) }), kmh: (v) => v + "\u00a0km/h",
       visc: (v) => v + "% (" + num(C.nuOf(v) * host.cellMm * 1000 / 0.09, 0) + "\u00a0mm²/s)", wind: (v) => num((0.03 + (v - 20) / 80 * 0.06) / 0.09, 2) + "\u00a0m/s", times: (v) => "× " + num(v / 100, 2),
       turned: (v) => v + "°" + (v % 90 ? "" : " (" + ui("turned")[v / 90] + ")"), behind: (v) => ui("along", { x: v + "%" }), span: (v) => num(C.SPAN[v], 1) + "\u00a0m" + (v === 4 ? " (" + ui("to_walls") + ")" : ""), newton: (v) => num(v, 0) + "\u00a0N",
       propel: (v) => (v ? num(v * 50, 0) + "%" : ui("prop_off")), blow: (v) => put(ui("r_times"), { x: num(v, 1) }) + " (" + num(v * 80, 0) + "\u00a0m/s)", tons: (v) => v + "\u00a0t", side: (v) => v + "\u00a0km/h (" + num(v / 3.6, 0) + "\u00a0m/s)", cd: (v) => "Cd " + num(v, 2),
+      down: (v) => big(v) + "\u00a0N", metres: (v) => v + "\u00a0m", flap: (v) => C.FLAP[v] + "°", grid: (v) => ui("cells", { n: C.ROWS[v] }), shut: (v) => ui("shuts", { n: v }), high: (v) => (v ? v + "\u00a0km" : ui("at_sea")) + " (" + minus(num(C.sound({ kmh: 0, high: v }).T - 273.15, 0)) + "\u00a0°C)",
       nose: (v) => (v ? num(LAB3.NOSES[v] * 10, 1) + "\u00a0m" : ui("none_nose")), tail: (v) => (v ? num(LAB3.TAILS[v] * 10, 1) + "\u00a0m" : ui("none_tail")),
     };
     // the numbers of the lessons: [the number, a word under it]. u: its unit in course.js
     const SMALL = { swing: "of_wind", calm: "of_top", rear: "of_lone", front: "of_lone", down: "of_wing", room: "of_flaps", lifts: "times_top", drags: "times_top", twist: "each_side",
-      pushes: "than_front", areas: "than_front", others: "of_leader", van: "of_box", wheels: "of_drag", sideways: "of_along", carry: "weight_is" };
+      pushes: "than_front", areas: "than_front", others: "of_leader", van: "of_box", wheels: "of_drag", sideways: "of_along", carry: "weight_is", ofstart: "of_start", carries: "of_start", better: "than_start" };
     const UNIT = {
       pct: (v) => pct(v), times: (v) => num(v, 1).replace("-", "−") + "\u00a0×", deg: (v) => num(v, v < 9.95 ? 1 : 0) + "°", hz1: (v) => num(v, 2) + "\u00a0Hz", hz: (v) => num(v, v < 99.5 ? 1 : 0) + "\u00a0Hz",
       load: (v) => [minus(num(Math.round(v / 10) * 10, 0)) + "\u00a0N/m²", "(" + ui("kilos", { x: minus(num(v / 9.81, 0)) }) + ")"], cl: (v) => ["Cl " + minus(num(v, 2)), ""], one: (v) => minus(num(v, 1)),
@@ -379,6 +465,11 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       int: (v) => num(v, 0), m3s: (v) => num(v, v >= 99.5 ? 0 : 1) + "\u00a0m³/s", kgs: (v) => num(v, v >= 99.5 ? 0 : 1) + "\u00a0kg/s", N: (v) => num(v, v >= 99.5 ? 0 : 1) + "\u00a0N", kW: (v) => num(v, v >= 99.5 ? 0 : 1) + "\u00a0kW", kWh: (v) => num(v, v >= 99.5 ? 0 : 1) + "\u00a0kWh",
       ms1: (v) => { const r = Math.round(v * 10) / 10 || 0; return [minus(sign(r, num(r, 1))) + "\u00a0m/s", ui(r > 0 ? "goes_up" : r < 0 ? "goes_down" : "goes_level")]; }, N10: (v) => big(Math.round(v / 10) * 10) + "\u00a0N", kN: (v) => num(v, 0) + "\u00a0kN", kN1: (v) => num(v, 1) + "\u00a0kN", winds: (v) => put(ui("r_times"), { x: num(v, 2) }),
     };
+    Object.assign(UNIT, {                                     // chapters 10 to 12
+      c2: (v) => minus(num(v, 2)), updown: (v) => [(v > 0 ? "▲ " : "▼ ") + num(Math.abs(v), 2), ui(v > 0 ? "it_lifts" : "it_presses")], bend: (v) => (v > 349.9 ? [ui("flat_out"), ui("no_limit")] : [num(v, 0) + "\u00a0km/h", "(" + num(v / 3.6, 1) + "\u00a0m/s)"]), gs: (v) => [num(v, 1) + "\u00a0g", ui("of_weight")],
+      sonic: (v) => [num(v, 0) + "\u00a0m/s", "(" + num(v * 3.6, 0) + "\u00a0km/h)"], mach: (v) => [num(v, 2), ui(v < 0.8 ? "sub_sonic" : v < 1.2 ? "trans_sonic" : "super_sonic")], dense: (v) => (v > 0.577 ? [ui("over58"), ui("shock")] : [pct(v, 1), ui("at_nose")]),
+      m3: (v) => [num(v, 1) + "\u00a0m³", bench.notes[L.own.start] ? "(" + ui("of_start_x", { x: pct(v / 1000 / bench.notes[L.own.start].vol) }) + ")" : ""], pressed: (v) => [pct(Math.abs(v)), ui(v > 0 ? "start_down" : "start_up")],
+    });
     function written(key, v, u) { if (Number.isNaN(v)) return [host.t("dash"), ""]; const a = UNIT[u](v); return Array.isArray(a) ? a : [a, SMALL[key] ? ui(SMALL[key]) : ""]; }
     // which way the vortices at the probe turn, and which way the air goes there
     const spins = () => { const s = bench.spot; if (s.solid) return ui("r_inside"); const t = bench.turns(150, 3), most = Math.max(0, ...s.spins.slice(-150).map(Math.abs)); return ui(t < 0 ? "spin_right" : t > 0 ? "spin_left" : most >= 3 ? "spin_both" : "spin_none"); };
@@ -410,6 +501,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       if (L.measure) left.push(h("div", { className: "desk__row" }, live.go = button("btn btn--primary", x("measure"), startMeasure, "play", { id: "measure" }), live.clear = button("linkish", x("clear"), () => { bench.points = now.points = []; paintChart(true); }, "trash")));
       if (L.race) left.push(h("div", { className: "desk__row" }, live.race = button("btn btn--primary", x("race"), () => { host.setPaused(false); bench.go(); live.said = 0; paintDesk(); }, "play", { id: "race" })));
 
+      if (L.own) {
+        left.push(h("div", {}, h("p", { className: "tile__lbl" }, x("own_pick")), h("div", { className: "presets presets--3 presets--own", role: "group", "aria-label": x("own_pick") }, yours().map((o) => h("button", { type: "button", className: "preset", "aria-pressed": String(bench.v.shape === o.key), "data-lab": o.key, onclick: () => { setKnob("shape", o.key); renderDesk(); card.ownerDocument.querySelector('[data-lab="' + o.key + '"]').focus({ preventScroll: true }); } }, o.pic(), h("span", {}, o.name || x(NAMES[o.key])))))),
+          h("div", { className: "desk__row" }, button("btn btn--primary", x(/^my\d/.test(bench.v.shape) ? "own_edit" : "own_build"), build, "clay", { id: "to-clay" })));
+      }
       if (L.clay) left.push(h("div", { className: "desk__row" }, button("btn", x("to_clay"), () => { const o = bench.now(); host.workshop(o.shape, L.clay.h, o.pitch || 0); }, "clay", { id: "to-clay" })));
 
       const tile = (key, label) => { const val = h("b", {}), sub = h("small", {}); live.tiles.push({ key, val, sub }); return h("div", { className: "tile" }, h("span", {}, label), val, sub); };
@@ -429,7 +524,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         h("p", { className: "split__key" }, h("span", { className: "is-a" }, x("r_pressure") + " ", h("b", {})), h("span", { className: "is-b" }, x("r_friction") + " ", h("b", {})))));
       if (L.chart) right.push(live.chart = h("div", { className: "chart" }));
       const settle = h("div", { className: "settle" }, h("span", {}, x("settle")), h("i", {}, live.settle = h("b", {})));
-      live.settleBox = !L.measure && !L.gate && (bench.deep ? L.note || L.probe : L.tags || L.split || L.comb || now.id === "1.3" || now.id > "4" && !L.carry && now.id !== "4.4") ? settle : null;
+      live.settleBox = !L.measure && !L.gate && (bench.deep ? L.note || L.probe : L.tags || L.split || L.comb || now.id === "1.3" || now.ch >= 4 && !L.carry && !L.sound && now.id !== "4.4") ? settle : null;
       desk.replaceChildren(...[left.length && h("div", { className: "desk__in" }, left), right.length && h("div", { className: "desk__out" }, right, live.settleBox)].filter(Boolean));
       desk.classList.toggle("is-single", !left.length || !right.length);
       live.said = 0; paintDesk(); paintChart(true);
@@ -464,7 +559,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         live.soft = part < 0.45 ? dash : ready ? write() : sure && r > 0 ? "≈ " + write() : live.soft || dash;
         values.ratio = [r > 0 ? live.soft : dash, ui("r_of")[kind]];
       }
-      if (L.best) values.best = [saved.best[now.id] ? (now.id === "6.4" ? "L/D " + num(saved.best[now.id], 1) : pct(saved.best[now.id])) : dash, ""];
+      if (L.best) values.best = [saved.best[now.id] ? (now.id === "6.4" ? "L/D " + num(saved.best[now.id], 1) : L.as === "times" ? num(saved.best[now.id], 1) + "\u00a0×" : pct(saved.best[now.id])) : dash, ""];
       for (const { key, val, sub } of live.tiles) { const [a, b] = values[key] || [dash, ""]; val.textContent = a; sub.textContent = b; val.classList.toggle("is-words", a.length > 9); if (key === "sum") val.parentNode.dataset.ok = String(!!s && !s.solid && Math.abs(s.sum - 1) <= 0.1); }
       if (live.split) {
         const share = ready && g.whole > 0 ? clamp(g.rub / g.whole, 0, 1) : NaN, [a, b] = live.split.querySelectorAll(".split__bar i"), [x, y] = live.split.querySelectorAll(".split__key b");
@@ -476,12 +571,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     }
 
     /* ---- the chart: one series, points that were measured, and the law through them ---- */
-    function startMeasure() { if (bench.job) return; host.setPaused(false); bench.measure(L.measure); live.said = 0; paintDesk(); }
+    function startMeasure() { if (bench.job) return; host.setPaused(false); bench.measure(typeof L.measure === "function" ? L.measure(bench.v) : L.measure); live.said = 0; paintDesk(); }
     let drawn = "";
     // along and up the chart: its name, how a value is written in full, and short at the axis
     const AXIS = {
       re: ["ch_re", (v) => "Re " + v], kmh: ["ch_kmh", (v) => SAY.kmh(v)], ms: ["ch_ms", (v) => num(v, 2) + "\u00a0m/s", (v) => num(v, v % 1 ? 1 : 0)], deg: ["ch_deg", (v) => minus(v + "°")],
       swing: ["ch_swing", (v) => pct(v)], newton: ["ch_newton", (v) => num(v, 0) + "\u00a0N", (v) => num(v, 0)], hz: ["ch_hz", (v) => num(v, 0) + "\u00a0Hz", (v) => num(v, 0)], cl: ["ch_cl", (v) => "Cl " + minus(num(v, 2)), (v) => minus(num(v, 1))], ld: ["ch_ld", (v) => "L/D " + num(v, 1), (v) => num(v, 1)],
+      rows: ["ch_rows", (v) => ui("cells", { n: v }), (v) => num(v, 0)], cd: ["ch_cd", (v) => "Cd " + num(v, 2), (v) => num(v, v % 1 ? 1 : 0)], shut: ["ch_shut", (v) => v + "%"], st: ["ch_st", (v) => num(v, 3), (v) => num(v, 2)],
       span: ["ch_span", (v) => num(v, 1) + "\u00a0m" + (v === 4 ? " (" + ui("to_walls") + ")" : ""), (v) => num(v, 1)],
     };
     function paintChart(force) {
@@ -496,7 +592,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       const sx = (x) => l + (x - X0) / (X1 - X0) * (W - l - r), sy = (y) => H - b - clamp((y - Y0) / (Y1 - Y0), 0, 1) * (H - t - b), N = "http://www.w3.org/2000/svg";
       const s = (tagName, a, ...kids) => { const n = document.createElementNS(N, tagName); for (const q in a) n.setAttribute(q, a[q]); n.append(...kids); return n; };
       const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": ui(yName) + ", " + ui(xName) });
-      for (const y of Y0 < 0 ? [Y0, 0, Y1 / 2, Y1] : [0, Y1 / 2, Y1]) svg.append(s("line", { x1: l, x2: W - r, y1: sy(y), y2: sy(y), class: "ch-grid" + (Y0 < 0 && y === 0 ? " is-zero" : "") }), s("text", { x: l - 6, y: sy(y) + 4, class: "ch-t", "text-anchor": "end" }, (yShort || ySay)(y)));
+      for (const y of Y0 < 0 ? [Y0, 0, Y1 / 2, Y1] : [Y0, (Y0 + Y1) / 2, Y1]) svg.append(s("line", { x1: l, x2: W - r, y1: sy(y), y2: sy(y), class: "ch-grid" + (Y0 < 0 && y === 0 ? " is-zero" : "") }), s("text", { x: l - 6, y: sy(y) + 4, class: "ch-t", "text-anchor": "end" }, (yShort || ySay)(y)));
       for (const x of o.ticks) svg.append(s("text", { x: sx(x), y: H - b + 16, class: "ch-t", "text-anchor": "middle" }, xShort ? xShort(x) : minus(String(x))));
       svg.append(s("text", { x: (l + W - r) / 2, y: H - 4, class: "ch-t ch-t--name", "text-anchor": "middle" }, ui(xName)));
       // the law through the points: a line, a line through zero, or the square of the speed; without a law the points are only joined
@@ -506,19 +602,19 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       else if (n > 1 && o.law && Y0 === 0) { const k = sum((p) => p[1] * p[0]) / sum((p) => p[0] ** 2); law = (x) => k * x; }
       else if (n > 1 && o.law) { const mx = sum((p) => p[0]) / n, my = sum((p) => p[1]) / n, k = sum((p) => (p[0] - mx) * (p[1] - my)) / sum((p) => (p[0] - mx) ** 2); law = (x) => my + k * (x - mx); }
       if (law) { let d = ""; for (let q = 0; q <= 40; q++) { const x = X0 + (X1 - X0) * q / 40, y = law(x); if (y > Y1 || y < Y0) continue; d += (d ? "L" : "M") + sx(x).toFixed(1) + " " + sy(y).toFixed(1); } svg.append(s("path", { d, class: "ch-law" })); }
-      else if (n > 1 && o.y === "ld") svg.append(s("path", { d: pts.map(([x, y], k) => (k ? "L" : "M") + sx(x).toFixed(1) + " " + sy(y).toFixed(1)).join(""), class: "ch-law" }));
+      else if (n > 1 && ["ld", "cd", "st"].includes(o.y)) svg.append(s("path", { d: pts.map(([x, y], k) => (k ? "L" : "M") + sx(x).toFixed(1) + " " + sy(y).toFixed(1)).join(""), class: "ch-law" }));
       if (o.y === "swing") for (const [y, key] of [[L.calm, "calm"], [L.swings, "swings"]]) svg.append(s("line", { x1: l, x2: W - r, y1: sy(y), y2: sy(y), class: "ch-mark" }), s("text", { x: W - r, y: key === "calm" ? sy(y) + 12 : sy(y) - 5, class: "ch-t", "text-anchor": "end" }, (key === "calm" ? "≤ " : "≥ ") + pct(y) + ": " + ui(key)));
       for (const [x, y] of pts) {
         const text = xSay(x) + ": " + ySay(y), dot = s("g", { class: "ch-dot", tabindex: 0, role: "img", "aria-label": text }, s("title", {}, text), s("circle", { cx: sx(x), cy: sy(y), r: 14, class: "ch-hit" }), s("circle", { cx: sx(x), cy: sy(y), r: 5 }));
         const tip = s("text", { x: clamp(sx(x), l + 48, W - r - 48), y: sy(y) > t + 26 ? sy(y) - 12 : sy(y) + 22, class: "ch-tip", "text-anchor": "middle" }, text); dot.append(tip); svg.append(dot);
       }
       live.chart.replaceChildren(h("p", { className: "chart__y" }, ui(yName)), svg,
-        h("details", { className: "more" }, h("summary", {}, ui("table") + " (" + n + ")"), h("table", {}, h("thead", {}, h("tr", {}, h("th", { scope: "col" }, ui(xName)), h("th", { scope: "col" }, ui(yName)))), h("tbody", {}, pts.map(([x, y]) => h("tr", {}, h("td", {}, o.x === "ms" ? num(x, 2) : minus(String(x))), h("td", {}, o.y === "swing" ? pct(y) : minus(num(y, o.y === "cl" ? 2 : o.y === "ld" ? 1 : 0)))))))));
+        h("details", { className: "more" }, h("summary", {}, ui("table") + " (" + n + ")"), h("table", {}, h("thead", {}, h("tr", {}, h("th", { scope: "col" }, ui(xName)), h("th", { scope: "col" }, ui(yName)))), h("tbody", {}, pts.map(([x, y]) => h("tr", {}, h("td", {}, o.x === "ms" ? num(x, 2) : minus(String(x))), h("td", {}, o.y === "swing" ? pct(y) : minus(num(y, { cl: 2, cd: 2, st: 3, ld: 1 }[o.y] || 0)))))))));
     }
 
     /* ---------------- on top of the tunnel ---------------- */
     function paintSigns() {
-      const two = bench.sims.length > 1 && now.kind !== "task", list = !two ? [] : now.id === "2.3" ? ["tag_big", "tag_small"] : now.id === "3.3" ? ["tag_edge", "tag_turn"] : now.id === "3.6" ? ["tag_box", "tag_cover"] : L && L.signs || ["tag_plate", "tag_yours"];
+      const two = bench.sims.length > 1, list = !two ? [] : now.id === "2.3" ? ["tag_big", "tag_small"] : now.id === "3.3" ? ["tag_edge", "tag_turn"] : now.id === "3.6" ? ["tag_box", "tag_cover"] : L && L.signs || ["tag_plate", "tag_yours"];
       signs.forEach((s, k) => { s.hidden = !list[k] || !L; s.textContent = list[k] ? ui(list[k]) : ""; });
     }
     // the two forces of a wing as the arrows show them: the last mean that had enough samples, so that they do not blink when a new one starts
@@ -536,6 +632,14 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         ctx.lineCap = "butt"; ctx.lineWidth = 7 * dpr; ctx.strokeStyle = pal.body[0]; ctx.beginPath(); ctx.moveTo(px(x0), 0); ctx.lineTo(px(x0), py(0.5 + half)); ctx.moveTo(px(x0), py(0.5 - half)); ctx.lineTo(px(x0), H); ctx.stroke();
         const text = num(bench.v.wind * bench.v.area, 1) + " m³: " + ui("block"); ctx.font = "600 " + 13 * dpr + "px " + host.font; ctx.textBaseline = "middle"; ctx.lineWidth = 4 * dpr; ctx.strokeStyle = pal.halo; ctx.fillStyle = pal.ring; ctx.strokeText(text, px(x0) + 12 * dpr, py(0.5)); ctx.fillText(text, px(x0) + 12 * dpr, py(0.5));
       }
+      if (L.cells) {                                          // the grid itself, around the body: whole cells are body or air, nothing between
+        const S = bench.main, b = S.bbox, one = w / S.nx, m = Math.round(0.14 * S.ny), [x0, x1, y0, y1] = b ? [b.minx - m, b.maxx + 1 + m, b.miny - m, b.maxy + 1 + m] : [0, 0, 0, 0], Y = (y) => (1 - y / S.ny) * H;
+        ctx.fillStyle = pal.drag; ctx.globalAlpha = 0.4; if (b) for (let y = b.miny; y <= b.maxy; y++) for (let x = b.minx; x <= b.maxx; x++) if (S.barrier[x + y * S.nx]) ctx.fillRect(x * one, Y(y + 1), one, H / S.ny);
+        ctx.globalAlpha = 0.45; ctx.strokeStyle = pal.ring; ctx.lineWidth = Math.max(1, 0.75 * dpr); ctx.beginPath();
+        for (let x = x0; x <= x1; x++) { ctx.moveTo(x * one, Y(y0)); ctx.lineTo(x * one, Y(y1)); } for (let y = y0; y <= y1; y++) { ctx.moveTo(x0 * one, Y(y)); ctx.lineTo(x1 * one, Y(y)); }
+        ctx.stroke(); ctx.globalAlpha = 1;
+      }
+      if (L.sound) paintSound(c);
       if (L.comb) {                                           // arrows of the wind above the plate
         const S = bench.main, x = L.comb.x, unit = w * 0.13;
         ctx.strokeStyle = ctx.fillStyle = pal.move; ctx.lineWidth = 2 * dpr; ctx.beginPath(); ctx.moveTo(px(x), py(L.comb.y)); ctx.lineTo(px(x), py(0.8)); ctx.stroke(); ctx.beginPath();
@@ -578,6 +682,20 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       }
       ctx.restore();
       if (L.draw && mine && now.step > 0) host.drawBrush();
+    }
+    // The sound of an aeroplane that flies to the left, drawn from the formula: every ring grows with the speed of sound and goes back with the wind.
+    let clock = 0;
+    function paintSound(c) {
+      const { ctx, w, h: H, dpr, pal } = c, { mach } = C.sound(bench.v), x0 = w * 0.3, y0 = H / 2, every = 0.42, fast = H * 0.19, t = CALM.matches ? 0 : clock % every;
+      ctx.save(); ctx.strokeStyle = pal.move; ctx.lineWidth = 1.75 * dpr;
+      for (let k = 16; k >= 0; k--) { const age = k * every + t, r = age * fast, x = x0 + mach * r; if (x - r > w) continue; ctx.globalAlpha = Math.max(0.12, 0.95 - k * 0.055); ctx.beginPath(); ctx.arc(x, y0, Math.max(0.5, r), 0, 2 * Math.PI); ctx.stroke(); }
+      if (mach > 1.001) {                                     // the cone that all the rings touch
+        const a = Math.asin(1 / mach), far = w; ctx.globalAlpha = 1; ctx.strokeStyle = pal.drag; ctx.lineWidth = 3 * dpr; ctx.beginPath(); ctx.moveTo(x0 + far * Math.cos(a), y0 - far * Math.sin(a)); ctx.lineTo(x0, y0); ctx.lineTo(x0 + far * Math.cos(a), y0 + far * Math.sin(a)); ctx.stroke();
+      }
+      const u = H * 0.0048; ctx.globalAlpha = 1; ctx.translate(x0, y0); ctx.fillStyle = pal.body[0]; ctx.strokeStyle = pal.halo; ctx.lineWidth = 3 * dpr; ctx.beginPath();       // the aeroplane from the side, its nose in the middle of the newest ring
+      [[0, 0], [3, -1.9], [8, -2.6], [22, -2.6], [26, -8.4], [29.5, -8.4], [28.5, -1.2], [24, 1.4], [8, 2.2], [3, 1.6]].forEach(([x, y], k) => ctx[k ? "lineTo" : "moveTo"](x * u, y * u)); ctx.closePath(); ctx.stroke(); ctx.fill();
+      ctx.restore();
+      label(c, ui(mach > 1.001 ? "sound_cone" : "sound_rings"), w * 0.5, H * 0.08);
     }
     function label({ ctx, w, dpr, pal }, text, x, y) {
       ctx.save(); ctx.font = "600 " + 12 * dpr + "px " + host.font; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineWidth = 4 * dpr; ctx.strokeStyle = pal.halo; ctx.fillStyle = pal.ring;
@@ -629,7 +747,6 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     }
     // true: this press belongs to the lesson
     function down(ev) {
-      if (now.kind === "task") return false;
       if (L && L.draw && now.step > 0) return "draw";
       if (!free()) return true;
       const p = host.place(ev), touch = ev.pointerType !== "mouse";
@@ -660,53 +777,17 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       return true;
     }
 
-    /* ---------------- the tasks from before the course ---------------- */
-    const shorts = makeShorts();
-    function openTask() { shorts.start(C.OLD[now.id]); }
-    function task() {
-      const n = C.OLD[now.id], t = host.t, next = after(now.id), same = next && next.ch === now.ch, guide = C.CHAPTERS.find((c) => c.n === now.ch).guide;
-      const hold = h("i", { className: "goal__hold", id: "ah-hold" }), val = h("b", { id: "ah-now" }), row = h("span", { className: "goal__now", id: "ah-now-row", hidden: now.passed }, ui("now") + " ", val);
-      const goal = h("div", { className: "goal" + (now.passed ? " is-met" : ""), id: "ah-goal" }, icon(now.passed ? "i-check" : "i-quiz", "ic goal__ic"), h("div", { className: "goal__body" }, h("span", { className: "goal__txt" }, t("l" + n + "_goal")), row), hold);
-      live.goal = goal; live.hold = hold; live.now = val; live.row = row;
-      return [title(t("l" + n + "_title")), !now.passed && h("p", { className: "mission__brief" }, t("l" + n + "_brief")), goal,
-        h("div", { id: "ah-done", "aria-live": "polite" }, now.passed && [h("p", { className: "mission__lesson", html: t("l" + n + "_lesson") }), primary(same ? ui("next_task") : ui(next ? "next" : "finish"), () => { if (same) go(next.id); else { now.over = true; render(); lookAt("ah-title"); } }, { id: "ah-next" })]),
-        guide && h("button", { type: "button", className: "linkish lesson__skip", id: "ah-guide", onclick: () => host.chapter(ui("chapter", { n: now.ch }) + ": " + words().chapters[now.ch].name, t("ch" + guide + "_guide")) }, icon("i-info"), t("ac_guide"))];
-    }
-    // what is left of the 18 levels of the old Academy; the numbers are theirs (see OLD in course.js)
-    function makeShorts() {
-      const t = host.t, { relCd, relCl } = host;
-      let held = 0, said = 0, lv = null;
-      const lift = (cl) => (cl > 0.3 ? "▲ " : cl < -0.3 ? "▼ " : "≈ ") + num(Math.abs(cl), 1), drag2 = (cd) => t("ro_drag").toLowerCase() + ": " + host.dragWord(cd);
-      const SHORT = {
-        // strong downforce with the drag under a cap (an angle of -13 to -16, both grids)
-        11: { setup: { shape: "airfoil", speed: 70, visc: 30, aoa: 0 }, check() { const cl = relCl(), cd = relCd(); return { met: cl <= -9.6 && cd <= 4.9, now: lift(cl) + " · " + drag2(cd) }; } },
-      };
-      return {
-        start(n) { lv = SHORT[n]; held = 0; host.setup(lv.setup); },
-        tick(dt) {
-          if (now.passed || now.over || host.busy()) return;
-          const r = lv.check(), time = performance.now();
-          if (time - said > 120) { said = time; live.row.hidden = !r.now; live.now.textContent = r.now; }
-          held = r.met ? held + dt : 0;
-          live.goal.classList.toggle("is-near", r.met); live.hold.style.transform = "scaleX(" + Math.min(1, held / 1100).toFixed(3) + ")";
-          if (held < 1100) return;
-          now.passed = true; finish(now.id); render(); announce(ui("a_done"));
-          card.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-        },
-      };
-    }
-
     /* ---------------- the map ---------------- */
     function openMap() {
       const box = el("course-body"), n = count();
       const row = (r) => {
-        const done = !!saved.done[r.id], name = r.kind === "test" ? ui("test_row") : r.kind === "lesson" ? words().lessons[r.id].title : host.t("l" + C.OLD[r.id] + "_title"), best = r.kind === "test" && saved.tests[r.ch] !== undefined && ui("best_score", { n: saved.tests[r.ch], t: C.TESTS[r.ch].length });
+        const done = !!saved.done[r.id], name = r.kind === "test" ? ui("test_row") : r.kind === "exam" ? ui("exam_title") : words().lessons[r.id].title, best = r.kind === "test" && saved.tests[r.ch] !== undefined ? ui("best_score", { n: saved.tests[r.ch], t: C.TESTS[r.ch].length }) : r.kind === "exam" && saved.exam ? ui("best_score", { n: saved.exam.n, t: E.n }) : "";
         return h("li", {}, h("button", { type: "button", className: "map__row" + (done ? " is-done" : "") + (r.id === now.id ? " is-now" : ""), disabled: r.off, "aria-current": r.id === now.id ? "true" : null, "data-go": r.id, onclick: () => { el("modal-course").close(); go(r.id); } },
-          h("i", {}, done ? icon("i-check") : r.kind === "test" ? icon("i-quiz") : r.id), h("span", {}, name, best && h("small", {}, best)), h("span", { className: "sr-only" }, (done ? ", " + ui("done") : "") + (r.id === now.id ? ", " + ui("here") : ""))));
+          h("i", {}, done ? icon("i-check") : r.kind === "test" ? icon("i-quiz") : r.kind === "exam" ? icon("i-medal") : r.id), h("span", {}, name, best && h("small", {}, best)), h("span", { className: "sr-only" }, (done ? ", " + ui("done") : "") + (r.id === now.id ? ", " + ui("here") : ""))));
       };
       box.replaceChildren(...[h("p", {}, ui("map_sub")), h("div", { className: "map__all" }, h("b", {}, ui("count", { n, t: able.length })), h("span", { className: "meter", "aria-hidden": "true" }, h("i", { className: "map__bar" }))),
         due().length > 0 && dueButton("map-due", () => { el("modal-course").close(); again(); }),
-        ...C.CHAPTERS.flatMap((c) => { const list = ROW.filter((r) => r.ch === c.n); return [c.n === 10 && h("p", { className: "map__soon" }, ui("soon")), h("section", { className: "map__ch" }, h("h3", {}, h("span", {}, c.n + ". " + words().chapters[c.n].name), h("small", {}, c.full ? list.filter((r) => saved.done[r.id]).length + "/" + list.length : ui("only_tasks"))), list.every((r) => r.off) && h("p", {}, ui("no3d")), h("ol", {}, list.map(row)))]; })].filter(Boolean));
+        ...C.CHAPTERS.flatMap((c) => { const list = ROW.filter((r) => r.ch === c.n); return [h("section", { className: "map__ch" }, h("h3", {}, h("span", {}, c.n + ". " + words().chapters[c.n].name), h("small", {}, list.filter((r) => saved.done[r.id]).length + "/" + list.length)), list.some((r) => r.off) && h("p", {}, ui(list.every((r) => r.off) ? "no3d" : "some3d")), h("ol", {}, list.map(row)))]; })].filter(Boolean));
       box.querySelector(".map__bar").style.width = pct(n / able.length);
       el("course-title").textContent = ui("map");
       host.openDialog("modal-course"); box.scrollTop = 0;
@@ -716,7 +797,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     /* ---------------- the clock ---------------- */
     const wait = (f) => (bench.ready() ? f() : ui("settle"));
     const pair2 = (a, b, f) => ui("two_now", { a: ui(a[0]), x: bench.notes[a[1]] ? f(bench.notes[a[1]]) : "?", b: ui(b[0]), y: bench.notes[b[1]] ? f(bench.notes[b[1]]) : "?" });
+    const plates = () => C.plated(bench);
+    // what a project says under its condition; road: the shape has to stand on the road
+    const owned = (f, road) => (!bench.notes[L.own.start] ? ui(bench.v.shape === L.own.start ? "settle" : "first_start") : bench.v.shape === L.own.start ? ui("own_first") : !bench.ready() ? ui("settle") : road && !bench.gauge().floor ? ui("own_road") : f());
     const NOW = {
+      pressing: () => wait(() => ui("press_now", { a: num(-bench.gauge().lift, 1), b: num(bench.gauge().whole, 2) })), two_lifts: () => pair2(["s_car", "car"], ["s_racer", "racer"], (o) => minus(num(o.lift, 2))),
+      plated: () => { const [i, x] = plates(); return x ? ui("plates_now", { a: C.FLAP[i] + "°", x: sign(x - 1, pct(x - 1)) }) : ui("plates_first"); }, opened: () => { const [i, j, x] = C.opened(bench); return x ? ui("open_now", { a: C.FLAP[i] + "°", b: C.FLAP[j] + "°", x: pct(x) }) : ui("open_first"); },
+      own1: () => owned(() => ui("own_now1", { a: pct(C.against(bench, "vol")), b: pct(C.against(bench, "push")) }), true), own2: () => owned(() => ui("own_now2", { a: minus(num(C.against(bench, "press"), 1)), b: minus(num(C.against(bench, "ld"), 1)) })), own3: () => owned(() => ui("own_now3", { w: ui(C.pressing(bench) > 0 ? "it_presses" : "it_lifts"), a: pct(Math.abs(C.pressing(bench))), b: pct(C.against(bench, "push")) }), true),
       rise: rises, two_wheels: () => pair2(["t_stand", "c_wheel0"], ["t_roll", "c_wheel1"], (o) => minus(num(o.lift, 2))), two_cars: () => pair2(["s_car", "car1"], ["s_racer", "racer1"], (o) => pct(o.wheels)), van: () => (bench.notes["0:0"] ? nowLive("van") : ui("first_box")),
       spin: spins, way: ways, lead: () => { const r = bench.race; return !r ? ui("race") : r.done ? lead() : ui("racing"); }, wing: () => wait(() => "Cl " + minus(num(bench.gauge().lift, 1)) + ", L/D " + minus(num(bench.gauge().lift / bench.gauge().whole, 1))), need: () => SAY.kmh(bench.v.kmh) + ", Cl " + num(C.needs(bench.v.kmh), 2),
       v: () => (bench.spot.solid ? ui("r_inside") : put(ui("r_times"), { x: num(bench.spot.v, 2) })), p: () => (bench.spot.solid ? ui("r_inside") : pct(bench.spot.p)), sum: () => (bench.spot.solid ? ui("r_inside") : pct(bench.spot.sum)),
@@ -729,7 +816,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     // the best result so far; it counts once it has held as long as a condition
     function record(dt) {
       if (!L.best || host.drawing || !bench.ready() || L.draw && bench.drawn(bench.main) <= 20) { now.better = 0; return; }
-      const up = L.best === "up", r = up ? L.record(bench) : bench.ratio(), was = saved.best[now.id];
+      const up = L.best === "up", r = L.record ? L.record(bench) : bench.ratio(), was = saved.best[now.id];
       const better = up ? r > (was || 0) + 0.002 : r > 0.05 && r < (was || 9) - 0.002;
       now.better = better ? (now.better || 0) + dt : 0;
       if (now.better > HOLD_MS) { saved.best[now.id] = r; save(); now.better = 0; }
@@ -751,16 +838,19 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       }
     }
     // one picture of a lesson. run: how long the flat tunnels may hurry ahead while the flow settles, in milliseconds; the 3D tunnel has drawn itself already
+    let staged = null;                                        // the flat tunnel the canvas was made for; a lesson may change its grid
     function frame(dt, time, run = 13) {
+      if (!host.paused) clock += Math.min(dt, 100) / 1000;
       if (bench.deep) {
         if (bench.points.length) now.points = bench.points;
-        now.notes = bench.notes;
+        now.notes = bench.notes; now.grid = bench.grid;
         paintTag(); paintDeep();
       } else paintFlat(run);
       if (L && now.step > 0 && !host.paused && !host.busy()) watch(dt, time); else if (L && time - (live.said || 0) > 130) { live.said = time; paintDesk(); }
     }
     function paintFlat(run) {
       let n = 0;
+      if (staged !== bench.main) { staged = bench.main; host.newStage(bench.sims); }
       if (!host.paused && !host.held) {
         n = Math.max(1, Math.round(host.steps * bench.pace * bench.rows / host.rows));
         for (const S of bench.sims) if (S.dirty) { bench.guard(S); S.rebuildBarrierMeta(); }
@@ -773,12 +863,12 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     }
 
     return {
-      get full() { return !!now && now.kind !== "task"; }, get at() { return now; }, get lesson() { return L; }, get progress() { return saved; }, get bench() { return bench; }, go, step, frame, down, drag, up, key, openMap,
-      enter() { go(saved.at, { focus: false }); }, leave() { if (now && now.kind !== "task") closeLab(); el("stage").dataset.lesson = ""; delete el("stage").dataset.step; desk.hidden = true; }, render() { if (now) render(); },
-      tick: (dt) => { if (now && now.kind === "task") shorts.tick(dt); }, again, due,
-      // Restart on the toolbar
+      get full() { return !!now; }, get project() { return project; }, paintProject, get at() { return now; }, get lesson() { return L; }, get progress() { return saved; }, get bench() { return bench; }, go, step, frame, down, drag, up, key, openMap,
+      enter() { project = null; go(saved.at, { focus: false }); }, leave() { if (now) closeLab(); el("stage").dataset.lesson = ""; delete el("stage").dataset.step; desk.hidden = true; }, render() { if (host.open()) { if (now) render(); } else paintProject(); }, again, due,
+      // when the 3D tunnel does not work after all: the first lesson of the flat one that is still to be done
+      flat() { go((able.find((r) => r.kind === "lesson" && !C.lesson(r.id).d3 && !saved.done[r.id]) || able[0]).id); },
       // after "delete the local data": nothing is remembered, and the course begins anew
-      forget() { Object.assign(saved, { done: {}, tests: {}, best: {}, again: {}, at: able[0].id }); seen.clear(); if (now) { now = null; if (host.open()) go(saved.at, { focus: false, quiet: true }); } },
+      forget() { Object.assign(saved, { done: {}, tests: {}, best: {}, again: {}, exam: null, at: able[0].id }); seen.clear(); project = null; if (now) { now = null; if (host.open()) go(saved.at, { focus: false, quiet: true }); } },
       restart() { bench.restart(); }, wind: () => (L && L.wind) || 0, drawn() { if (bench.deep) return; bench.guard(bench.main); bench.touched(bench.main); },
     };
   }

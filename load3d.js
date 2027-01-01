@@ -201,7 +201,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     }
     ui();
     return {
-      takes: (f) => !!M.kind(f.name), load, tiles, ui, entry, scaleOf, setLong, get list() { return list; }, get busy() { return busy > 0; },
+      takes: (f) => !!M.kind(f.name), load, tiles, ui, entry, scaleOf, setLong, get list() { return list; },
+      // those that can go into the tunnel at once
+      get ready() { return list.filter((e) => e.ready && T.SHAPES[keyOf(e.id)]).map((e) => ({ key: keyOf(e.id), name: title(e), thumb: e.thumb })); }, get busy() { return busy > 0; },
       refresh() { calm(); ui(); },
       async forget() { list.forEach((e) => { if (env.ctl.shape !== keyOf(e.id)) env.scrap(keyOf(e.id)); }); const shown = now(); list = []; if (shown) { env.pick("car"); env.scrap(keyOf(shown.id)); } shop.changed(); try { await store.clear(); } catch { /* there was none */ } },
     };

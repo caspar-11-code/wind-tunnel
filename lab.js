@@ -224,7 +224,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   // A lesson describes its scene with a function of the values its controls have:
   //   scene(v) -> { tunnels: [{ body, wind, nu, half }], pace }
   // body: null, ["preset", { shape, aoa }] or ["disc", { d }] and the like; own: true = the visitor draws here, around the body (or on an empty tunnel).
-  // wind, nu: in units of the grid; re instead of nu: the viscosity that gives this Reynolds number, or tall: the same, counted with the height of the tunnel (a wing keeps its air while it turns); spring: a deck that the wind may turn; nu may ask the other tunnels; half: a tunnel half as large, with everything in it; pace: how fast the film runs; light: a lighter grid, so that a measurement does not take long (two tunnels have it unless it says false); need: other than READY; swift: the film always runs as fast as the device can; anew: every change starts from an even wind (two bodies in a row can hold on to the flow they had before).
+  // wind, nu: in units of the grid; re instead of nu: the viscosity that gives this Reynolds number, or tall: the same, counted with the height of the tunnel (a wing keeps its air while it turns); spring: a deck that the wind may turn; nu may ask the other tunnels; half: a tunnel half as large, with everything in it; pace: how fast the film runs; rows: a grid of exactly so many rows; light: a lighter grid, so that a measurement does not take long (two tunnels have it unless it says false); need: other than READY; swift: the film always runs as fast as the device can; anew: every change starts from an even wind (two bodies in a row can hold on to the flow they had before).
   // make(ny) gives a solver. The last tunnel is the visitor's own, `main`.
   // EVERY: steps between two samples. READY: samples until the numbers can be trusted, for one tunnel and for two: a
   // comparison of whole wakes needs the air to pass the body many times. So two tunnels stand on a lighter grid of PAIR
@@ -261,7 +261,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     function apply(fresh) {
       const s = B.scene(B.v);
       B.pace = s.pace || 1;
-      B.rows = (s.light ?? s.tunnels.length > 1) ? Math.min(ny, PAIR) : ny; B.need = s.need || READY[s.tunnels.length - 1];
+      B.rows = s.rows || ((s.light ?? s.tunnels.length > 1) ? Math.min(ny, PAIR) : ny); B.need = s.need || READY[s.tunnels.length - 1];
       B.swift = !!s.swift; B.race = null;
       B.sims = s.tunnels.map((t, k) => tunnel(k, t.half ? B.rows / 2 : B.rows));
       s.tunnels.forEach((t, k) => {

@@ -39,12 +39,14 @@ theme. Part of [gamestheory.org](https://gamestheory.org).
   the tunnel, read why, do a task, and keep one sentence and one use from everyday life. There is a probe that
   shows speed and pressure where you point, a bench for measuring with a chart, two tunnels to compare,
   sums to work out and shapes to draw. You hear the tone of a humming wire, rock a bridge deck, race two puffs
-  of smoke over and under a wing, and design a wing that pays off. So far nine chapters are complete (moving air,
-  viscosity and the Reynolds number, drag, the wake, lift, a wing that pays off, the third dimension, propulsion,
-  a car on the road): 45 lessons, a test after each chapter and sources in every lesson. A question you got wrong
-  comes back after one, three and seven days. The last three chapters take place in the 3D tunnel and need WebGPU:
-  a probe on a slice of air, wings and vans to measure, a propeller, a jet engine, rolling wheels and side wind.
-  The wing and the van can be taken to the clay workshop and reshaped.
+  of smoke over and under a wing, and design a wing that pays off. Twelve chapters (moving air, viscosity and
+  the Reynolds number, drag, the wake, lift, a wing that pays off, the third dimension, propulsion, a car on the
+  road, downforce, when to trust a measurement, your own project): 56 lessons, a test after each of the first
+  eleven chapters and sources in every lesson. A question you got wrong comes back after one, three and seven days.
+  Twenty lessons take place in the 3D tunnel and need WebGPU: a probe on a slice of air, wings and vans to measure,
+  a propeller, a jet engine, rolling wheels, side wind, a racing car and its rear wing. In the last chapter you build
+  three things of your own in the clay workshop (a vehicle that saves energy, a glider, a racing car) and the tunnel
+  compares them with where you started. Then there is an exam of 20 questions and a diploma you can save as a picture.
 - **3D** (beta): a ball, a cube, a wing, a car, a racing car, a truck, a skein of geese, a small
   plane, an airliner or a cow (a crazy one) in a whole tunnel of air. Look around with a finger or the mouse, slide a coloured slice
   through the air, turn the shape to the wind, set how many lines of smoke there are. The geese take turns in front, because the leader gets
@@ -186,9 +188,10 @@ compares shapes and does not predict the drag of a real car.
 | `sim.js` | the solver and the ready-made shapes, no drawing |
 | `app.js` | the picture (colour, smoke, arrows), controls, quiz, and the stage for the lessons |
 | `lab.js` | the bench of the lessons: probe, drag split into pressure and friction, one tunnel or two, measurements. No page needed |
-| `lab3.js` | the same bench for the lessons in the 3D tunnel, and the shapes made for them: wings, a wheel, a propeller, an engine, vans |
+| `lab3.js` | the same bench for the lessons in the 3D tunnel, and the shapes made for them: wings, a wheel, a propeller, an engine, vans, a rear wing, the starting shapes of the projects |
 | `course.js` | the lessons without words: scene, sliders, when a task is done, a sample solution, sources, the order of the course |
-| `lessons.js` | the words of the lessons and tests in English and Polish |
+| `lessons.js` | the words of the lessons, the tests and the exam in English and Polish |
+| `diploma.js` | draws the diploma as a picture, in the browser, with nothing sent anywhere |
 | `academy.js` | the Academy on the page: the card in five steps, bench, chart, tests, map, saved progress; loaded with the four files above when the tab is opened |
 | `sim3d.js` | the 3D solver (WebGPU, with a small twin on the processor for tests) and what 3D shapes are made of |
 | `shapes3d.js` | the ready-made 3D shapes, only descriptions |
@@ -206,7 +209,7 @@ compares shapes and does not predict the drag of a real car.
 | `theme.js` | sets the dark or light theme before the page is drawn |
 | `styles.css` | layout and both themes |
 | `tools/verify-quiz.js` | runs every quiz case through the solver and checks its answer |
-| `tools/verify-course.js` | plays every lesson through the solver: not done at the start, done by the sample solution, and the numbers in the texts are the ones that come out. Of the 3D lessons it checks the sums and the shapes, `verify-ui.js course7 course8 course9` plays them on the graphics card |
+| `tools/verify-course.js` | plays every lesson through the solver: not done at the start, done by the sample solution, and the numbers in the texts are the ones that come out. Of the 3D lessons it checks the sums and the shapes, `verify-ui.js course7` to `course12` plays them on the graphics card |
 | `tools/verify-wide.js` | runs the 2D solver through the wide ranges of expert mode, from honey to 1000 km/h in water |
 | `tools/verify-3d.js` | checks the 3D solver, the shapes, their real sizes and what turns and blows, on the processor |
 | `tools/verify-loose.js` | checks that the dangling parts do not stretch, sink into the body, stop moving or cost much time |
@@ -249,7 +252,7 @@ node tools/verify-ui.js
 
 `verify-ui.js` also checks the layout of the whole page, so it is worth running after
 any change of the look. It needs Node 22 and Chrome. One part alone:
-`node tools/verify-ui.js tasks` (or `course0`, `course1`, `course2`, `course4`, `course5`, `course6`, `course7`, `course8`, `course9`, `layout`, `gestures`, `life`, `expert`, `clay`, `draw`, `own`, `rims`, `models`, `scale`).
+`node tools/verify-ui.js tasks` (or `course0`, `course1`, `course2`, `course4`, `course5`, `course6`, `course7`, `course8`, `course9`, `course10`, `course11`, `course12`, `layout`, `gestures`, `life`, `expert`, `clay`, `draw`, `own`, `rims`, `models`, `scale`).
 `node tools/verify-clay.js 7` runs another random series.
 
 ## License

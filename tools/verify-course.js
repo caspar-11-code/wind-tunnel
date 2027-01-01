@@ -7,8 +7,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
      node tools/verify-course.js 2.3 3.4    (only these)
    For each: nothing is done at the start, the sample solution does the task, and the numbers the texts speak of are
    the ones that come out. Then the texts: both languages have the same parts, and the tests the right number of answers.
-   The lessons of chapters 7 to 9 need a graphics card: verify-ui.js plays them (course7, course8, course9). Here only
-   their sums are worked out again and their shapes are built. */
+   The lessons in the 3D tunnel need a graphics card: verify-ui.js plays them (course7 to course12). Here only their
+   sums are worked out again and their shapes are built, those of the projects in the way a visitor would build them. */
 "use strict";
 const { Worker, isMainThread, parentPort, workerData } = require("worker_threads"), os = require("os"), path = require("path");
 const ROOT = path.join(__dirname, ".."), { createSim } = require(path.join(ROOT, "sim.js")), LAB = require(path.join(ROOT, "lab.js")), C = require(path.join(ROOT, "course.js"));
@@ -40,6 +40,28 @@ const sums = {
     say([100, 130, 140].every((v) => Math.abs(C.carCost(v, 0.3).per100 / per(v, 0.3) - 1) < 0.03), "newtons through 36 are kWh on 100 km"); say(Math.abs(C.carCost(100, 0.3).per100 - 8.5) < 0.06 && Math.abs(C.carCost(130, 0.3).per100 - 14.3) < 0.06, "the numbers in the text");
     say(Math.abs(60 / 21.3 * 100 - 282) < 1, "how far the car goes"); say(Math.abs(C.carCost(140, 0.3).power / C.carCost(100, 0.3).power - 2.74) < 0.02, "the power grows almost 3 times");
   },
+  "10.1": (say) => say(Math.abs(900 * 200 / 3.6 / 1000 - 50) < 1e-9, "the power of the rear wing"),
+  "10.2": (say) => say(5000 * (300 / 150) ** 2 === 20000, "twice the speed, four times the downforce"),
+  "10.3": (say, note) => {
+    const top = (down) => C.corner({ down, radius: 100 }), by = (kmh, down) => { const v = kmh / 3.6, press = down * (kmh / 200) ** 2; return 800 * v * v / 100 - 1.5 * (800 * 9.81 + press); };      // what the bend needs, less what the tyres hold
+    for (const down of [0, 2000, 5000, 8500, 9000]) say(Math.abs(by(top(down).kmh, down)) < 1, "at the highest speed the tyres hold exactly what the bend needs: " + down + " N"); note.kmh = [0, 8000, 8500, 9000, 16000].map((d) => f(top(d).kmh, 0));
+    say(Math.abs(top(0).kmh - 138) < 1 && top(8000).kmh < 200 && top(9000).kmh > 200 && top(16000).flat, "200 km/h need about 8500 N"); say(Math.abs(Math.sqrt(1.5 * 16000 * 100 / 800) * 3.6 - 197) < 0.3 && Math.abs(Math.sqrt(1.5 * 8000 * 100 / 800) * 3.6 - 139) < 0.6, "the sum with round numbers");
+  },
+  "10.4": (say) => say(200 * 72 === 14400 && Math.abs(72 * 3.6 - 260) < 1, "the power saved by a flat flap"),
+  "11.1": (say, note, b) => {
+    say(Math.abs(1.45 + (1.45 - 1.48) / 3 - 1.44) < 1e-9 && Math.abs((1.6 - 1.48) / (1.48 - 1.45) - 4) < 1e-9, "the three grids come closer four times with each, and the formula for that is the one with 3");
+    const cd = b.points.map((p) => p[1]); say(cd.length === 4 && cd[0] > cd[1] && cd[1] > cd[2] && cd[2] > cd[3], "the finer the grid, the lower the drag, and less and less so"); say(C.settled(b.points.slice(0, 3)) === null, "the coarse grids do not agree yet");
+  },
+  "11.2": (say, note, b) => { say(Math.abs(2.2 / 0.05 - 44) < 1e-9 && Math.abs(2.2 / 11 - 0.2) < 1e-9, "the tunnel for a car"); say(b.points.every(([, st]) => st > 0.15 && st < 0.24), "the Strouhal numbers are those of a cylinder"); },
+  "11.3": (say) => { say(Math.abs(60 * 0.043 / 15e-6 - 172000) < 1, "the Reynolds number of a golf ball"); const car = 130 / 3.6 * 2 * Math.sqrt(2.2 / Math.PI) / 15e-6; say(car > 3e6 && car < 5e6, "several million for a car on a motorway"); },
+  "11.4": (say, note) => {
+    const at = (kmh, high) => C.sound({ kmh, high }); note.sound = [0, 5, 11, 18].map((h) => f(at(0, h).c, 1));
+    say(Math.abs(at(0, 0).c - 340.3) < 0.1 && Math.abs(at(0, 11).c - 295) < 0.2 && at(0, 18).c === at(0, 11).c, "340.3 m/s at the ground and 295 m/s from 11 km on, as in the tables"); say(Math.abs(at(370, 0).mach - 0.3) < 0.005 && Math.abs(at(900, 11).mach - 0.85) < 0.005, "both tasks can be set with steps of 10 km/h");
+    say(at(370, 0).dense > 0.04 && at(370, 0).dense < 0.05, "at Mach 0.3 the air gets denser by less than 5 per cent"); say(Math.abs(2160 / 3.6 / 295 - 2.03) < 0.005, "Concorde"); say(Math.abs(at(0, 0).c * 3 - 1000) < 25, "three seconds of thunder are about a kilometre");
+  },
+  "12.1": (say) => { say((900 - 360) / 36 === 15 && Math.abs(540 * 1e5 / 3.6e6 - 15) < 1e-9, "the energy saved on 100 km"); },
+  "12.2": (say) => say(Math.abs(1200 * 40 / 1000 / 90 * 60 - 32) < 1e-9, "the time in the air"),
+  "12.3": (say) => say(Math.abs(1.5 * 20000 / 800 / 9.81 - 3.8) < 0.03 && Math.abs(1.5 * 20000 / 800 / 9.81 - C.lesson("12.3").parts[1].num.v) < C.lesson("12.3").parts[1].num.by, "the load in the bend"),
 };
 function shapes(L, say, note) {
   const T = require(path.join(ROOT, "sim3d.js")), { shape } = require(path.join(ROOT, "lab3.js")), keys = new Set(), v0 = { ...L.v }; for (const k in L.knobs) v0[k] = L.knobs[k].v;
@@ -47,6 +69,11 @@ function shapes(L, say, note) {
   for (const s of L.shapes || [undefined]) all(Object.keys(L.knobs || {}), s ? { ...v0, shape: s } : v0);
   note.shapes = [...keys].length; const g = T.grid(48), bad = [...keys].filter((k) => { const s = /^c_/.test(k) ? shape(T, k) : T.SHAPES[k]; if (!s) return true; const o = T.voxelize(g, T.compile(s), T.pose(s, s.pitch || 0, 0)); return !o || !o.some((v) => v); });
   say(!bad.length, "every shape of the lesson exists and fills some cells: " + bad);
+  if (L.own) {                                                // the sample of a project, made out of the start as in the workshop
+    const K = require(path.join(ROOT, "clay3d.js")), l = K.fromShape(L.own.start), cut = K.seat(l), size = (l) => { const o = T.voxelize(g, T.compile(K.toShape(l)), T.pose(K.toShape(l), L.d3.pitch || 0, 0)); return o.reduce((n, v) => n + (v ? 1 : 0), 0); }, was = size(l);
+    say(!cut, "the start fits into the workshop"); L.solve[0].clay(l); const code = K.encode(l), back = K.decode(code); say(!!back && back.parts.length === l.parts.length, "the sample can be written down"); say(back.floor === !!T.SHAPES[L.own.start].floor, "and stands where the start stands"); note.size = f(size(back) / was);
+    if (L.id === "12.1") say(note.size >= 0.92, "the sample has room enough");
+  }
   if (L.clay) { const K = require(path.join(ROOT, "clay3d.js")), lost = [...keys].filter((k) => { const l = K.fromShape(k); K.seat(l); return !K.decode(K.encode(l)); }); say(!lost.length, "every shape can be opened in the workshop and written down: " + lost); }
 }
 
@@ -62,7 +89,7 @@ function play(id, ny) {
   start(); if (see.length) run(5000);
   for (const [p, k] of see) say(!p.see(b), `part ${k + 1} is not done at the start`);
   if (L.measure) {
-    for (const x of L.solve[0](b)) { b.set(Object.keys(L.knobs)[0], x); b.measure(L.measure); while (b.job) b.step(10); }
+    for (const x of L.solve[0](b)) { b.set(Object.keys(L.knobs)[0], x); b.measure(typeof L.measure === "function" ? L.measure(b.v) : L.measure); while (b.job) b.step(10); }
     note.points = b.points.map((p) => p.map((v) => f(v)));
     say(see.every(([p]) => p.see(b)), "the sample measurements are enough");
     if (id === "3.4") { const t = C.doubled(b.points), three = b.points[2][1] / b.points[0][1]; note.twice = f(t); note.thrice = f(three); say(Math.abs(t - 4) < 0.45, "twice the wind, about four times the force"); say(Math.abs(three - 9) < 1.4, "three times the wind, about nine times"); }
@@ -80,6 +107,7 @@ function play(id, ny) {
     say(traps.every(([w]) => Math.abs(w - v) > by), `part ${k + 1}: the known mistakes are not`);
   }
   // what the texts say
+  if (sums[id]) sums[id](say, note, b);
   if (id === "1.1") { let best = 0; for (let x = 0.2; x < 0.6; x += 0.01) for (let y = 0.05; y < 0.95; y += 0.01) { const r = LAB.probe(b.main, x, y); if (!r.solid) best = Math.max(best, r.v); } note.best = f(best); say(best > 1.4 && best < 1.65, "the air beside the cylinder is about 1.5 times as fast"); }
   if (id === "2.1") { const [a, c] = [note.part1.keep, note.part2.keep]; say(a / c > 1.6, "the thick fluid is slowed much further from the wall"); }
   if (id === "2.3") {
@@ -112,7 +140,7 @@ function play(id, ny) {
 if (!isMainThread) parentPort.postMessage(play(...workerData));
 else {
   const only = process.argv.slice(2), ids = C.LESSONS.map((l) => l.id).filter((id) => !only.length || only.includes(id)), t = Date.now();
-  const small = (id) => { const L = C.lesson(id); if (L.d3) return true; const v = { ...L.v }; for (const k in L.knobs) v[k] = L.knobs[k].v; const s = L.scene(v); return s.light ?? s.tunnels.length > 1; };       // these stand on the small grid everywhere
+  const small = (id) => { const L = C.lesson(id); if (L.d3) return true; const v = { ...L.v }; for (const k in L.knobs) v[k] = L.knobs[k].v; const s = L.scene(v); return s.rows || (s.light ?? s.tunnels.length > 1); };       // these stand on the small grid everywhere
   const queue = ids.flatMap((id) => (small(id) ? [[id, 82]] : [[id, 116], [id, 82]])), done = []; let left = queue.length, failed = 0;
   const check = (ok, what) => { if (!ok) { failed++; console.log("FAIL  " + what); } };
   const finish = () => {
@@ -140,9 +168,16 @@ function texts(check) {
       if (!x) { check(false, at + "no text"); continue; }
       check(x.answers.length === L.guess[0] && L.guess[1] < L.guess[0], at + "answers of the guess"); check(x.parts.length === L.parts.length, at + "parts of the task");
       for (const p of L.parts) if (p.num) for (const [, k] of p.num.traps) check(!!x[k], at + "hint " + k);
-      for (const k of ["title", "guess", "look", "why", "use", "keep"]) check(!!x[k], at + k);
+      for (const k of ["title", "guess", "look", "why", "use", "keep", ...(L.own ? ["tip"] : [])]) check(!!x[k], at + k);
+      if (L.own) check(T[lang].ui.own_names[L.id], at + "a name for the copy in the workshop");
+      check((L.sources || []).length > 0 && L.sources.every((o) => o && o[0] && /^https:/.test(o[1])), L.id + ": sources");
     }
     for (const n in C.TESTS) { const q = T[lang].tests[n]; check(q && q.length === C.TESTS[n].length && q.every((o, k) => o.a.length === 3 && C.TESTS[n][k] < 3 && o.why && C.lesson(o.from)), `${lang}: test ${n}`); }
+    const E = T[lang].exam, from = E.map((q) => q.from.split(".")[0]);
+    check(E.length === C.EXAM.keys.length && E.every((q, k) => q.q && q.a.length === 3 && new Set(q.a).size === 3 && C.EXAM.keys[k] < 3 && q.why && C.lesson(q.from)), lang + ": the questions of the exam");
+    check(from.every((ch, k) => +ch === (k >> 1) + 1) && Object.keys(C.TESTS).every((ch) => from.includes(ch)), lang + ": two questions of the exam for every chapter with a test"); check(E.length / 2 <= C.EXAM.n && C.EXAM.pass < C.EXAM.n, "the exam has room for a question from every chapter");
+    for (const n in C.TESTS) check(T[lang].tests[n].every((q) => q.from.split(".")[0] === n && new Set(q.a).size === 3), `${lang}: test ${n} asks about its own chapter`);
+    check(!E.some((q) => Object.values(T[lang].tests).some((t) => t.some((o) => o.q === q.q))), lang + ": the exam has questions of its own");
     const all = JSON.stringify(T[lang]); check(!/[–—]/.test(all), lang + ": long dashes"); check(!/[\u{1F300}-\u{1FAFF}]/u.test(all), lang + ": emoji");
   }
 }

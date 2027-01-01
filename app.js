@@ -86,7 +86,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       el("note").textContent = t(space === "3d" ? "disclaimer3" : "disclaimer");
       syncShapeUI();
       if (mode === "quiz" && quiz.scenario) { buildOptions(); renderQuiz(); }      // elsewhere the tunnel holds other shapes
-      if (mode === "academy") { if (course) course.render(); else courseNote(); }
+      if (mode === "academy") { if (course) course.render(); else courseNote(); } else showCard();
       lastRo = 0;
     }
   }
@@ -889,8 +889,6 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const q = 0.5 * sim.u0 * sim.u0 * sim.charLength();
     return { cd: sim.Fx / q, cl: sim.Fy / q };
   }
-  const relCd = () => { const f = forces(); return f ? f.cd : NaN; };
-  const relCl = () => { const f = forces(); return f ? f.cl : 0; };
   const dragWord = (cd) => (!(cd > 0) || cd > 1e5 ? t("dash") : t(cd < 2 ? "drag_low" : cd < 4 ? "drag_mod" : cd < 6.5 ? "drag_high" : "drag_vhigh"));
   const regime = (Re) => (!sim.hasShape ? "none" : Re < 5 ? "creep" : Re < 55 ? "attached" : Re < 220 ? "street" : "turb");
 
@@ -1550,10 +1548,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => { el("q-result-sub").textContent = t("q_shared"); announce(t("q_shared")); }).catch(() => { /**/ });
   }
 
-  /* ---------------- academy: the course (lab.js, lab3.js, course.js, lessons.js, academy.js, loaded when first opened) ---------------- */
+  /* ---------------- academy: the course (lab.js, lab3.js, course.js, lessons.js, diploma.js, academy.js, loaded when first opened) ---------------- */
   let course = null, loadingCourse = null;
   const lesson = () => mode === "academy" && !!course && course.full;
-  const FILESA = [["WindTunnelLab", "lab.js?v=1"], ["WindTunnelLab3", "lab3.js?v=1"], ["WindTunnelCourse", "course.js?v=1"], ["WindTunnelLessons", "lessons.js?v=1"], ["WindTunnelAcademy", "academy.js?v=1"]];
+  const FILESA = [["WindTunnelLab", "lab.js?v=1"], ["WindTunnelLab3", "lab3.js?v=1"], ["WindTunnelCourse", "course.js?v=1"], ["WindTunnelLessons", "lessons.js?v=1"], ["WindTunnelDiploma", "diploma.js?v=1"], ["WindTunnelAcademy", "academy.js?v=1"]];
   // what stands on the card while the files are on their way, or when they did not come
   function courseNote(failed) {
     const p = document.createElement("p"), b = document.createElement("button");
@@ -1633,26 +1631,15 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   // A place on the canvas (0..1 from its left upper corner) as a place in the visitor's tunnel (0..1 from its left lower corner), and back in pixels of the page.
   const onTunnel = (x, y) => ({ x, y: 1 - (strips ? (y * dispH - strips.top + strips.cut) / strips.whole : y) });
   const onScreen = (x, y) => { const k = el("canvas-wrap").clientHeight / dispH; return [x * el("canvas-wrap").clientWidth, strips ? ((1 - y) * strips.whole - strips.cut + strips.top) * k : (1 - y) * dispH * k]; };
-  // the tunnel for one of the short tasks, with the ordinary controls
-  function setupTask(s) {
-    setSpace("2d");
-    sim.ctl.preset = null;
-    setFlow({ speed: s.speed, visc: s.visc, aoa: s.aoa || 0 });
-    sim.resetFlow();
-    if (s.draw) wipe(); else stamp(s.shape, s.aoa);
-    showHint(!!s.draw);
-    if (s.draw) setTool("draw");
-    if (s.field) setField(s.field, true);
-  }
   const hostA = {
-    el, t, num, clamp, store, icon, announce, glue: nb, speedText, readNumber, fillTrack, arrow, drawBrush, setField, setPaused, setSpace, setTool, newStage, onScreen, relCd, relCl, dragWord, cellMm: CELL_MM,
-    paint: paintLab, setup: setupTask, deep(then) { setSpace("3d"); open3d(then); },
+    el, t, num, clamp, store, icon, announce, glue: nb, speedText, readNumber, fillTrack, arrow, drawBrush, setField, setPaused, setSpace, setTool, newStage, onScreen, enter: (m) => enter(m), card: () => showCard(), cellMm: CELL_MM,
+    paint: paintLab, deep(then) { setSpace("3d"); open3d(then); },
     // a shape from a lesson goes to the workshop of the 3D tab; h: metres in one height of the tunnel
-    workshop(key, h, pitch) { enter("3d"); open3d(() => { three.shop.take(key, h, pitch); el("viewport").scrollIntoView({ block: "nearest" }); }); }, still: (on) => { hold = on; }, release() { drawing = false; lastPt = hover = null; showHint(false); }, busy: () => drawing || (space === "3d" && !el("msg3").hidden),
+    // name: what the copy is called, in a project; a shape of the visitor's own opens as it is
+    workshop(key, h, pitch, name) { enter("3d"); open3d(() => { three.shop.take(key, h, pitch, name); el("viewport").scrollIntoView({ block: "nearest" }); }); }, still: (on) => { hold = on; }, release() { drawing = false; lastPt = hover = null; showHint(false); }, busy: () => drawing || (space === "3d" && !el("msg3").hidden),
     open: () => mode === "academy",
     place(ev) { const r = view.getBoundingClientRect(); return onTunnel((ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height); },
     openDialog(id) { const d = el(id); if (typeof d.showModal === "function" && !d.open) d.showModal(); },
-    chapter(title, html) { el("chapter-title").textContent = title; el("chapter-body").innerHTML = html; hostA.openDialog("modal-chapter"); },
     make: (ny) => makeSim(ny), get rows() { return sandboxSim.ny; }, get steps() { return stepsPerFrame; }, get sim() { return sim; }, get three() { return three; }, get lang() { return lang; }, get font() { return getComputedStyle(document.body).fontFamily; },
     get paused() { return paused; }, get held() { return hold; }, get drawing() { return drawing; }, get tool() { return tool; }, get brush() { return brush; }, set brush(v) { paintSlider(sliders.brush, v); brush = v; },
   };
@@ -1670,6 +1657,12 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     el("note").textContent = t(deep ? "disclaimer3" : "disclaimer");
     if (deep) showHint(false);
   }
+  // The card of the academy. In the 3D tab it stands only while a project of the course is being built there.
+  function showCard() {
+    const building = mode === "3d" && !!course && !!course.project;
+    el("academy-hud").hidden = mode !== "academy" && !building; el("stage").toggleAttribute("data-project", building);
+    if (building) course.paintProject();
+  }
   function enter(m) {
     if (m === mode && m !== "quiz" && (m !== "3d" || three || loading3d)) return;      // a stopped 3D tunnel starts again
     if (tool === "move") setTool("draw");
@@ -1683,7 +1676,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     el("toolbar").hidden = el("gauges").hidden = m === "quiz";
     setSpace(m === "3d" ? "3d" : "2d");
     el("quiz").hidden = m !== "quiz"; el("quiz").inert = false;
-    el("academy-hud").hidden = m !== "academy";
+    showCard();
     showHint(false);
     sim = m === "quiz" ? quizSim : m === "academy" ? academySim : sandboxSim;
     initSmoke();
@@ -1705,7 +1698,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     touched() { el("hint3").classList.add("is-hidden"); store.set("gt.tunnel.3d.seen", "1"); },
     fail(why) { three = null; loading3d = null; opening++; clear3d(); tell3d(why); },
   };
-  const FILES3 = [["WindTunnelShapes", "shapes3d.js?v=8"], ["WindTunnel3D", "sim3d.js?v=14"], ["WindTunnelMove", "move3d.js?v=5"], ["WindTunnelLoose", "loose3d.js?v=4"], ["WindTunnelClay", "clay3d.js?v=9"], ["WindTunnelPad", "pad3d.js?v=6"], ["WindTunnelModel", "model3d.js?v=2"], ["WindTunnelLoad", "load3d.js?v=4"], ["WindTunnelBuild", "build3d.js?v=11"], ["WindTunnel3DView", "view3d.js?v=19"]];
+  const FILES3 = [["WindTunnelShapes", "shapes3d.js?v=9"], ["WindTunnel3D", "sim3d.js?v=14"], ["WindTunnelMove", "move3d.js?v=5"], ["WindTunnelLoose", "loose3d.js?v=4"], ["WindTunnelClay", "clay3d.js?v=9"], ["WindTunnelPad", "pad3d.js?v=6"], ["WindTunnelModel", "model3d.js?v=2"], ["WindTunnelLoad", "load3d.js?v=5"], ["WindTunnelBuild", "build3d.js?v=11"], ["WindTunnel3DView", "view3d.js?v=19"]];
   host3d.mesher = { file: "mesh3d.js?v=4", needs: FILES3.slice(0, 2).map(([, src]) => src) };       // the worker that makes the fine pictures
   host3d.sums = FILES3.find(([name]) => name === "WindTunnelModel")[1];                             // and the one that reads models, in the same file as the sums
   function load(src) {
@@ -1775,7 +1768,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     on("mode-3d", () => enter("3d"));
     on("msg3-back", () => {                    // back to what works here: the flat questions, the flat chapters or the sandbox
       if (mode === "quiz") { el("quiz").inert = false; setDeck("2d"); return; }
-      if (mode === "academy") { course.go("10.1"); return; }                   // the last task of the flat tunnel
+      if (mode === "academy") { course.flat(); return; }
       enter("sandbox"); el("mode-sandbox").focus();
     });
     all("[data-deck]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.deck !== quiz.deck) setDeck(b.dataset.deck); }));
@@ -1927,8 +1920,6 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     if (lesson()) { course.frame(Math.min(dt, 50), now); return; }
     step();
     if (mode === "quiz" && quiz.phase === "revealing" && now - quiz.revealAt > quiz.revealMs) showVerdict();
-    // the goal counts only while the air moves; a long (background) frame must not finish it
-    if (mode === "academy" && course && !paused) course.tick(Math.min(dt, 50));
     updateReadouts(now);
   }
 

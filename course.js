@@ -36,6 +36,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   // chapters 7 to 9: directions in the 3D tunnel, an arrow that stays in the picture, spans in metres (the last one: from wall to wall), the cow from the front
   const AHEAD = [1, 0, 0], BACK = [-1, 0, 0], UP = [0, 1, 0], DOWN = [0, -1, 0], clamp = (v, a, b) => Math.min(b, Math.max(a, v)), size = (v) => (Number.isFinite(v) ? clamp(v, 0, 0.75) : 0);
   const SPAN = [1.2, 1.8, 2.4, 3, 4], COW = 0.065;
+  // chapters 10 to 12: what a height² of the tunnel means in newtons for the rear wing of 10.4 (1 m wide, 250 km/h); its flaps in degrees; a racing car with its driver (kg), how
+  // well its tyres hold, its top speed; the grids of 11.1; the wind of the 3D lessons in units of the grid
+  const REAR = 0.6 * (250 / 3.6) ** 2 * 4, FLAP = [0, 15, 30, 45, 60], RACER = { mass: 800, grip: 1.5, top: 350 }, ROWS = [24, 48, 64, 82], DEEP = 0.081;
   const PLATE = 0.12;                                         // the plate of lesson 3.4 in heights of the tunnel; it stands for one metre
 
   /* knobs: what can be changed: { from, to, step, v: at the start, say: how to write it }.
@@ -44,7 +47,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
      guess: how many answers, and the right one. parts: what has to be done, in any order:
        see: hold a condition for a moment; num: type a number { v, by, unit, traps: [[wrong, hint], ...] }.
        now: which number to show beside the condition; keep: what to remember for the words after the task, and told: how to say it.
-     live: numbers shown beside the controls (a fourth word: not while the task is being done). solve: for the test only. */
+     live: numbers shown beside the controls (a fourth word: not while the task is being done). solve: for the test only; in a project { clay(lump) } does to the start what a visitor would do in the workshop. */
   const LESSONS = [
     /* ---------- 1. Air in motion ---------- */
     { id: "1.1", look: "speed", wind: 10, guess: [3, 1], probe: { x: 0.2, y: 0.8 }, show: ["v"], most: "v",
@@ -342,7 +345,130 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       live: (b) => { const o = carCost(b.v.kmh, b.v.cd); return [["push", o.force, "N"], ["power", o.power / 1000, "kW"], ["per100", o.per100, "kWh"]]; },
       parts: [{ see: (b) => shown(b.v.cd) === 0.3 && Math.abs(carCost(b.v.kmh, 0.3).per100 / carCost(100, 0.3).per100 - 2) <= 0.06, now: "per100", keep: (b) => b.v.kmh }, { num: { v: 282, by: 8, unit: "km", traps: [[418, "t1"], [857, "t2"], [12.8, "t3"]] } }],
       told: ([v]) => v && { v }, solve: [(b) => b.set("kmh", 140), 281] },
+
+    /* ---------- 10. Downforce ---------- */
+    // the wing of chapter 5 upside down, with its nose down. Without a bend it cannot do this task at any angle
+    { id: "10.1", look: "pressure", wind: 200 / 3.6, guess: [3, 1], pull: "both",
+      knobs: { angle: { from: 0, to: 20, step: 1, v: 4, say: "deg" }, bend: { from: 0, to: 12, step: 1, v: 0, say: "pct" } },
+      scene: (v) => ({ tunnels: [fly(-v.angle, { bend: v.bend / 100, flip: true })], light: true }),
+      live: (b) => [["pressed", b.ready() ? -b.gauge().lift : NaN, "c2"], ["force", b.ready() ? b.gauge().whole : NaN, "c2"]],
+      parts: [{ see: (b) => b.ready() && shown(-b.gauge().lift, 1) >= 1.2 && shown(b.gauge().whole) <= 0.45, now: "pressing", keep: (b) => ({ ...b.v, down: -b.gauge().lift, drag: b.gauge().whole }) }, { num: { v: 50, by: 1, unit: "kW", traps: [[180, "t1"], [16.2, "t2"], [50000, "t3"]] } }],
+      told: ([x], f) => x && { a: x.angle + "°", b: x.bend + "%", x: f.num(x.down, 1), y: f.num(x.drag, 2) },
+      solve: [(b) => { b.set("bend", 12); b.set("angle", 13); }, 50] },
+    { id: "10.2", look: "pressure", wind: 150 / 3.6, guess: [3, 1], d3: { speed: 88, visc: 22, cut: "side", at: 50 }, view: { yaw: -24, pitch: 12, zoom: 1.3, to: [0.72, 0.2, 0.5] }, probe: { at: [0.5, 0.4, 0.5] }, show: ["p"], shapes: ["car", "racer"], v: { shape: "car" },
+      scene: (v) => ({ shape: v.shape }), note: (v) => v.shape,
+      arrows: (b) => { const l = b.gauge().lift; return [[l > 0 ? UP : DOWN, size(Math.abs(l) * 0.45), "lift", l > 0 ? "f_lift" : "f_down"]]; },
+      live: (b) => [["upward", b.ready() ? b.gauge().lift : NaN, "updown"]],
+      parts: [{ see: (b) => { const a = b.notes.car, c = b.notes.racer; return !!a && !!c && a.lift >= 0.15 && c.lift <= -0.12; }, now: "two_lifts", keep: (b) => [b.notes.car.lift, b.notes.racer.lift] },
+        { see: (b) => rear(b, 0.8, 0.98, 0.17) && shown(b.spot.p) >= 0.25, now: "p", keep: (b) => b.spot.p }, { see: (b) => rear(b, 0.93, 1.15, 0.05) && b.spot.at[1] < 0.28 && shown(b.spot.p) <= -0.1, now: "p", keep: (b) => b.spot.p }, { num: { v: 20000, by: 200, unit: "N", traps: [[10000, "t1"], [40000, "t2"]] } }],
+      told: ([x, p, q], f) => x && p && q && { a: f.num(x[0], 2), b: f.num(x[1], 2), p: f.pct(p), q: f.pct(q) },
+      solve: [() => ["car", "racer"], (b) => b.look([0.9, 0.23, 0.5]), (b) => b.look([1.02, 0.2, 0.5]), 20000] },
+    { id: "10.3", look: "speed", guess: [3, 2], d3: { shape: "racer", speed: 88, visc: 22, cut: "top", at: 12 }, view: { yaw: -32, pitch: 26, zoom: 1.25 },
+      knobs: { down: { from: 0, to: 16000, step: 500, v: 0, say: "down" }, radius: { from: 30, to: 150, step: 10, v: 100, say: "metres" } },
+      arrows: (b) => { const o = corner(b.v); return [[DOWN, size(Math.min(o.press, 3e4) / 6e4), "lift", "f_down"], [[0, 0, 1], size(Math.min(o.side, 6e4) / 9e4), "move", "f_grip"]]; },
+      live: (b) => { const o = corner(b.v); return [["bend", o.kmh, "bend"], ["gs", o.g, "gs"]]; },
+      parts: [{ see: (b) => b.v.radius === 100 && Math.round(corner(b.v).kmh) >= 200, now: "bend", keep: (b) => [b.v.down, corner(b.v).kmh] }, { num: { v: 197, by: 3, unit: "km/h", traps: [[139, "t1"], [54.8, "t2"], [3000, "t3"]] } }],
+      told: ([x], f) => x && { a: f.big(x[0]), x: f.num(x[1], 0) },
+      solve: [(b) => b.set("down", 9000), 197] },
+    { id: "10.4", look: "pressure", wind: 250 / 3.6, guess: [3, 1], d3: { speed: 88, visc: 15, cut: "front", at: 58 }, view: { yaw: -38, pitch: 18, zoom: 1.35 }, clay: { h: 2 },
+      knobs: { flap: { from: 0, to: 4, step: 1, v: 1, say: "flap" } }, toggle: { plates: ["t_open", "t_plates"] }, v: { plates: 0 },
+      scene: (v) => ({ shape: "c_spoiler:" + v.flap + ":" + v.plates }), note: (v) => v.flap + ":" + v.plates,
+      arrows: (b) => [[DOWN, size(b.gauge().press * 2.6), "lift", "f_down"], [AHEAD, size(b.gauge().push * 2.6), "drag", "f_drag"]],
+      live: (b) => [["pressed", b.ready() ? Math.max(0, b.gauge().press) * REAR : NaN, "N10"], ["force", b.ready() ? b.gauge().push * REAR : NaN, "N10"]],
+      parts: [{ see: (b) => shown(plated(b)[1]) >= 1.15, now: "plated", keep: (b) => plated(b) }, { see: (b) => shown(opened(b)[2]) >= 0.2, now: "opened", keep: (b) => opened(b) }, { num: { v: 14.4, by: 0.2, unit: "kW", traps: [[51.8, "t1"], [2.78, "t2"], [14400, "t3"]] } }],
+      told: ([x, y], f) => x && y && { a: FLAP[x[0]] + "°", x: f.pct(x[1] - 1), b: FLAP[y[0]] + "°", c: FLAP[y[1]] + "°", y: f.pct(y[2]) },
+      solve: [() => [[3, 0], [3, 1]], () => [[0, 1]], 14.4] },
+
+    /* ---------- 11. When to believe a measurement ---------- */
+    // the same cylinder on a finer and a finer grid. The set of grids is the same on a phone and on a computer
+    { id: "11.1", look: "speed", guess: [3, 0], cells: true, chart: { x: "rows", y: "cd", min: 0, max: 90, ticks: [0, 24, 48, 64, 82], low: 2, high: 3.6 },
+      knobs: { grid: { from: 0, to: 3, step: 1, v: 0, say: "grid" } },
+      scene: (v) => ({ tunnels: [{ body: ["disc", { d: 0.25, cx: 0.6 }], wind: 0.06, re: 60 }], rows: ROWS[v.grid] }),
+      measure: (v) => ({ steps: Math.round(ROWS[v.grid] * 116), skip: Math.round(ROWS[v.grid] * 66), clean: true, take: (b, mean) => [ROWS[v.grid], mean.whole] }),
+      parts: [{ see: (b) => settled(b.points) !== null, now: "points", keep: (b) => settled(b.points) }, { num: { v: 1.44, by: 0.004, unit: "", traps: [[1.45, "t1"], [1.42, "t2"], [1.46, "t3"]] } }],
+      told: ([x], f) => x && { a: x[0], x: f.num(x[1], 2), b: x[2], y: f.num(x[3], 2), d: f.pct(x[4], 1) },
+      solve: [() => [0, 1, 2, 3], 1.44] },
+    { id: "11.2", look: "curl", guess: [3, 2], chart: { x: "shut", y: "st", min: 0, max: 26, ticks: [0, 5, 10, 15, 20, 25], low: 0.1, high: 0.3 },
+      knobs: { shut: { from: 8, to: 24, step: 2, v: 24, say: "shut" } },
+      scene: (v) => ({ tunnels: [{ body: ["disc", { d: v.shut / 100, cx: 0.5 }], wind: 0.08, re: 100 }], light: true }),
+      measure: { steps: 8000, clean: true, take: (b) => [b.v.shut, rhythm(b)] },
+      parts: [{ see: (b) => tight(b.points) !== null, now: "points", keep: (b) => tight(b.points) }, { num: { v: 44, by: 0.5, unit: "m²", traps: [[0.11, "t1"], [0.44, "t2"], [11, "t3"]] } }],
+      told: ([x], f) => x && { a: x[0] + "%", x: f.num(x[1], 2), b: x[2] + "%", y: f.num(x[3], 2), d: f.pct(x[4]) },
+      solve: [() => [22, 10], 44] },
+    { id: "11.3", look: "speed", guess: [3, 2], d3: { shape: "car", speed: 88, cut: "side", at: 50 }, view: { yaw: -26, pitch: 14, zoom: 1.25 }, chart: { x: "re", y: "cd", min: 0, max: 1400, ticks: [0, 400, 800, 1200], low: 0, high: 2.4 },
+      knobs: { air: { from: 10, to: 70, step: 10, v: 70, say: "pct" } },
+      scene: (v) => ({ visc: v.air }), note: (v) => String(v.air), take: (b) => [deepRe(b), b.gauge().cd],
+      live: (b) => [["re", b.ready() ? deepRe(b) : NaN, "int"], ["cd", b.ready() ? b.gauge().cd : NaN, "c2"]],
+      parts: [{ see: (b) => fallen(b.points) !== null, now: "points", keep: (b) => fallen(b.points) }, { num: { v: 172000, by: 3000, unit: "", traps: [[172, "t1"], [17200000, "t2"], [619200, "t3"]] } }],
+      told: ([x], f) => x && { a: f.big(x[0]), x: f.num(x[1], 2), b: f.big(x[2]), y: f.num(x[3], 2) },
+      solve: [() => [70, 10], 172000] },
+    // nothing is solved here but a formula, and the lesson says so: the tunnel of this page takes the air as one that cannot be squeezed
+    { id: "11.4", look: "speed", guess: [3, 1], sound: true,
+      knobs: { kmh: { from: 0, to: 2500, step: 10, v: 900, say: "kmh" }, high: { from: 0, to: 18, step: 1, v: 0, say: "high" } },
+      scene: () => one(null, 0.05, 0.02),
+      live: (b) => { const o = sound(b.v); return [["sonic", o.c, "sonic"], ["mach", o.mach, "mach"], ["dense", o.dense, "dense"]]; },
+      parts: [{ see: (b) => b.v.high === 0 && shown(sound(b.v).mach) === 0.3, now: "mach", keep: (b) => [b.v.kmh, sound(b.v).dense] }, { see: (b) => b.v.high === 11 && shown(sound(b.v).mach) === 0.85, now: "mach", keep: (b) => b.v.kmh }, { num: { v: 2.03, by: 0.03, unit: "", traps: [[1.76, "t1"], [7.32, "t2"], [0.49, "t3"]] } }],
+      told: ([x, y], f) => x && y && { a: x[0], x: f.pct(x[1], 1), b: y },
+      solve: [(b) => b.set("kmh", 370), (b) => { b.set("high", 11); b.set("kmh", 900); }, 2.03] },
+
+    /* ---------- 12. Projects ---------- */
+    /* own: the visitor builds this shape in the clay workshop and brings it back. start: the shape it begins with and is compared with,
+       h: metres in one height of the tunnel, name: what the copy is called on the list of own shapes. Everything is a comparison with the
+       start on the same grid, so the same shape passes on a phone and on a computer. */
+    { id: "12.1", look: "speed", wind: 100 / 3.6, guess: [3, 0], d3: { speed: 88, visc: 5, cut: "side", at: 50 }, view: { yaw: -34, pitch: 16, zoom: 1.2 }, own: { start: "c_cabin", h: 10 }, v: { shape: "c_cabin" }, best: "down", as: "pct",
+      scene: (v) => ({ shape: v.shape }), note: (v) => v.shape,
+      arrows: (b) => [[AHEAD, size(b.gauge().push * 5), "drag", "f_drag"]],
+      live: (b) => [["bulk", b.ready() ? b.gauge().vol * 1000 : NaN, "m3"], ["ofstart", against(b, "push"), "pct"]],
+      record: (b) => (roomy(b) ? against(b, "push") : NaN),
+      parts: [{ see: (b) => roomy(b) && shown(against(b, "push")) <= 0.6, now: "own1", keep: (b) => [b.gauge().vol * 1000, against(b, "push")] }, { num: { v: 15, by: 0.3, unit: "kWh", traps: [[25, "t1"], [10, "t2"], [54, "t3"]] } }],
+      told: ([x], f) => x && { a: f.num(x[0], 1), x: f.pct(x[1]) },
+      solve: [{ clay(l) { put(l.parts[0], [0, 0.115, 0], [0.25, 0.07, 0.074]); } }, 15] },
+    { id: "12.2", look: "pressure", wind: 25, guess: [3, 1], d3: { pitch: 12, speed: 88, visc: 15, cut: "front", at: 56 }, view: { yaw: -42, pitch: 24, zoom: 1.1 }, own: { start: "c_glider", h: 15 }, v: { shape: "c_glider" }, best: "up", as: "times",
+      scene: (v) => ({ shape: v.shape }), note: (v) => v.shape,
+      arrows: (b) => [[UP, size(b.gauge().lift * b.gauge().area * 4), "lift", "f_lift"], [AHEAD, size(b.gauge().push * 4), "drag", "f_drag"]],
+      live: (b) => [["carries", against(b, "press"), "times"], ["ld", b.ready() ? b.gauge().ld : NaN, "one"], ["better", against(b, "ld"), "times"]],
+      record: (b) => (b.v.shape !== b.lesson.own.start && against(b, "press") >= 1 ? against(b, "ld") : NaN),
+      parts: [{ see: (b) => b.v.shape !== b.lesson.own.start && shown(against(b, "press"), 1) >= 1 && shown(against(b, "ld"), 1) >= 1.5, now: "own2", keep: (b) => [b.gauge().ld, against(b, "ld")] }, { num: { v: 32, by: 0.5, unit: "min", traps: [[48, "t1"], [0.53, "t2"], [1920, "t3"]] } }],
+      told: ([x], f) => x && { a: f.num(x[0], 1), x: f.num(x[1], 1) },
+      solve: [{ clay(l) { put(l.parts[1], [-0.05, 0.03, 0], [0.18, 0.024, 0.39]); } }, 32] },
+    { id: "12.3", look: "pressure", wind: 200 / 3.6, guess: [3, 2], d3: { speed: 88, visc: 15, cut: "side", at: 50 }, view: { yaw: -32, pitch: 16, zoom: 1.25 }, own: { start: "c_bare", h: 7 }, v: { shape: "c_bare" }, best: "up", as: "pct",
+      scene: (v) => ({ shape: v.shape }), note: (v) => v.shape,
+      arrows: (b) => { const p = b.gauge().press; return [[p > 0 ? DOWN : UP, size(Math.abs(p) * 12), "lift", p > 0 ? "f_down" : "f_lift"], [AHEAD, size(b.gauge().push * 4), "drag", "f_drag"]]; },
+      live: (b) => [["presses", b.ready() ? pressing(b) : NaN, "pressed"], ["ofstart", against(b, "push"), "pct"]],
+      record: (b) => (quick(b) ? pressing(b) : NaN),
+      parts: [{ see: (b) => quick(b) && shown(pressing(b)) >= 0.2, now: "own3", keep: (b) => [pressing(b), against(b, "push")] }, { num: { v: 3.8, by: 0.1, unit: "g", traps: [[1.5, "t1"], [2.25, "t2"], [37.5, "t3"]] } }],
+      told: ([x], f) => x && { x: f.pct(x[0]), y: f.pct(x[1]) },
+      solve: [{ clay(l) { for (const [x, y, c, w] of [[-0.35, 0.085, 0.07, 0.15], [0.33, 0.215, 0.07, 0.15]]) l.parts.push({ k: "wing", at: [x, y, 0], size: [c, 0.02, w], turn: [0, 0, 30], edge: 0, soft: 0, pair: true, color: "#d8343c" }); l.parts.push({ k: "box", at: [0.33, 0.14, 0], size: [0.02, 0.07, 0.012], turn: [0, 0, 0], edge: 0.004, soft: 0, pair: true, color: "#262b34" }); } }, 3.8] },
   ];
+  /* ---- the sums of chapters 10 to 12 ---- */
+  // a racing car in a flat bend: `down` newtons of downforce at 200 km/h, more of them the faster it goes; tyres that hold 1.5 times what presses them
+  function corner({ down, radius }) {
+    const k = down / (200 / 3.6) ** 2, a = RACER.mass / radius - RACER.grip * k, top = RACER.top / 3.6, v = a > 0 ? Math.min(top, Math.sqrt(RACER.grip * RACER.mass * 9.81 / a)) : top;
+    return { kmh: v * 3.6, flat: v >= top - 1e-9, press: k * v * v, side: RACER.mass * v * v / radius, g: v * v / radius / 9.81 };
+  }
+  // the probe of 10.2 by the rear wing of the racing car, when the air around it has settled
+  function rear(b, x0, x1, y0) { const [x, y, z] = b.spot.at; return b.v.shape === "racer" && b.sure() && !b.spot.solid && x >= x0 && x <= x1 && y >= y0 && Math.abs(z - 0.5) < 0.13; }
+  // what the walls at the ends give at one and the same angle of the flap: [which flap, how many times as much downforce]; 0 until both have been measured
+  function plated(b) { let best = [b.v.flap, 0]; for (let i = 0; i < FLAP.length; i++) { const a = b.notes[i + ":0"], c = b.notes[i + ":1"]; if (a && c && a.press > 0.01 && c.press / a.press > best[1]) best = [i, c.press / a.press]; } return best; }
+  // how much drag is gone when the flap is laid flat: [the steep one, the flat one, the part that is gone]
+  function opened(b) { let best = [b.v.flap, 0, 0]; for (const p of [0, 1]) for (let i = 1; i < FLAP.length; i++) for (let j = 0; j < i; j++) { const a = b.notes[i + ":" + p], c = b.notes[j + ":" + p]; if (a && c && 1 - c.push / a.push > best[2]) best = [i, j, 1 - c.push / a.push]; } return best; }
+  // two neighbouring grids, not the two coarsest, that give nearly the same: [grid, result, grid, result, how far apart]
+  function settled(points) { for (let k = 1; k < points.length; k++) { const [a, x] = points[k - 1], [c, y] = points[k], d = Math.abs(x / y - 1); if (c > 48 && points.length > 2 && d <= 0.05) return [a, x, c, y, d]; } return null; }
+  // the rhythm of the wake without units: the Strouhal number
+  function rhythm(b) { const S = b.main; return S.charLength() / S.u0 / b.gauge().swing.period(); }
+  // a cylinder that shuts much of the tunnel and one that shuts little, with rhythms that are far apart
+  function tight(points) { for (const a of points) for (const c of points) if (a[0] >= 20 && c[0] <= 10 && a[1] / c[1] >= 1.15) return [a[0], a[1], c[0], c[1], a[1] / c[1] - 1]; return null; }
+  // the Reynolds number in the 3D tunnel, rounded to tens
+  function deepRe(b) { return Math.round(DEEP * 2 * Math.sqrt(b.gauge().area / Math.PI) / (1e-5 * 100 ** (b.v.air / 100)) / 10) * 10; }
+  function fallen(points) { for (const a of points) for (const c of points) if (c[0] >= 1000 && a[1] / c[1] >= 1.5) return [a[0], a[1], c[0], c[1]]; return null; }
+  // the standard atmosphere: 15 °C at the sea, 6.5 degrees less with every kilometre up to 11 km, then the same. dense: how much the air thickens where it is stopped, below the speed of sound
+  function sound({ kmh, high }) { const T = 288.15 - 6.5 * Math.min(high, 11), c = Math.sqrt(1.4 * 287.05 * T), mach = kmh / 3.6 / c; return { T, c, mach, dense: mach < 1 ? (1 + 0.2 * mach * mach) ** 2.5 - 1 : 1 }; }
+  // a shape of the visitor against the one the project starts with, both on the same grid
+  function against(b, k) { const o = b.notes[b.lesson.own.start]; return b.ready() && o ? b.gauge()[k] / o[k] : NaN; }
+  const mine = (b) => b.ready() && b.v.shape !== b.lesson.own.start;
+  function roomy(b) { return mine(b) && b.gauge().floor && shown(against(b, "vol")) >= 0.9; }
+  function pressing(b) { const o = b.notes[b.lesson.own.start]; return b.ready() && o ? b.gauge().press / o.push : NaN; }
+  function quick(b) { return mine(b) && b.gauge().floor && shown(against(b, "push")) <= 2; }
   /* ---- the sums of chapters 7 to 9 ---- */
   // how much harder the wind pushes the cow of 7.1 than from the front. Before she has been measured from the front: what every grid gives within a tenth
   function cow(b) { return b.gauge().push / (b.notes[0] ? b.notes[0].push : COW); }
@@ -383,6 +509,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   function pairOf(points) { for (const a of points) for (const c of points) if (near(c[0] / a[0], 2, 0.02)) return [a[1], c[1]]; return null; }
   // moves the probe of lesson 2.1 to where the air has half of the speed of the wind, for the test
   function halfway(b) { let y = 0.515; while (y < 0.9 && !(b.look(0.5, y), b.spot.v >= 0.5)) y += 0.002; }
+  // a part of a clay shape in another place and of another size, for the test
+  function put(p, at, size) { p.at = at; p.size = size; }
   // solutions drawn by hand, for the test: cells where `inside` is true (in heights of the tunnel)
   function ink(b, inside) { const S = b.main; for (let y = 1; y < S.ny - 1; y++) for (let x = 1; x < S.nx - 1; x++) if (inside((x + 0.5) / S.ny, (y + 0.5) / S.ny)) S.setCell(x + y * S.nx, true); b.touched(S); }
   function fin(b, x0, long) { ink(b, (x, y) => x > x0 - 0.02 && x < x0 + long && Math.abs(y - 0.5) < 0.014); }
@@ -401,7 +529,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   }
 
   /* ---------------- the order of the course ---------------- */
-  // old: the number of a short task from before the course; only the task and its text, no steps. Its id is its place in the plan.
+  // full: a test comes at its end; exam: the exam of the whole course. Lessons with `d3` need the 3D tunnel. d3 here: all of them do, and the test too.
   const CHAPTERS = [
     { n: 1, full: true, lessons: ["1.1", "1.2", "1.3", "1.4", "1.5"] },
     { n: 2, full: true, lessons: ["2.1", "2.2", "2.3", "2.4"] },
@@ -412,15 +540,18 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     { n: 7, full: true, d3: true, lessons: ["7.1", "7.2", "7.3", "7.4"] },
     { n: 8, full: true, d3: true, lessons: ["8.1", "8.2", "8.3", "8.4"] },
     { n: 9, full: true, d3: true, lessons: ["9.1", "9.2", "9.3", "9.4", "9.5"] },
-    { n: 10, lessons: ["10.1"], guide: 3 },
+    { n: 10, full: true, lessons: ["10.1", "10.2", "10.3", "10.4"] },
+    { n: 11, full: true, lessons: ["11.1", "11.2", "11.3", "11.4"] },
+    { n: 12, exam: true, lessons: ["12.1", "12.2", "12.3"] },
   ];
-  const OLD = { "10.1": 11 };
   // what somebody had done before the course came: the old tasks went one after another, `n` of them are done
   const WAS = ["2.2", "3.1", "5.1", "1.4", "3.3", "5.6", "6.1", "6.2", null, "6.4", "10.1", "5.5", "4.1", "4.3", "4.6", "7.1", "7.2", "7.4"];
   const moved = (n) => WAS.slice(0, n).filter(Boolean);
 
   // the tests after a chapter: the right answers, in the order of the texts
-  const TESTS = { 1: [1, 2, 0, 1, 2], 2: [0, 2, 1, 1, 0], 3: [2, 0, 1, 2, 1], 4: [0, 2, 1, 2, 0], 5: [1, 2, 0, 2, 1], 6: [1, 0, 2, 1, 2], 7: [1, 2, 0, 2, 1], 8: [0, 2, 1, 1, 2], 9: [1, 0, 2, 1, 2] };
+  const TESTS = { 1: [1, 2, 0, 1, 2], 2: [0, 2, 1, 1, 0], 3: [2, 0, 1, 2, 1], 4: [0, 2, 1, 2, 0], 5: [1, 2, 0, 2, 1], 6: [1, 0, 2, 1, 2], 7: [1, 2, 0, 2, 1], 8: [0, 2, 1, 1, 2], 9: [1, 0, 2, 1, 2], 10: [2, 1, 0, 2, 1], 11: [1, 2, 0, 1, 0] };
+  // the exam: 20 questions, 16 right answers to pass. From every chapter one of these two, and the rest from the tests. Two in a row belong to a chapter.
+  const EXAM = { n: 20, pass: 16, keys: [1, 0, 2, 1, 0, 2, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1] };
 
   const SOURCES = {
     props: ["NASA, Air properties", "https://www.grc.nasa.gov/www/k-12/airplane/airprop.html"],
@@ -488,6 +619,28 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     wheel: ["Chalmers, Wheels and the drag of cars", "https://research.chalmers.se/en/publication/510629"],
     windy: ["National Highways, Driving in high winds", "https://nationalhighways.co.uk/road-safety/travelling-in-severe-weather/travelling-in-high-winds/"],
     evs: ["fueleconomy.gov, Electric cars", "https://www.fueleconomy.gov/feg/atv-ev.shtml"],
+    merc: ["Mercedes F1, Downforce explained", "https://mercedesamgf1.com/news/feature-downforce-in-formula-one-explained"],
+    drs: ["Wikipedia, Drag reduction system", "https://en.wikipedia.org/wiki/Drag_reduction_system"],
+    active: ["Silverstone, Active aero explained", "https://www.silverstone.co.uk/news/active-aero-explained-f101-beginners-guide-f1s-aerodynamics-2026"],
+    tail: ["Wikipedia, Spoiler (car)", "https://en.wikipedia.org/wiki/Spoiler_(car)"],
+    bend: ["OpenStax, Centripetal force", "https://openstax.org/books/university-physics-volume-1/pages/6-3-centripetal-force"],
+    f1: ["Wikipedia, Formula One car", "https://en.wikipedia.org/wiki/Formula_One_car"],
+    plates: ["SAE 2002-01-3292, End plates of a wing", "https://saemobilus.sae.org/content/2002-01-3292"],
+    ends: ["F1technical, Endplates", "https://f1technical.net/features/20279"],
+    grids: ["NASA, Examining spatial convergence", "https://www.grc.nasa.gov/www/wind/valid/tutorial/spatconv.html"],
+    rich: ["Wikipedia, Richardson extrapolation", "https://en.wikipedia.org/wiki/Richardson_extrapolation"],
+    block: ["West and Apelt 1982, Tunnel blockage", "https://www.cambridge.org/core/journals/journal-of-fluid-mechanics/article/effects-of-tunnel-blockage-and-aspect-ratio-on-the-mean-flow-past-a-circular-cylinder-with-reynolds-numbers-between-104-and-105/2FF7B31C0A3D078B78C77821802B2F07"],
+    walls: ["SAE 2025-01-8771, Blockage and road vehicles", "https://saemobilus.sae.org/articles/consideration-factors-influencing-blockage-corrections-road-vehicles-closed-jet-wind-tunnels-2025-01-8771"],
+    ball: ["NASA, Drag of a sphere", "https://www.nasa.gov/aeronautics/aeronautics-stem/bga/drag-of-a-sphere/"],
+    golf: ["Li et al. 2017, Flow past a rotating golf ball", "https://pmc.ncbi.nlm.nih.gov/articles/PMC6044256"],
+    crisis: ["Wikipedia, Drag crisis", "https://en.wikipedia.org/wiki/Drag_crisis"],
+    cars: ["Wikipedia, Drag coefficients of cars", "https://en.wikipedia.org/wiki/Automobile_drag_coefficient"],
+    mach: ["NASA, Mach number", "https://www.grc.nasa.gov/www/k-12/airplane/mach.html"],
+    tone: ["NASA, Speed of sound", "https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/speed-of-sound-interactive/"],
+    sky: ["NASA, Earth atmosphere model", "https://www.grc.nasa.gov/www/k-12/airplane/atmosmet.html"],
+    trans: ["Wikipedia, Transonic", "https://en.wikipedia.org/wiki/Transonic"],
+    conc: ["Wikipedia, Concorde", "https://en.wikipedia.org/wiki/Concorde"],
+    xl1: ["Wikipedia, Volkswagen XL1", "https://en.wikipedia.org/wiki/Volkswagen_XL1"],
     leq: ["NASA, Lift equation", "https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/lift-equation/"],
   };
   const READ = {
@@ -500,10 +653,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     "7.1": ["eq", "drag"], "7.2": ["wake", "induced", "winglet"], "7.3": ["induced", "wld", "nld"], "7.4": ["birds", "vform"],
     "8.1": ["four", "climb", "hawk"], "8.2": ["prop", "four"], "8.3": ["prop", "cfm"], "8.4": ["nld", "wld", "glide"],
     "9.1": ["dyn", "inlet"], "9.2": ["spinoff", "shapes"], "9.3": ["wheel", "eq"], "9.4": ["windy", "eq"], "9.5": ["eq", "feg", "evs"],
+    "10.1": ["down", "active", "drs"], "10.2": ["merc", "down", "tail"], "10.3": ["bend", "merc", "f1"], "10.4": ["plates", "ends", "winglet"],
+    "11.1": ["grids", "rich"], "11.2": ["block", "walls"], "11.3": ["ball", "crisis", "golf", "sim"], "11.4": ["mach", "tone", "sky", "trans", "conc"],
+    "12.1": ["cars", "xl1", "shapes"], "12.2": ["wld", "induced", "glide"], "12.3": ["merc", "down", "f1"],
   };
   for (const l of LESSONS) l.sources = (READ[l.id] || []).map((k) => SOURCES[k]);
 
-  const api = { LESSONS, CHAPTERS, OLD, TESTS, moved, bracket, doubled, pairOf, twice, peak, tone, way, calmer, needs, PLANE, fin, carCost, flight, jetOf, SPAN, CAR, PLATE, AIR, NU, nuOf, lesson: (id) => LESSONS.find((l) => l.id === id) };
+  const api = { LESSONS, CHAPTERS, TESTS, EXAM, moved, bracket, doubled, pairOf, twice, peak, tone, way, calmer, needs, PLANE, fin, carCost, flight, jetOf, corner, sound, settled, tight, fallen, plated, opened, against, pressing, SPAN, FLAP, ROWS, CAR, PLATE, AIR, NU, nuOf, lesson: (id) => LESSONS.find((l) => l.id === id) };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WindTunnelCourse = api;
 })(typeof window !== "undefined" ? window : this);

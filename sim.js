@@ -86,8 +86,18 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     S.setAir = function (wind, nu) {
       let to = lattice(wind, nu, 0.09);
       if (to[1] < FINE) to = lattice(wind, nu, 0.06);
+      const k = to[0] / S.u0;
       S.setParams(to[0], to[1]);
+      if (k !== 1) scaleFlow(k);
     };
+    // Another wind: all the air in the tunnel takes it at once, as in a real tunnel, where the pressure runs through with the speed
+    // of sound. If the new wind only came in at the inlet, the old one would leave its mark for good (the outlet holds no pressure of
+    // its own): after a move of the slider the drag stayed up to a quarter too small or a half too large, until the restart.
+    S.scaleFlow = scaleFlow;
+    function scaleFlow(k) {
+      for (let i = 0; i < N; i++) if (!barrier[i]) { rho[i] = 1 + (rho[i] - 1) * k * k; ux[i] *= k; uy[i] *= k; setEquil(i, ux[i], uy[i], rho[i]); }
+      S.Fx *= k * k; S.Fy *= k * k;
+    }
 
     S.resetFlow = function () {
       const u0 = S.u0;

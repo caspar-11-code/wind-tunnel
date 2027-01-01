@@ -83,10 +83,6 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const q = 0.5 * sim.u0 * sim.u0 * sim.charLength();
     return q > 0 ? { whole: whole / q, press: press / q, rub: (whole - press) / q } : { whole: 0, press: 0, rub: 0 };
   }
-  // The force on a flat body in units of the strongest wind of the sliders, so that different winds can be compared.
-  const FULL = 0.09;
-  const force = (sim, wind) => sim.Fx / 3 / (0.5 * sim.u0 * sim.u0) * (wind / FULL) ** 2 / sim.ny;
-
   // A gauge that follows the wake: how far the air swings from side to side behind the body, in winds.
   function createSwing(sim) {
     let list = [], at = -1;
@@ -104,7 +100,110 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     };
   }
 
-  const api = { MASKS, maskOf, putMask, probe, drag, force, still, createSwing, FULL };
+  /* ---------------- the bench: one tunnel, or two to compare ---------------- */
+  // A lesson describes its scene with a function of the values its controls have:
+  //   scene(v) -> { tunnels: [{ body, wind, nu, half }], pace }
+  // body: null, ["preset", { shape, aoa }] or ["disc", { d }] and the like; own: true = the visitor draws here, around the body.
+  // wind, nu: in units of the grid; re instead of nu: the viscosity that gives this Reynolds number; nu may ask the other tunnels; half: a tunnel half as large, with everything in it; pace: how fast the film runs.
+  // make(ny) gives a solver. The last tunnel is the visitor's own, `main`.
+  const EVERY = 10, READY = 350;                              // steps between two samples; samples until the numbers can be trusted
+  function createBench(make, ny) {
+    const shelf = new Map();
+    const B = {
+      sims: [], v: {}, pace: 1, scene: null, rush: 0, get main() { return B.sims[B.sims.length - 1]; },
+      spot: null,                                             // the probe: { x, y, v, p, sum, solid }
+      points: [], job: null,                                  // what has been measured with the button, and the measurement going on
+    };
+    const tunnel = (k, half) => { const key = k + (half ? "h" : ""); if (!shelf.has(key)) shelf.set(key, make(half ? ny / 2 : ny)); return shelf.get(key); };
+    const again = (S) => { S.lab.n = 0; S.lab.k = 0; S.lab.swing.clear(); };
+
+    function stamp(S, body, own) {
+      S.parts = null; S.lab.keep = null;
+      if (!body) putMask(S, new Uint8Array(S.N));
+      else if (body[0] === "preset") {
+        const { shape, aoa = 0 } = body[1], cx = Math.round(S.nx * 0.34), cy = Math.round(S.ny * 0.5);
+        S.parts = [{ shape, aoa, cx: cx / S.nx, cy: cy / S.ny, scale: 1 }];
+        S.stampPreset(shape, aoa, cx, cy);
+      } else { const mask = maskOf(S, body[0], body[1]); putMask(S, mask); if (own) S.lab.keep = mask; }
+      S.dirty = true;
+    }
+    function apply(fresh) {
+      const s = B.scene(B.v);
+      B.pace = s.pace || 1;
+      B.sims = s.tunnels.map((t, k) => tunnel(k, t.half));
+      s.tunnels.forEach((t, k) => {
+        const S = B.sims[k], was = S.lab || (S.lab = { swing: createSwing(S), n: 0, k: 0 }), body = JSON.stringify(t.body), other = fresh || was.body !== body;
+        if (other) stamp(S, t.body, t.own);
+        const nu = t.re ? t.wind * S.charLength() / t.re : typeof t.nu === "function" ? t.nu(B.sims) : t.nu, air = t.wind + "," + nu, wind = fresh || was.air !== air;
+        if (!other && !wind) return;
+        const jump = t.wind / S.u0;
+        S.setParams(t.wind, nu);
+        if (!fresh && jump !== 1) S.scaleFlow(jump);                // all the air takes the new wind at once
+        was.body = body; was.air = air;
+        if (fresh || !t.body) S.resetFlow();                  // without a body the new wind is there at once
+        S.kick();
+        again(S);
+        if (!fresh) B.rush = READY * EVERY;
+      });
+      if (B.spot) B.spot.n = 0;
+    }
+    B.load = (scene, v) => { B.scene = scene; B.v = { ...v }; B.points = []; B.job = null; B.rush = 0; B.spot = null; apply(true); };
+    B.set = (key, x) => { B.v[key] = x; apply(false); };
+    B.restart = () => { for (const S of B.sims) { S.resetFlow(); S.kick(); again(S); } };
+    B.touched = (S) => { S.dirty = true; S.rebuildBarrierMeta(); again(S); B.rush = READY * EVERY; };      // after drawing
+    // cells of the body that has to stay, whatever the visitor draws or erases around it
+    B.guard = (S) => { const m = S.lab.keep; if (m) for (let i = 0; i < m.length; i++) if (m[i] && !S.barrier[i]) S.setCell(i, true); };
+    B.drawn = (S) => { const m = S.lab.keep; let n = 0; if (m) for (let i = 0; i < m.length; i++) if (S.barrier[i] && !m[i]) n++; return n; };
+    B.wipe = (S) => { if (S.lab.keep) { putMask(S, S.lab.keep); B.touched(S); } };
+
+    B.look = (x, y) => { B.spot = { ...(B.spot || {}), x, y, n: 0 }; see(); };
+    function see() {
+      const o = B.spot, r = probe(B.main, o.x, o.y);
+      if (r.solid || !(o.n > 0) || o.solid) Object.assign(o, r, { n: r.solid ? 0 : 1 });
+      else { o.n = Math.min(o.n + 1, 24); for (const k of ["v", "p", "sum"]) o[k] += (r[k] - o[k]) / o.n; }
+    }
+    function sample(S) {
+      const g = S.lab;
+      S.computeForces(); g.swing.sample();
+      if (!S.hasShape) return;
+      if (++g.k === 120 || g.k === 260) g.n = 0;              // the start of the flow should not weigh on the mean
+      g.n = Math.min(g.n + 1, 300);
+      const d = drag(S);
+      for (const k in d) g[k] = g.n === 1 ? d[k] : g[k] + (d[k] - g[k]) / g.n;
+      const j = B.job;
+      if (j && S === B.main && j.done >= (j.skip || 0)) { j.n++; for (const k in d) j.sum[k] += d[k]; }
+    }
+    // One measurement takes its time: `steps` of them, the first `skip` left out of the mean; clean = from still air.
+    // take(bench, mean) gives the point of the chart. Measured again at the same place, it replaces the old one.
+    B.measure = (o) => { if (o.clean) { B.main.resetFlow(); B.main.kick(); again(B.main); } B.job = { ...o, done: 0, n: 0, sum: { whole: 0, press: 0, rub: 0 } }; };
+    function finish() {
+      const j = B.job, mean = {};
+      for (const k in j.sum) mean[k] = j.sum[k] / (j.n || 1);
+      const point = j.take(B, mean), at = B.points.findIndex((p) => p[0] === point[0]);
+      B.job = null;
+      if (at >= 0) B.points[at] = point; else B.points.push(point);
+      B.points.sort((a, b) => a[0] - b[0]);
+    }
+    // n steps in every tunnel
+    B.step = (n) => {
+      for (const S of B.sims) {
+        for (let k = 0; k < n; k++) { S.step(); if ((S.lab.t = (S.lab.t || 0) + 1) % EVERY === 0) sample(S); }
+        S.warmup += n;
+        if (S.unstable()) { S.resetFlow(); S.kick(); again(S); }
+      }
+      if (B.spot) see();
+      if (B.rush > 0) B.rush -= n;
+      if (B.job && (B.job.done += n) >= B.job.steps) finish();
+    };
+    B.ready = () => B.sims.every((S) => S.lab.k >= READY);
+    B.re = (k = B.sims.length - 1) => { const S = B.sims[k]; return S.hasShape ? S.u0 * S.charLength() / S.nu : 0; };
+    B.gauge = (k = B.sims.length - 1) => B.sims[k].lab;
+    B.pull = (k) => { const S = B.sims[k]; return S.lab.whole * S.charLength() / S.ny * (S.u0 / 0.06) ** 2; };      // the force, in one unit for all tunnels
+    B.ratio = () => B.pull(1) / B.pull(0);                    // the visitor's body against the one above
+    return B;
+  }
+
+  const api = { MASKS, maskOf, putMask, probe, drag, still, createSwing, createBench, EVERY, READY };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WindTunnelLab = api;
 })(typeof window !== "undefined" ? window : this);

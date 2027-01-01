@@ -128,7 +128,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         const [mouth, end] = e.links.map(total), hole = Math.PI * (e.out * n) ** 2;       // hole: the real way out, in cells squared
         if (!(mouth < 0 && end > 0)) continue;
         // As much in as out, and on every grid as much as goes through the real way out. The steps of a coarse grid may be smaller than that.
-        const flow = Math.min(JET * hole, MOST * end, -GULP * mouth), quick = flow / end, gulp = -flow / mouth;
+        const flow = Math.min((e.blow || JET) * hole, MOST * end, -GULP * mouth), quick = flow / end, gulp = -flow / mouth;
         for (const [d, j, k] of e.links[0]) add(OPP[d] * N + j, k * gulp, 0);
         for (const [d, j, k] of e.links[1]) add(OPP[d] * N + j, k * quick, 0);
         // stickier air in front of the mouth, four cells deep, so that no chequerboard grows there (sim3d.js)
@@ -154,12 +154,12 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
           cells.push([j, pull, turn, -dz / r, dy / r]); sumT += pull; sumQ += turn * r / R;
         }
         if (!sumT) continue;
-        const area = Math.PI * R * R * n * n, kT = 0.5 * PROP.thrust * area / sumT, kQ = 0.5 * PROP.torque * area / sumQ * (e.way || 1);
+        const area = Math.PI * R * R * n * n, load = e.pull === undefined ? 1 : e.pull / PROP.thrust, kT = 0.5 * PROP.thrust * load * area / sumT, kQ = 0.5 * PROP.torque * load * area / sumQ * (e.way || 1);
         for (const [j, pull, turn, ty, tz] of cells) {
           const F = out([pull * kT, turn * kQ * ty, turn * kQ * tz]);
           for (let d = 1; d < Q; d++) add(d * N + j, 0, 3 * W[d] * (C[d][0] * F[0] + C[d][1] * F[1] + C[d][2] * F[2]));
         }
-        thrust += PROP.thrust * area;
+        thrust += PROP.thrust * load * area;
       }
     }
     built.moves = { at: Uint32Array.from(sum.keys()), wall: Float32Array.from(sum.values(), (o) => o[0]), push: Float32Array.from(sum.values(), (o) => o[1]) };

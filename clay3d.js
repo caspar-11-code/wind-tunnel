@@ -143,6 +143,15 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
   /* ---------------- working on a lump ---------------- */
   const inside = (p, floor, slack) => { const r = reach(p), R = room(floor); return r.every((v, a) => p.at[a] - v >= R.lo[a] - slack && p.at[a] + v <= R.hi[a] + slack); };
+  // A shape from a lesson may be too long for the room: it is moved to the middle, and a body that is still too large gets smaller.
+  // Says whether anything was made smaller.
+  function seat(lump) {
+    const R = room(lump.floor), ends = lump.parts.map((p) => { const r = reach(p)[0]; return [p.at[0] - r, p.at[0] + r]; }), lo = Math.min(...ends.map((e) => e[0])), hi = Math.max(...ends.map((e) => e[1]));
+    if (lo < R.lo[0] || hi > R.hi[0]) for (const p of [...lump.parts, ...lump.air, ...lump.marks, ...lump.loose]) p.at[0] -= (lo + hi) / 2;
+    let cut = false;
+    for (const p of lump.parts) p.size = p.size.map((v) => { if (v > MAX + 1e-9) cut = true; return Math.min(v, MAX); });
+    return cut;
+  }
   // Moves part i so that its middle comes as near to `to` as the room allows. side: -1 when the twin was grabbed.
   function move(lump, i, side, to) {
     const p = lump.parts[i], r = reach(p), R = room(lump.floor), at = [to[0], to[1], side * to[2]];
@@ -742,7 +751,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     return { list, box: [lo[0], lo[1], hi[0] - lo[0], hi[1] - lo[1]] };
   }
 
-  const api = { KINDS, MIN, MAX, MOST, SOFT, DOTS, LINES, FLAT, BODIES, bodyOf, become, turn, finish, ROUND, rimIds, rimOf, rim, rimLines, partner, tidy, flat, calm, turned, sketch, lines, sheet, WAYS, lies, blank, stand, called, NAME, mate, magnet, room, reach, twinned, fresh, seed, fromShape, single, toShape, copy, move, stretch, resize, add, remove, mirror, even, axisOf, around, join, encode, decode, history, skin, outline };
+  const api = { KINDS, MIN, MAX, MOST, SOFT, DOTS, LINES, FLAT, BODIES, bodyOf, become, turn, finish, ROUND, rimIds, rimOf, rim, rimLines, partner, tidy, flat, calm, turned, sketch, lines, sheet, WAYS, lies, blank, stand, called, NAME, mate, magnet, room, reach, twinned, fresh, seed, fromShape, seat, single, toShape, copy, move, stretch, resize, add, remove, mirror, even, axisOf, around, join, encode, decode, history, skin, outline };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WindTunnelClay = api;
 })(typeof window !== "undefined" ? window : this);

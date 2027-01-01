@@ -80,7 +80,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       clay_hint_part: "The chosen piece. The blue knobs stretch it, the white one moves it. To push it deeper, look at the clay from above or from the front.",
       clay_len: "Length", clay_hgt: "Height", clay_wid: "Width",
       clay_knob_c: "Move this piece (arrows, Page Up, Page Down)", clay_knob_x1: "Stretch to the front", clay_knob_x2: "Stretch to the back", clay_knob_y1: "Stretch down", clay_knob_y2: "Stretch up", clay_knob_z1: "Stretch to the far side", clay_knob_z2: "Stretch to the near side",
-      clay_full: "There is room for {n} shapes. Delete one to make another.", clay_most: "A shape can have up to {n} pieces.",
+      clay_cut: "The workshop has less room than the tunnel, so this shape is a little smaller than in the lesson.", clay_full: "There is room for {n} shapes. Delete one to make another.", clay_most: "A shape can have up to {n} pieces.",
       clay_big: "This shape shuts a large part of the tunnel. The walls squeeze the air, so the drag reads too high.",
       clay_copied: "Link copied. It holds the whole shape, so anyone who opens it can remodel it.",
       clay_got: "A shape from the link. It is now among your shapes, so you can remodel it.",
@@ -379,23 +379,6 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       ex_nose: "In front of the car the air almost stops, so the pressure is highest there. Over the roof it speeds up and the pressure drops.",
       ex_calm3: "Low Reynolds number: viscosity holds the flow close to the shape, so the wake is smooth.",
       ex_wild3: "A big, blunt obstacle in fast, thin air: the wake breaks into vortices of every size. In 3D they do not line up in a neat street, they tangle.",
-      ch6_guide: "<p>So far you have looked at a slice. Here the air can also go <strong>around the sides</strong>, and that changes a lot. Drag with a finger or the mouse to look around the tunnel.</p><ul><li><strong>Force and area:</strong> the wind pushes harder on whatever blocks more of it. The same body, turned side on, can feel more than twice the force.</li><li><strong>The ends of a wing:</strong> the air slips around them from high pressure to low pressure and rolls up into two vortices. Making lift always costs that.</li><li><strong>The slice</strong> is a sheet of coloured air you can slide through the tunnel. From the front it shows the vortices best.</li></ul>",
-      l3_now_wait: "measuring…", l3_now_cow: "choose the cow", l3_now_wing: "choose the wing", l3_now_geese: "choose the geese",
-      l3_now_curl: "set the colour to Vortices", l3_now_cut: "set the slice to Front",
-      l16_title: "A cow in the wind",
-      l16_brief: "The cow stands nose to the wind. Turn it so that the wind pushes it at least twice as hard. 1× is the push from the front. Wind and viscosity are locked.",
-      l16_goal: "A push of at least 2×",
-      l16_lesson: "<strong>The force of the wind grows with the area you put in its way.</strong> Side on, the cow blocks more than twice as much as nose first. That is why a crosswind shoves trucks and buses, and why a cyclist bends down.",
-      l17_title: "Vortices at the tips of a wing",
-      l17_brief: "Raise the nose of the wing so that it lifts. Then set the colour to Vortices and the slice to Front, and slide it to just behind the wing. You will see something the flat tunnel does not have.",
-      l17_goal: "Show the two vortices behind a lifting wing",
-      l17_now_at: "slide the slice to just behind the wing", l17_now_lift: "tilt the wing until it lifts",
-      l17_lesson: "<strong>A wing that lifts leaves two vortices behind.</strong> The pressure is higher below than above, so at the ends the air curls up and starts to spin. These vortices cost fuel. That is why airliners have bent wing tips, and why small planes keep their distance behind big ones.",
-      l18_title: "Why geese fly in a V",
-      l18_brief: "The leading goose leaves vortices at the tips of its wings. Set the colour to Vortices and the slice to Front, and slide it between the leader and the next pair. Compare the drag arrows of the birds too.",
-      l18_goal: "Look into the air behind the leader",
-      l18_now_at: "slide the slice between the leader and the next pair",
-      l18_lesson: "<strong>Every goose flies where the one in front has already set the air in motion.</strong> Just outside the vortex of a wing tip the air rises and carries the next bird a little. The leader has the hardest work, so geese take turns. Pelicans flying in formation were measured to spend 11 to 14% less energy.",
     },
 
     pl: {
@@ -465,7 +448,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       clay_hint_part: "Wybrana część. Niebieskie uchwyty ją rozciągają, biały przesuwa. Żeby przesunąć ją w głąb, spójrz na glinę z góry albo z przodu.",
       clay_len: "Długość", clay_hgt: "Wysokość", clay_wid: "Szerokość",
       clay_knob_c: "Przesuń tę część (strzałki, Page Up, Page Down)", clay_knob_x1: "Rozciągnij do przodu", clay_knob_x2: "Rozciągnij do tyłu", clay_knob_y1: "Rozciągnij w dół", clay_knob_y2: "Rozciągnij w górę", clay_knob_z1: "Rozciągnij w dalszą stronę", clay_knob_z2: "Rozciągnij w bliższą stronę",
-      clay_full: "Zmieści się {n} kształtów. Usuń jeden, żeby zrobić następny.", clay_most: "Kształt może mieć najwyżej {n} części.",
+      clay_cut: "W warsztacie jest mniej miejsca niż w tunelu, więc ten kształt jest trochę mniejszy niż w lekcji.", clay_full: "Zmieści się {n} kształtów. Usuń jeden, żeby zrobić następny.", clay_most: "Kształt może mieć najwyżej {n} części.",
       clay_big: "Ten kształt zasłania dużą część tunelu. Ściany ściskają powietrze, więc opór wychodzi za duży.",
       clay_copied: "Link skopiowany. Mieści się w nim cały kształt, więc każdy, kto go otworzy, może go przerobić.",
       clay_got: "Kształt z linku. Jest już na Twojej liście, więc możesz go przerobić.",
@@ -764,23 +747,6 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       ex_nose: "Przed autem powietrze prawie się zatrzymuje, więc ciśnienie jest tam największe. Nad dachem przyspiesza i ciśnienie spada.",
       ex_calm3: "Mała liczba Reynoldsa: lepkość trzyma przepływ blisko kształtu, więc ślad jest gładki.",
       ex_wild3: "Duża, kanciasta przeszkoda w szybkim i rzadkim powietrzu: ślad rozpada się na wiry każdej wielkości. W 3D nie ustawiają się w równą ścieżkę, tylko się plączą.",
-      ch6_guide: "<p>Do tej pory widać było przekrój. Tutaj powietrze może też ominąć kształt <strong>bokami</strong>, a to dużo zmienia. Przeciągnij palcem albo myszą, żeby rozejrzeć się po tunelu.</p><ul><li><strong>Siła i powierzchnia:</strong> wiatr mocniej pcha to, co bardziej mu zasłania drogę. To samo ciało ustawione bokiem może poczuć ponad dwa razy większą siłę.</li><li><strong>Końce skrzydła:</strong> powietrze przemyka się wokół nich z wysokiego ciśnienia do niskiego i zwija w dwa wiry. To stała cena siły nośnej.</li><li><strong>Przekrój</strong> to arkusz kolorowego powietrza, który przesuniesz przez cały tunel. Ustawiony z przodu najlepiej pokazuje wiry.</li></ul>",
-      l3_now_wait: "mierzę…", l3_now_cow: "wybierz krowę", l3_now_wing: "wybierz skrzydło", l3_now_geese: "wybierz klucz gęsi",
-      l3_now_curl: "ustaw kolor Wiry", l3_now_cut: "ustaw przekrój Z przodu",
-      l16_title: "Krowa na wietrze",
-      l16_brief: "Krowa stoi nosem do wiatru. Obróć ją tak, żeby wiatr pchał ją co najmniej dwa razy mocniej. 1× to pchnięcie od przodu. Prędkość i lepkość są zablokowane.",
-      l16_goal: "Pchnięcie co najmniej 2×",
-      l16_lesson: "<strong>Siła wiatru rośnie z powierzchnią, którą mu zasłaniasz.</strong> Bokiem krowa zasłania ponad dwa razy więcej niż nosem. Dlatego boczny wiatr spycha ciężarówki i autobusy, a kolarz pochyla się do przodu.",
-      l17_title: "Wiry na końcach skrzydła",
-      l17_brief: "Pochyl skrzydło nosem do góry, żeby unosiło. Potem ustaw kolor Wiry i przekrój Z przodu i przesuń go tuż za skrzydło. Zobaczysz coś, czego w płaskim tunelu nie ma.",
-      l17_goal: "Pokaż dwa wiry za skrzydłem, które unosi",
-      l17_now_at: "przesuń przekrój tuż za skrzydło", l17_now_lift: "pochyl skrzydło, żeby unosiło",
-      l17_lesson: "<strong>Skrzydło, które unosi, zostawia za sobą dwa wiry.</strong> Pod spodem ciśnienie jest większe niż na górze, więc na końcach powietrze zawija się w górę i zaczyna wirować. Te wiry kosztują paliwo. Dlatego samoloty pasażerskie mają zagięte końcówki skrzydeł, a małe trzymają odstęp za dużymi.",
-      l18_title: "Dlaczego gęsi lecą kluczem",
-      l18_brief: "Prowadząca gęś zostawia wiry na końcach skrzydeł. Ustaw kolor Wiry i przekrój Z przodu i przesuń go między prowadzącą a następną parę. Porównaj też strzałki oporu przy ptakach.",
-      l18_goal: "Zajrzyj w powietrze za prowadzącą",
-      l18_now_at: "przesuń przekrój między prowadzącą a następną parę",
-      l18_lesson: "<strong>Każda gęś leci tam, gdzie poprzednia już poruszyła powietrze.</strong> Tuż obok wiru z końca skrzydła powietrze płynie w górę i trochę niesie następnego ptaka. Najciężej ma prowadząca, więc gęsi się zmieniają. U pelikanów lecących w kluczu zmierzono o 11 do 14% mniejszy wydatek energii.",
     },
   };
 
@@ -791,7 +757,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       <ul class="icon-list">
         <li>${ic("sandbox")}<span><strong>Sandbox</strong>: play freely with shapes and wind.</span></li>
         <li>${ic("quiz")}<span><strong>Guess the flow</strong>: predict what the air will do and score points, in the 2D or the 3D tunnel.</span></li>
-        <li>${ic("academy")}<span><strong>Academy</strong>: a course in aerodynamics, step by step. 32 lessons with a probe, measurements and tests, then 4 short tasks.</span></li>
+        <li>${ic("academy")}<span><strong>Academy</strong>: a course in aerodynamics, step by step. 45 lessons with a probe, measurements and tests, the last 13 of them in the 3D tunnel.</span></li>
         <li>${ic("cube")}<span><strong>3D</strong> (beta): a car, a truck, two planes, a skein of geese, a crazy cow and other shapes, or your own one of clay in a whole tunnel of air.</span></li>
       </ul>
       <h3>What to do</h3>
@@ -841,7 +807,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       <ul class="icon-list">
         <li>${ic("sandbox")}<span><strong>Piaskownica</strong>: swobodna zabawa kształtem i wiatrem.</span></li>
         <li>${ic("quiz")}<span><strong>Zgadnij</strong>: przewiduj, co zrobi powietrze, i zdobywaj punkty, w tunelu 2D albo 3D.</span></li>
-        <li>${ic("academy")}<span><strong>Akademia</strong>: kurs aerodynamiki krok po kroku. 32 lekcje z sondą, pomiarami i testami, a potem 4 krótkie zadania.</span></li>
+        <li>${ic("academy")}<span><strong>Akademia</strong>: kurs aerodynamiki krok po kroku. 45 lekcji z sondą, pomiarami i testami, ostatnie 13 w tunelu 3D.</span></li>
         <li>${ic("cube")}<span><strong>3D</strong> (beta): auto, ciężarówka, dwa samoloty, klucz gęsi, szalona krowa i inne kształty albo Twój własny z gliny w całym tunelu powietrza.</span></li>
       </ul>
       <h3>Co robić</h3>

@@ -594,7 +594,7 @@ input[type="range"]:active::-webkit-slider-thumb { border-width: 5.5px; }
 .desk.is-single { grid-template-columns: minmax(0, 1fr); }
 .desk__in { display: grid; gap: 13px; min-width: 0; } .desk__in .slider { margin-top: 0; }
 .desk__out { min-width: 0; }
-.desk__tip { display: none; margin-top: 10px; font-size: 0.8rem; color: var(--faint); } @media (hover: hover) { .desk__tip { display: block; } }
+.desk__tip { display: none; margin-top: 10px; font-size: 0.8rem; color: var(--faint); } .desk__tip.is-always { display: block; } @media (hover: hover) { .desk__tip { display: block; } }
 .desk__row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .desk .slider output { white-space: nowrap; }
 .tiles { display: flex; flex-wrap: wrap; gap: 12px 30px; }
@@ -629,6 +629,9 @@ input[type="range"]:active::-webkit-slider-thumb { border-width: 5.5px; }
 .strip-tag--low { top: calc(50% + 9px); }
 .probe-tag { position: absolute; left: 0; top: 0; padding: 3px 10px; border-radius: 99px; background: var(--veil); border: 1px solid var(--line-2); color: var(--text); font-size: 0.86rem; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; transform: translate(-50%, -100%); }
 .probe-tag.is-under { transform: translate(-50%, 0); }
+.probe-ring { position: absolute; left: 0; top: 0; width: 44px; height: 44px; margin: -22px 0 0 -22px; padding: 0; border: 0; border-radius: 50%; background: none; touch-action: none; cursor: grab; } .probe-ring[hidden] { display: none; } .probe-ring:active { cursor: grabbing; }
+.probe-ring::before { content: ""; position: absolute; inset: 10px; border-radius: 50%; border: 2.5px solid var(--text); background: radial-gradient(circle, var(--text) 0 2.6px, transparent 3.2px); box-shadow: 0 0 0 2px var(--veil), inset 0 0 0 2px var(--veil); transition: inset .12s; } .probe-ring:hover::before { inset: 8px; } .probe-ring:focus-visible { outline-offset: -6px; }
+.tips3 { position: absolute; inset: 0; overflow: hidden; pointer-events: none; } .tips3 span { position: absolute; left: 0; top: 0; padding: 1px 7px; border-radius: 99px; background: var(--veil); color: var(--text); font-size: 0.76rem; font-weight: 600; white-space: nowrap; } .tips3[hidden], .tips3 span[hidden] { display: none; }
 [data-lesson="lesson"] .controls, [data-lesson="test"] .controls, [data-lesson="lesson"] .gauges, [data-lesson="test"] .gauges, [data-lesson="lesson"] #btn-forces, [data-lesson="test"] #btn-forces, [data-mode="academy"] #btn-move { display: none; }
 [data-lesson="test"] .view { cursor: default; }
 

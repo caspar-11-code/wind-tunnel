@@ -462,8 +462,9 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       forget(); sizeUp(); dirtyView = true;
       lastAir = performance.now(); mold.cost = a.cost + lastAir - t0;
     }
-    // Wheels roll, the propeller and the engines work, unless the visitor has stopped them. In questions and tasks they always work.
-    const works = () => !!own || ctl.works;
+    // Wheels roll, the propeller and the engines work, unless the visitor has stopped them. In questions and tasks they always work,
+    // in a lesson as the lesson says.
+    const works = () => (own ? !own.lab || own.lab.works !== false : ctl.works);
     // Turns the picture by the way the air has gone. A wheel rolls exactly as fast as the road; a propeller and a fan are far too
     // quick to be seen, so they are shown slower.
     const SLOW = { prop: 12, jet: 7 };
@@ -491,7 +492,15 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       glide = null;
       cam.to = to.map((v, i) => clamp(v - (dx * c.x[i] - dy * c.y[i]) * c.unit, 0, i ? 1 : 2)); dirtyView = true;
     }
-    const goHome = () => { glide = null; if (mold.on) { glideTo({ ...HOME, ...closeUp() }); return; } Object.assign(cam, HOME, { to: null }, T.SHAPES[ctl.shape].view); dirtyView = true; };      // a shape may have a view of its own
+    // Where a place of the tunnel (in its heights) is in the picture, in CSS pixels, and which place of the slice lies under a pixel of the page.
+    function onPage(p) { const c = camera(cssW, cssH), q = [0, 1, 3].map((r) => c.vp[r] * p[0] + c.vp[4 + r] * p[1] + c.vp[8 + r] * p[2] + c.vp[12 + r]); return [(q[0] / q[2] + 1) / 2 * cssW, (1 - q[1] / q[2]) / 2 * cssH]; }
+    function onSlice(x, y) {
+      const a = { side: 2, top: 1, front: 0 }[ctl.cut]; if (a === undefined) return null;
+      const r = canvas.getBoundingClientRect(), c = camera(r.width, r.height), dx = (x - r.left - r.width / 2) * c.unit, dy = (y - r.top - r.height / 2) * c.unit, d = c.to.map((v, i) => v + c.x[i] * dx - c.y[i] * dy - c.eye[i]);
+      const level = ctl.at / 100 * (a ? 1 : 2), k = (level - c.eye[a]) / d[a];
+      return k > 0 && Number.isFinite(k) ? c.eye.map((v, i) => (i === a ? level : v + k * d[i])) : null;
+    }
+    const goHome = () => { glide = null; if (mold.on) { glideTo({ ...HOME, ...closeUp() }); return; } Object.assign(cam, HOME, { to: null }, T.SHAPES[ctl.shape].view, own && own.home); dirtyView = true; };      // a shape may have a view of its own
 
     // The camera on its way to another place, a third of a second long.
     function glideTo(o) {
@@ -635,11 +644,11 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       if (!p) return;
       hands.delete(e.pointerId);
       if (!hands.size) canvas.dataset.cur = "grab";
-      if (p.clay) { if (up) shop.drop(); else shop.cancel(); } else if (up && !p.two && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 6) shop.tapAway();
+      if (p.clay) { if (up) shop.drop(); else shop.cancel(); } else if (up && !p.two && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 6) { if (own && own.lab && own.lab.tap) own.lab.tap(e.clientX, e.clientY); else shop.tapAway(); }
     };
     canvas.addEventListener("pointerup", release, alive);
     canvas.addEventListener("pointercancel", release, alive);
-    canvas.addEventListener("dblclick", (e) => { if (!shop.over(e)) goHome(); }, alive);
+    canvas.addEventListener("dblclick", (e) => { if (!(own && own.lab && own.lab.tap) && !shop.over(e)) goHome(); }, alive);
     canvas.addEventListener("wheel", (e) => { e.preventDefault(); zoom(Math.exp(-clamp(e.deltaY * (e.deltaMode ? 30 : 1), -120, 120) * 0.0016)); }, { passive: false, signal: life.signal });
     canvas.dataset.cur = "grab";
 
@@ -804,16 +813,19 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       c.setPipeline(pSmoke); c.setBindGroup(0, smokeGroup); c.dispatchWorkgroups(Math.ceil(Math.max(n, swept) * points / 64)); c.end();
       resetSmoke = false; swept = n; owed -= dist;
     }
-    // drag and lift as flat arrows, laid over the picture
+    // drag and lift as flat arrows, laid over the picture; tips: where the last ones ended, for the names beside them
+    let tips = [];
     function arrowData(c) {
-      const f = settled() && force, out = [];
-      if (!f || !host.forces) return out;
+      const f = settled() && force, out = [], lab = own && own.lab;
+      tips = [];
+      if (lab ? !lab.arrows : !f || !host.forces) return out;
       const W = canvas.width, H = canvas.height, dpr = W / canvas.clientWidth, b = body.box, h = 1 / g.n, from = [(b.x0 + b.x1 + 1) / 2 * h, (b.y0 + b.y1 + 1) / 2 * h, (b.z0 + b.z1 + 1) / 2 * h];
       const at = (p) => { const q = [0, 1, 2, 3].map((r) => c.vp[r] * p[0] + c.vp[4 + r] * p[1] + c.vp[8 + r] * p[2] + c.vp[12 + r]); return [(q[0] / q[3] + 1) / 2 * W, (1 - q[1] / q[3]) / 2 * H]; };
       const put = (list, col) => { for (const p of list) out.push(p[0] / W * 2 - 1, 1 - p[1] / H * 2, ...col); };
       const arrow = (dir, len, hex, halo) => {
         const A = at(from), Z = at(from.map((v, i) => v + dir[i] * len)), dx = Z[0] - A[0], dy = Z[1] - A[1], L = Math.hypot(dx, dy);
         if (L < 6 * dpr) return;
+        tips.push([Z[0] / dpr, Z[1] / dpr, dx / L, dy / L]);
         const x = dx / L, y = dy / L, head = Math.min(13 * dpr, L * 0.6);
         for (const [grow, col] of [[2.4 * dpr, halo], [0, [...hexRgb(hex), 1]]]) {
           const w = 2.4 * dpr + grow, hw = 7.5 * dpr + grow * 1.6, s = [A[0] - x * grow, A[1] - y * grow], n = [Z[0] - x * (head + grow * 0.4), Z[1] - y * (head + grow * 0.4)], tip = [Z[0] + x * grow * 1.6, Z[1] + y * grow * 1.6];
@@ -822,6 +834,10 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
         }
       };
       const halo = host.theme === "dark" ? [0.03, 0.05, 0.09, 0.8] : [1, 1, 1, 0.9];
+      if (lab) {                                                // a lesson says itself what to draw: [direction, length, colour, name]
+        for (const [dir, len, col, name] of lab.arrows()) { const k = tips.length; arrow(dir, len, host.pal[col], halo); if (tips.length > k) tips[k].push(name); }
+        return out;
+      }
       const s = T.SHAPES[ctl.shape], each = places, whole = from.slice();
       if (each) {                                               // several bodies: an arrow for each, in the same measure
         each.forEach((c, k) => { from.splice(0, 3, c[0], c.length > 2 ? c[2] : whole[1], c[1]); arrow([1, 0, 0], clamp(f[3 + 2 * k] * each.length * (s.arrow || 0.3), 0, 0.75), host.pal.drag, halo); });
@@ -857,6 +873,31 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       if (a.length) { dev.queue.writeBuffer(arrows, 0, new Float32Array(a)); p.setPipeline(pFlat); p.setVertexBuffer(0, arrows); p.draw(a.length / 6); }
       p.end();
     }
+    // The probe of a lesson: the air at one place, read from the card's own small picture of the speed and the pressure.
+    // Four cells each way, the near ones weigh more: that also evens out the small check pattern of the pressure. Cells of the body are left out.
+    let feeler = null, feeling = false, feltB = null;
+    const half2 = (h) => { const e = h >> 10 & 31, m = h & 1023; return (h & 0x8000 ? -1 : 1) * (e === 31 ? (m ? NaN : Infinity) : e ? (1 + m / 1024) * 2 ** (e - 15) : m * 2 ** -24); };
+    function feel(enc) {
+      const size = [g.nx, g.ny, g.nz], at = feeler.at, q = at.map((v) => v * g.n - 0.5), c = q.map((v, a) => clamp(Math.floor(v) - 1, 0, size[a] - 4)), who = sim, { mask } = body, grid = g, to = feeler;
+      if (!feltB) feltB = dev.createBuffer({ size: 4096, usage: B.MAP_READ | B.COPY_DST });
+      enc.copyTextureToBuffer({ texture: sim.air, origin: c }, { buffer: feltB, bytesPerRow: 256, rowsPerImage: 4 }, [4, 4, 4]);
+      feeling = true;
+      return async () => {
+        try {
+          await feltB.mapAsync(GPUMapMode.READ);
+          const raw = new Uint16Array(feltB.getMappedRange().slice(0)); feltB.unmap();
+          if (who !== sim || to !== feeler) return;
+          const cell = at.map((v, a) => clamp(Math.floor(v * grid.n), 0, size[a] - 1)), solid = !!(mask[cell[0] + grid.nx * (cell[1] + grid.ny * cell[2])] & T.SOLID), sum = [0, 0, 0, 0]; let all = 0;
+          for (let k = 0; k < 64; k++) {
+            const o = [k & 3, k >> 2 & 3, k >> 4], w = o.reduce((s, b, a) => s * Math.max(0, 1 - Math.abs(q[a] - c[a] - b) / 2), 1);
+            if (mask[c[0] + o[0] + grid.nx * (c[1] + o[1] + grid.ny * (c[2] + o[2]))] & T.SOLID) continue;
+            for (let a = 0; a < 4; a++) sum[a] += w * half2(raw[128 * (o[1] + 4 * o[2]) + 4 * o[0] + a]);
+            all += w;
+          }
+          to.say(solid || all < 1e-6 ? null : sum.map((v) => v / all), blown());
+        } catch { /* the card is gone or the grid was changed */ } finally { feeling = false; }
+      };
+    }
     function measure(enc) {
       // While the birds change places their cells jump, and each jump would count as a blow: the arrows wait until the air is calm.
       if (reading || (calmFrom && (sim.steps - calmFrom) * sim.u0 / g.n < 0.8)) return null;
@@ -870,6 +911,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
         if (!f.every(Number.isFinite)) { restart(); host.announce(t("a_unstable")); return; }
         if (body.jet) f[0] += body.thrust;                      // the engines push the aeroplane: without that push, what the air holds it back with
         force = force && settled() && force.length === f.length ? force.map((v, i) => v + 0.12 * (f[i] - v)) : f;
+        if (own && own.lab && own.lab.meter && !dirtyShape) own.lab.meter(f, blown(), body);
         if (settled()) mean = mean && mean.f.length === f.length ? { k: mean.k + 1, f: mean.f.map((v, i) => v + (f[i] - v) / (mean.k + 1)) } : { k: 1, f };
       } catch { /* the grid was changed in the meantime */ } finally { reading = false; }
     }
@@ -913,7 +955,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       if (!run && !dirtyView) { readings(now); return; }
       dirtyView = false; frames++; sway(now);
       const enc = dev.createCommandEncoder();
-      let read = null;
+      let read = null, felt = null;
       if (run) {
         const dist = perFrame * sim.u0 / g.n;
         sim.advance(enc, perFrame);
@@ -921,6 +963,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
         smokeStep(enc, dist);
         shift = (shift + dist) % 0.1; roll(dist);
         if (frames % 3 === 0) read = measure(enc);
+        if (feeler && !feeling && !dirtyShape) felt = feel(enc);
       } else {
         sim.picture(enc);
         if (resetSmoke) smokeStep(enc, 0);
@@ -930,6 +973,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       const sent = performance.now();
       dev.queue.submit([enc.finish()]);
       if (read) take(read, sim);
+      if (felt) felt();
       inflight++;
       dev.queue.onSubmittedWorkDone().then(() => {
         inflight--;
@@ -950,10 +994,21 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       if (floor !== !!T.SHAPES[ctl.shape].floor && !(view && view.to)) cam.to = null;
       aim = null; freshAir = dirtyShape = true; forget(); syncUI();
     }
-    // Shows a scene; the visitor's own settings are put aside until back().
-    function show(o, view) {
+    // Shows a scene; the visitor's own settings are put aside until back(). lab: the hooks of a lesson (lab3.js): works, whether wheels and
+    // engines run; meter(forces, blown, body) with every measurement; tap(x, y), a click on the picture; arrows(), what to draw on it.
+    function show(o, view, lab) {
       if (!own) own = { set: Object.fromEntries(KEEP.map((k) => [k, ctl[k]])), cam: { ...cam } };
+      own.lab = lab || null; own.home = lab ? view : null; feeler = null;
       settle({ pitch: 0, yaw: 0, cut: "side", at: 50, ...o }, view);
+    }
+    // Changes a part of the scene and leaves the camera and the air as they are. again: the shape or its engines are others under the same name.
+    function tune(o, again) {
+      if (!own) return;
+      let body = !!again, wind = false;
+      for (const k in o) { if (ctl[k] === o[k]) continue; ctl[k] = o[k]; if (k === "shape" || k === "pitch" || k === "yaw") body = true; else if (k === "speed" || k === "visc") wind = true; }
+      if (body) dirtyShape = true;
+      if (wind && sim && !busy) { flow(); forget(); }
+      dirtyView = true;
     }
     // the slice the visitor would get from the buttons, or one at an exact place
     function slice(cut, at) { ctl.cut = cut; ctl.at = at || (cut === "front" ? 52 : cut === "top" && T.SHAPES[ctl.shape].floor ? 12 : 50); dirtyView = true; syncUI(); }
@@ -967,7 +1022,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       }
       if (active) syncUI();
     }
-    function back() { if (own) { const o = own; own = null; settle(o.set, o.cam); } }
+    function back() { if (own) { const o = own; own = null; feeler = null; settle(o.set, o.cam); } }
     // What a scene has measured: the air that has passed since the last change (in heights of the tunnel), and the mean forces after it settled.
     function state() {
       return {
@@ -979,7 +1034,9 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
 
     /* ---------------- what app.js uses ---------------- */
     const api = {
-      frame, restart, goHome, show, back, state, slice, tame, rescale, turnTo(yaw) { aim = yaw; },
+      frame, restart, goHome, show, tune, back, state, slice, tame, rescale, onPage, onSlice, turnTo(yaw) { aim = yaw; }, get tips() { return tips; }, get blown() { return sim && !dirtyShape && !busy ? blown() : 0; },
+      // the probe at a place of the tunnel in its heights; say([vx, vy, vz, pressure] or null inside the body, blown). null takes it away
+      feel(at, say) { feeler = at ? { at, say } : null; },
       enter() { active = true; dirtyView = true; lastFrame = performance.now(); spoken = ""; syncUI(); },
       leave() { shop.stop(true); active = false; hands.clear(); if (own) back(); },
       get shop() { return shop; },

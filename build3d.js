@@ -686,6 +686,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       get on() { return !!open; }, get busy() { return !!grab; }, get adding() { return adding; }, get sel() { return open ? sel : -1; }, get lump() { return lump; }, get list() { return list; }, get sheet() { return sheet; }, get body() { return body; },
       get rimming() { return rimming; }, get rim() { return rim; }, get both() { return both; }, get models() { return models; },
       down, drag, drop, cancel, yields, place, start, stop, undo, redo, receive, ui, make: () => make(K.fresh(), null),
+      // a copy of a shape from a lesson, h: how many metres one height of the tunnel stands for, pitch: how it was turned there
+      take(key, h, pitch) { if (open) stop(true); const l = K.fromShape(key), cut = K.seat(l); if (!make(l, false)) return false; const e = open; Object.assign(e, scaled(h)); sized = true; if (pitch) { env.ctl.pitch = pitch; env.reload(); } save(); env.rescaled(); ui(); if (cut) say(t("clay_cut")); return true; },
       // How large the visitor's own shapes are in reality. long: the length in metres, len: the same in heights of the tunnel.
       scaleOf(key) { const e = entry(key), O = host.scales.OWN; return e ? { h: e.h || O.h, top: e.top || O.top / 3.6 } : models.scaleOf(key); },
       setLong(key, long, len) { const e = entry(key); if (!e) { models.setLong(key, long, len); return; } Object.assign(e, scaled(long / len, e.top)); if (e === open) sized = true; save(); env.rescaled(); },

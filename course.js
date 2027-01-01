@@ -26,13 +26,16 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
   // A car on the road: what the air costs. v in km/h; a car with Cd 0.3 and a front of 2.2 m².
   const CAR = { cd: 0.3, area: 2.2 };
-  function carCost(kmh) { const v = kmh / 3.6, force = 0.5 * AIR * v * v * CAR.cd * CAR.area; return { force, power: force * v, per100: force * 1e5 / 3.6e6 }; }
+  function carCost(kmh, cd = CAR.cd) { const v = kmh / 3.6, force = 0.5 * AIR * v * v * cd * CAR.area; return { force, power: force * v, per100: force * 1e5 / 3.6e6 }; }
   const WIRE = 0.005;                                         // the wire of lesson 4.2: 5 mm
   const wing = (a, o) => ["wing", { a, ...o }], TALL = 1640;  // the air of chapters 5 and 6: for a wing of 0.6 of the height it is Re 1000, whatever its angle
   const fly = (a, o) => ({ body: wing(a, o), wind: 0.06, tall: TALL });
   const ld = (g) => g.lift / g.whole;
   // the plane of lesson 6.5: kg, m², and the largest lift coefficient with flaps and without
   const PLANE = { mass: 1100, area: 16, flaps: 1.6, clean: 1.2 }, needs = (kmh) => 2 * PLANE.mass * 9.81 / (AIR * PLANE.area * (kmh / 3.6) ** 2);
+  // chapters 7 to 9: directions in the 3D tunnel, an arrow that stays in the picture, spans in metres (the last one: from wall to wall), the cow from the front
+  const AHEAD = [1, 0, 0], BACK = [-1, 0, 0], UP = [0, 1, 0], DOWN = [0, -1, 0], clamp = (v, a, b) => Math.min(b, Math.max(a, v)), size = (v) => (Number.isFinite(v) ? clamp(v, 0, 0.75) : 0);
+  const SPAN = [1.2, 1.8, 2.4, 3, 4], COW = 0.065;
   const PLATE = 0.12;                                         // the plate of lesson 3.4 in heights of the tunnel; it stands for one metre
 
   /* knobs: what can be changed: { from, to, step, v: at the start, say: how to write it }.
@@ -241,7 +244,120 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       parts: [{ see: (b) => needs(b.v.kmh) <= PLANE.flaps && needs(b.v.kmh - 2) > PLANE.flaps, now: "need", keep: (b) => b.v.kmh }, { num: { v: 110, by: 2, unit: "km/h", traps: [[30.6, "t1"], [127, "t2"]] } }],
       told: ([v]) => ({ v }),
       solve: [(b) => b.set("kmh", 96), 110] },
+
+    /* ---------- 7. The third dimension (the 3D tunnel, see lab3.js) ---------- */
+    // d3: the scene of view3d.js; scene(v): what of it depends on the controls; probe: its place [along, up, across]; note: the name under which
+    // a settled setting is remembered; take: the point of the chart it gives; arrows: what is drawn, [direction, length, colour, name].
+    { id: "7.1", look: "speed", wind: 10, guess: [3, 2], d3: { shape: "cow", speed: 88, visc: 22, cut: "top", at: 20 }, view: { yaw: -40, pitch: 30, zoom: 1.1 },
+      knobs: { yaw: { from: 0, to: 180, step: 5, v: 0, say: "turned" } },
+      scene: (v) => ({ yaw: v.yaw }), note: (v) => String(v.yaw),
+      arrows: (b) => [[AHEAD, size(b.gauge().push * 4), "drag", "f_push"]],
+      live: (b) => [["pushes", b.ready() ? cow(b) : NaN, "times"], ["areas", b.ready() ? broad(b) : NaN, "times"]],
+      parts: [{ see: (b) => b.ready() && shown(cow(b), 1) >= 2, now: "pushes", keep: (b) => [b.v.yaw, cow(b), broad(b)] }, { num: { v: 660, by: 15, unit: "N", traps: [[330, "t1"], [264, "t2"], [165, "t3"]] } }],
+      told: ([x], f) => x && { a: x[0] + "°", x: f.num(x[1], 1), y: f.num(x[2], 1) },
+      solve: [(b) => b.set("yaw", 90), 660] },
+    { id: "7.2", look: "curl", wind: 200 / 3.6, guess: [3, 1], d3: { shape: "wing", speed: 88, visc: 30, cut: "front" }, view: { yaw: -48, pitch: 14, zoom: 1.2, to: [0.95, 0.48, 0.5] }, probe: { at: [1.2, 0.72, 0.5] }, show: ["rise"],
+      knobs: { angle: { from: 0, to: 14, step: 2, v: 10, say: "deg" }, at: { from: 46, to: 90, step: 1, v: 60, say: "behind" } },
+      scene: (v) => ({ pitch: v.angle, at: v.at }),
+      arrows: (b) => [[UP, size(b.gauge().lift * 0.3), "lift", "f_lift"]],
+      parts: [{ see: (b) => b.sure() && shown(b.spot.vy) >= 0.08, now: "rise" }, { see: (b) => b.sure() && shown(b.spot.vy) <= -0.08, now: "rise" }, { num: { v: 8.3, by: 0.2, unit: "km", traps: [[500, "t1"], [0.139, "t2"], [4.17, "t3"]] } }],
+      solve: [(b) => b.look([1.2, 0.48, 0.13]), (b) => b.look([1.2, 0.54, 0.25]), 8.3] },
+    { id: "7.3", look: "pressure", wind: 100 / 3.6, guess: [3, 0], d3: { pitch: 16, speed: 88, visc: 15, cut: "front", at: 62 }, view: { yaw: -42, pitch: 24, zoom: 1.1 }, clay: { h: 4 },
+      knobs: { span: { from: 0, to: 4, step: 1, v: 0, say: "span" } }, chart: { x: "span", y: "ld", min: 0.8, max: 4.2, ticks: SPAN, high: 2.5 },
+      scene: (v) => ({ shape: "c_wing:" + v.span }), note: (v) => String(v.span), take: (b) => [SPAN[b.v.span], Math.max(0, b.gauge().ld)],
+      arrows: (b) => [[UP, size(b.gauge().lift * 0.12), "lift", "f_lift"], [AHEAD, size(b.gauge().cd * 0.12), "drag", "f_drag"]],
+      live: (b) => [["lift", b.ready() ? b.gauge().lift * b.gauge().area / (0.4 * Math.min(1, [0.3, 0.45, 0.6, 0.75, 1.1][b.v.span])) : NaN, "cl"], ["ld", b.ready() ? b.gauge().ld : NaN, "one"]],
+      parts: [{ see: (b) => longer(b) !== null && shown(longer(b), 1) >= 1.5, now: "points", keep: (b) => [b.notes[0].ld, b.notes[4].ld, longer(b)] }, { num: { v: 30, by: 0.5, unit: "", traps: [[3.06, "t1"], [0.033, "t2"]] } }],
+      told: ([x], f) => x && { a: f.num(x[0], 1), b: f.num(x[1], 1), x: f.num(x[2], 1) },
+      solve: [() => [0, 4], 30] },
+    { id: "7.4", look: "curl", wind: 60 / 3.6, guess: [3, 2], d3: { shape: "geese", speed: 88, visc: 30, cut: "front" }, view: { yaw: -40, pitch: 24, zoom: 1.5, to: [0.68, 0.47, 0.5] }, probe: { at: [0.48, 0.66, 0.5] }, show: ["rise"],
+      knobs: { at: { from: 20, to: 44, step: 1, v: 24, say: "behind" } },
+      scene: (v) => ({ at: v.at }),
+      live: (b) => [["others", b.ready() && b.gauge().each.length > 1 ? b.gauge().each.slice(1).reduce((s, v) => s + v, 0) / (b.gauge().each.length - 1) / b.gauge().each[0] : NaN, "pct"]],
+      parts: [{ see: (b) => b.sure() && b.v.at <= 28 && Math.abs(b.spot.at[2] - 0.5) >= 0.11 && Math.abs(b.spot.at[2] - 0.5) <= 0.25 && shown(b.spot.vy) >= 0.05, now: "rise" }, { see: (b) => b.sure() && b.v.at <= 28 && Math.abs(b.spot.at[2] - 0.5) <= 0.1 && shown(b.spot.vy) <= -0.03, now: "rise" }, { num: { v: 2.4, by: 0.1, unit: "t", traps: [[48, "t1"], [0.3, "t2"], [24, "t3"]] } }],
+      solve: [(b) => b.look([0.48, 0.545, 0.34]), (b) => b.look([0.48, 0.52, 0.43]), 2.4] },
+
+    /* ---------- 8. Propulsion ---------- */
+    { id: "8.1", look: "speed", guess: [3, 1], d3: { shape: "plane", speed: 88, visc: 22, cut: "none" }, view: { yaw: -20, pitch: 12, zoom: 1.05 },
+      knobs: { thrust: { from: 0, to: 2200, step: 50, v: 600, say: "newton" }, kmh: { from: 100, to: 220, step: 5, v: 150, say: "kmh" } },
+      scene: (v) => ({ pitch: Math.round(clamp((flight(v).cl - 0.2) / 0.09, 0, 14)) }),
+      arrows: (b) => { const o = flight(b.v); return [[UP, 0.3 * o.lift / o.weight, "lift", "f_lift"], [DOWN, 0.3, "ring", "f_weight"], [AHEAD, size(1.5 * o.drag / o.weight), "drag", "f_drag5"], [BACK, size(1.5 * b.v.thrust / o.weight), "move", "f_thrust5"]]; },
+      live: (b) => { const o = flight(b.v); return [["climb", o.climb, "ms1"], ["force", o.drag, "N10"], ["carry", o.lift, "N10"]]; },
+      parts: [{ see: (b) => b.v.kmh >= 180 && Math.abs(b.v.thrust - flight(b.v).drag) <= 35, now: "climb", keep: (b) => [b.v.kmh, b.v.thrust] }, { see: (b) => shown(flight(b.v).climb, 1) >= 3, now: "climb", keep: (b) => [b.v.thrust, flight(b.v)] }, { see: (b) => b.v.thrust === 0 && shown(flight(b.v).climb, 1) >= -3.5, now: "climb", keep: (b) => [b.v.kmh, flight(b.v)] }, { num: { v: 3, by: 0.1, unit: "m/s", traps: [[0.075, "t1"], [6.6, "t2"]] } }],
+      told: ([x, y, z], f) => x && y && z && { a: x[0], t: x[1], l: f.big(Math.round(y[1].lift / 10) * 10), w: f.big(Math.round(y[1].weight / 10) * 10), c: f.num(y[1].climb, 1), g: z[0], s: f.num(-z[1].climb, 1) },
+      solve: [(b) => { b.set("kmh", 180); b.set("thrust", 1050); }, (b) => { b.set("kmh", 140); b.set("thrust", 2000); }, (b) => { b.set("kmh", 130); b.set("thrust", 0); }, 3] },
+    { id: "8.2", look: "speed", wind: 38, guess: [3, 1], d3: { shape: "c_fan", speed: 88, visc: 15, cut: "side", at: 50 }, view: { yaw: -24, pitch: 14, zoom: 1.35, to: [0.78, 0.5, 0.5] }, probe: { at: [0.4, 0.5, 0.5] }, show: ["v"],
+      knobs: { pull: { from: 0, to: 2, step: 0.1, v: 0.5, say: "propel" } },
+      scene: (v) => ({ pull: v.pull, works: v.pull > 0 }),
+      arrows: (b) => [[BACK, size(b.v.pull * 0.2), "move", "f_thrust"]],
+      live: (b) => [["theory", Math.sqrt(1 + b.v.pull), "winds"]],
+      parts: [{ see: (b) => b.sure() && b.spot.at[0] > 0.64 && shown(b.spot.v) >= 1.5, now: "v", keep: (b) => [b.v.pull, b.spot.v] }, { see: (b) => b.sure() && b.v.pull === 0 && b.spot.at[0] > 0.64 && Math.abs(b.spot.at[1] - 0.5) < 0.13 && shown(b.spot.v) >= 0.9 && shown(b.spot.v) <= 1.1, now: "v" }, { num: { v: 2400, by: 30, unit: "N", traps: [[8480, "t1"], [6080, "t2"], [15, "t3"]] } }],
+      told: ([x], f) => x && { x: f.num(x[1], 2), y: f.num(Math.sqrt(1 + x[0]), 2) },
+      solve: [(b) => { b.set("pull", 1.6); b.look([0.74, 0.59, 0.5]); }, (b) => b.set("pull", 0), 2400] },
+    { id: "8.3", look: "speed", wind: 80, guess: [3, 1], d3: { shape: "c_engine", speed: 88, visc: 15, cut: "side", at: 50 }, view: { yaw: -30, pitch: 14, zoom: 1.35, to: [0.74, 0.5, 0.5] }, probe: { at: [0.28, 0.5, 0.5] }, show: ["v"],
+      knobs: { blow: { from: 1, to: 2.2, step: 0.1, v: 1.4, say: "blow" } },
+      scene: (v) => ({ blow: v.blow }),
+      arrows: (b) => [[BACK, size(b.v.blow * (b.v.blow - 1) * 0.15), "move", "f_thrust"]],
+      live: (b) => [["flows", jetOf(b.v.blow).mass, "kgs"], ["thrust", jetOf(b.v.blow).thrust / 1000, "kN"]],
+      parts: [{ see: (b) => b.sure() && b.spot.at[0] < 0.46 && shown(b.spot.v) >= 1.2, now: "v" }, { see: (b) => b.sure() && b.spot.at[0] > 0.73 && shown(b.spot.v) >= 2, now: "v", keep: (b) => [b.spot.v, jetOf(b.v.blow).thrust / 1000] }, { num: { v: 98, by: 1, unit: "kN", traps: [[126, "t1"], [28, "t2"], [98000, "t3"]] } }],
+      told: ([, x], f) => x && { x: f.num(x[0], 1), y: f.num(x[1], 0) },
+      solve: [(b) => { b.set("blow", 2.2); b.look([0.425, 0.5, 0.5]); }, (b) => { b.set("blow", 2.2); b.look([0.82, 0.5, 0.5]); }, 98] },
+    { id: "8.4", look: "speed", guess: [3, 0], d3: { speed: 88, visc: 22, cut: "none" }, view: { yaw: -22, pitch: 12, zoom: 1 },
+      knobs: { mass: { from: 1, to: 80, step: 1, v: 70, say: "tons" }, ld: { from: 4, to: 60, step: 1, v: 10, say: "int" } },
+      scene: (v) => (v.mass < 5 ? { shape: "plane", pitch: 6 } : { shape: "jet", pitch: 8 }),
+      arrows: (b) => [[UP, 0.3, "lift", "f_lift"], [DOWN, 0.3, "ring", "f_weight"], [AHEAD, size(1.5 / b.v.ld), "drag", "f_drag5"], [BACK, size(1.5 / b.v.ld), "move", "f_thrust5"]],
+      live: (b) => [["weighs", b.v.mass * 9.81, "kN"], ["needed", b.v.mass * 9.81 / b.v.ld, "kN1"]],
+      parts: [{ see: (b) => b.v.mass === 60 && shown(b.v.mass * 9.81 / b.v.ld, 1) <= 36, now: "needed", keep: (b) => b.v.ld }, { num: { v: 98, by: 2, unit: "N", traps: [[10, "t1"], [4905, "t2"], [245250, "t3"]] } }],
+      told: ([x]) => x && { x }, solve: [(b) => { b.set("mass", 60); b.set("ld", 17); }, 98] },
+
+    /* ---------- 9. A car on the road ---------- */
+    { id: "9.1", look: "pressure", wind: 130 / 3.6, guess: [3, 1], d3: { shape: "car", speed: 88, visc: 22, cut: "side", at: 50 }, view: { yaw: -14, pitch: 10, zoom: 1.45, to: [0.62, 0.2, 0.5] }, probe: { at: [0.4, 0.34, 0.5] }, show: ["p"], most: "p",
+      parts: [{ see: (b) => b.sure() && b.spot.at[1] > 0.04 && shown(b.spot.p) >= 0.8, now: "p" }, { see: (b) => b.sure() && shown(b.spot.p) <= -0.4, now: "p" }, { see: (b) => b.sure() && b.spot.at[0] >= 0.45 && b.spot.at[0] <= 0.57 && b.spot.at[1] >= 0.12 && b.spot.at[1] <= 0.24 && shown(b.spot.p) >= 0.1, now: "p" }, { num: { v: 624, by: 15, unit: "N", traps: [[1560, "t1"], [64, "t2"], [312, "t3"]] } }],
+      solve: [(b) => b.look([0.265, 0.075, 0.5]), (b) => b.look([0.635, 0.245, 0.5]), (b) => b.look([0.52, 0.2, 0.5]), 624] },
+    { id: "9.2", look: "speed", wind: 25, guess: [3, 0], d3: { speed: 88, visc: 10, cut: "side", at: 50 }, view: { yaw: -38, pitch: 18, zoom: 1.15 }, clay: { h: 10 },
+      knobs: { nose: { from: 0, to: 4, step: 1, v: 0, say: "nose" }, tail: { from: 0, to: 2, step: 1, v: 0, say: "tail" } },
+      scene: (v) => ({ shape: "c_van:" + v.nose + ":" + v.tail }), note: (v) => v.nose + ":" + v.tail,
+      arrows: (b) => [[AHEAD, size(b.gauge().push * 8), "drag", "f_drag"]],
+      live: (b) => [["van", b.ready() ? van(b) : NaN, "pct"]],
+      parts: [{ see: (b) => b.ready() && b.v.tail === 0 && shown(van(b)) <= 0.85, now: "van", keep: (b) => [b.v.nose, van(b)] }, { see: (b) => b.ready() && b.v.tail === 2 && b.v.nose >= 3 && !!b.notes[b.v.nose + ":0"], now: "van", keep: (b) => [van(b), b.notes[b.v.nose + ":0"].push / b.notes["0:0"].push] }, { num: { v: 13, by: 0.2, unit: "kW", traps: [[12, "t1"], [46.8, "t2"], [25, "t3"], [13000, "t4"]] } }],
+      told: ([x, y], f) => x && y && { x: f.pct(x[1]), a: f.pct(y[1]), b: f.pct(y[0]) },
+      solve: [() => [[0, 0], [4, 0]], () => [[4, 2]], 13] },
+    { id: "9.3", look: "speed", wind: 110 / 3.6, guess: [3, 1], d3: { speed: 88, visc: 22, cut: "side" }, view: { yaw: -30, pitch: 14, zoom: 1.25 }, shapes: ["c_wheel", "car", "racer"], toggle: { roll: ["t_stand", "t_roll"] }, v: { shape: "c_wheel", roll: 0 },
+      scene: (v) => ({ shape: v.shape, works: !!v.roll, at: v.shape === "car" ? 61 : v.shape === "racer" ? 62 : 50, visc: 22 }), note: (v) => v.shape + v.roll,
+      arrows: (b) => [[UP, size(b.gauge().lift * 0.3), "lift", "f_lift"], [AHEAD, size(b.gauge().cd * 0.25), "drag", "f_drag"]],
+      live: (b) => [["lift", b.ready() ? b.gauge().lift : NaN, "cl"], ["wheels", b.ready() ? b.gauge().wheels : NaN, "pct"]],
+      parts: [{ see: (b) => { const a = b.notes.c_wheel0, c = b.notes.c_wheel1; return !!a && !!c && a.lift >= 0.2 && c.lift <= 0.6 * a.lift; }, now: "two_wheels", keep: (b) => [b.notes.c_wheel0.lift, b.notes.c_wheel1.lift] }, { see: (b) => { const a = b.notes.car1, c = b.notes.racer1; return !!a && !!c && c.wheels >= 2 * a.wheels; }, now: "two_cars", keep: (b) => [b.notes.car1.wheels, b.notes.racer1.wheels] }, { num: { v: 4.7, by: 0.15, unit: "kW", traps: [[18.8, "t1"], [16.9, "t2"], [4690, "t3"]] } }],
+      told: ([x, y], f) => x && y && { a: f.num(x[0], 2), b: f.num(x[1], 2), c: f.pct(y[0]), d: f.pct(y[1]) },
+      solve: [() => [["c_wheel", 0], ["c_wheel", 1]], () => [["car", 1], ["racer", 1]], 4.7] },
+    { id: "9.4", look: "speed", wind: 25, guess: [3, 2], d3: { shape: "truck", speed: 88, visc: 15, cut: "top", at: 16 }, view: { yaw: -24, pitch: 46, zoom: 1.15 },
+      knobs: { side: { from: 0, to: 60, step: 5, v: 0, say: "side" } },
+      scene: (v) => ({ yaw: Math.round(Math.atan2(v.side, 90) * 180 / Math.PI) }), note: (v) => String(v.side),
+      arrows: (b) => { const g = b.gauge(), a = Math.atan2(b.v.side, 90), c = Math.cos(a), s = Math.sin(a); return [[[c, 0, -s], size(g.along * 2.5), "drag", "f_drag"], [[s, 0, c], size(g.across * 2.5), "lift", "f_side"]]; },
+      live: (b) => [["sideways", b.ready() ? b.gauge().across / b.gauge().along : NaN, "times"]],
+      parts: [{ see: (b) => b.ready() && shown(b.gauge().across / b.gauge().along, 1) >= 1.2, now: "sideways", keep: (b) => [b.v.side, b.gauge().across / b.gauge().along] }, { num: { v: 4.5, by: 0.12, unit: "kN", traps: [[58.8, "t1"], [9.07, "t2"], [4536, "t3"]] } }],
+      told: ([x], f) => x && { a: x[0], x: f.num(x[1], 1) },
+      solve: [(b) => b.set("side", 45), 4.5] },
+    { id: "9.5", look: "speed", guess: [3, 1], d3: { shape: "car", speed: 88, visc: 22, cut: "side", at: 50 }, view: { yaw: -30, pitch: 14, zoom: 1.25 },
+      knobs: { kmh: { from: 50, to: 160, step: 5, v: 100, say: "kmh" }, cd: { from: 0.2, to: 0.45, step: 0.01, v: 0.3, say: "cd" } },
+      live: (b) => { const o = carCost(b.v.kmh, b.v.cd); return [["push", o.force, "N"], ["power", o.power / 1000, "kW"], ["per100", o.per100, "kWh"]]; },
+      parts: [{ see: (b) => shown(b.v.cd) === 0.3 && Math.abs(carCost(b.v.kmh, 0.3).per100 / carCost(100, 0.3).per100 - 2) <= 0.06, now: "per100", keep: (b) => b.v.kmh }, { num: { v: 282, by: 8, unit: "km", traps: [[418, "t1"], [857, "t2"], [12.8, "t3"]] } }],
+      told: ([v]) => v && { v }, solve: [(b) => b.set("kmh", 140), 281] },
   ];
+  /* ---- the sums of chapters 7 to 9 ---- */
+  // how much harder the wind pushes the cow of 7.1 than from the front. Before she has been measured from the front: what every grid gives within a tenth
+  function cow(b) { return b.gauge().push / (b.notes[0] ? b.notes[0].push : COW); }
+  function broad(b) { return b.gauge().area / (b.notes[0] ? b.notes[0].area : 0.05); }
+  // the longest wing of 7.3 against the shortest, once both have been measured
+  function longer(b) { const a = b.notes[0], c = b.notes[4]; return a && c ? c.ld / a.ld : null; }
+  function van(b) { const o = b.notes["0:0"]; return o ? b.gauge().push / o.push : NaN; }
+  // the light plane of 8.1 in steady flight: the numbers of a Cessna Skyhawk (drag without lift 0.0319, best L/D 11.6), the weight and the wing of 6.5
+  function flight({ thrust, kmh }) {
+    const v = kmh / 3.6, weight = PLANE.mass * 9.81, qs = 0.5 * AIR * v * v * PLANE.area, k = 1 / (4 * 0.0319 * 11.6 ** 2); let lift = weight, cl = 0, drag = 0, sin = 0;
+    for (let i = 0; i < 20; i++) { cl = lift / qs; drag = qs * (0.0319 + k * cl * cl); sin = clamp((thrust - drag) / weight, -0.9, 0.9); lift = weight * Math.sqrt(1 - sin * sin); }
+    return { v, weight, lift, cl, drag, climb: v * sin };
+  }
+  // an engine with a way out of 1.3 m² that flies at 80 m/s and blows the air out `blow` times as fast
+  function jetOf(blow) { const mass = AIR * 1.3 * 80 * blow; return { mass, thrust: mass * 80 * (blow - 1) }; }
   // how many times a second the vortices behind the wire of 4.2 come in pairs: that is the tone one hears
   function tone(b) { const S = b.main, dt = WIRE / (0.11 * S.ny) * S.u0 / b.v.ms; return 1 / (b.gauge().swing.period() * dt); }
   // the swing of the wake with the fin of 4.3 against that of the bare cylinder
@@ -293,16 +409,18 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     { n: 4, full: true, lessons: ["4.1", "4.2", "4.3", "4.4", "4.5", "4.6"] },
     { n: 5, full: true, lessons: ["5.1", "5.2", "5.3", "5.4", "5.5", "5.6"] },
     { n: 6, full: true, lessons: ["6.1", "6.2", "6.3", "6.4", "6.5"] },
-    { n: 7, lessons: ["7.1", "7.2", "7.4"], guide: 6, d3: true },
+    { n: 7, full: true, d3: true, lessons: ["7.1", "7.2", "7.3", "7.4"] },
+    { n: 8, full: true, d3: true, lessons: ["8.1", "8.2", "8.3", "8.4"] },
+    { n: 9, full: true, d3: true, lessons: ["9.1", "9.2", "9.3", "9.4", "9.5"] },
     { n: 10, lessons: ["10.1"], guide: 3 },
   ];
-  const OLD = { "10.1": 11, "7.1": 16, "7.2": 17, "7.4": 18 };
+  const OLD = { "10.1": 11 };
   // what somebody had done before the course came: the old tasks went one after another, `n` of them are done
   const WAS = ["2.2", "3.1", "5.1", "1.4", "3.3", "5.6", "6.1", "6.2", null, "6.4", "10.1", "5.5", "4.1", "4.3", "4.6", "7.1", "7.2", "7.4"];
   const moved = (n) => WAS.slice(0, n).filter(Boolean);
 
   // the tests after a chapter: the right answers, in the order of the texts
-  const TESTS = { 1: [1, 2, 0, 1, 2], 2: [0, 2, 1, 1, 0], 3: [2, 0, 1, 2, 1], 4: [0, 2, 1, 2, 0], 5: [1, 2, 0, 2, 1], 6: [1, 0, 2, 1, 2] };
+  const TESTS = { 1: [1, 2, 0, 1, 2], 2: [0, 2, 1, 1, 0], 3: [2, 0, 1, 2, 1], 4: [0, 2, 1, 2, 0], 5: [1, 2, 0, 2, 1], 6: [1, 0, 2, 1, 2], 7: [1, 2, 0, 2, 1], 8: [0, 2, 1, 1, 2], 9: [1, 0, 2, 1, 2] };
 
   const SOURCES = {
     props: ["NASA, Air properties", "https://www.grc.nasa.gov/www/k-12/airplane/airprop.html"],
@@ -355,6 +473,21 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     glide: ["NASA, Glide angle", "https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/glide-angle/"],
     wld: ["Wikipedia, Lift-to-drag ratio", "https://en.wikipedia.org/wiki/Lift-to-drag_ratio"],
     stall: ["Wikipedia, Stall", "https://en.wikipedia.org/wiki/Stall_(fluid_dynamics)"],
+    wake: ["Wikipedia, Wake turbulence", "https://en.wikipedia.org/wiki/Wake_turbulence"],
+    induced: ["NASA, Induced drag", "https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/induced-drag-coefficient/"],
+    winglet: ["NASA, Winglets", "https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/winglets/"],
+    birds: ["Audubon, Why birds fly in a V", "https://www.audubon.org/magazine/why-birds-fly-v-formation-migration-science"],
+    vform: ["Wikipedia, V formation", "https://en.wikipedia.org/wiki/V_formation"],
+    four: ["NASA, Four forces on an airplane", "https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/four-forces-on-an-airplane/"],
+    climb: ["NASA, Forces in a climb", "https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/forces-in-a-climb"],
+    hawk: ["NASA SP-468, Data of aeroplanes", "https://www.nasa.gov/wp-content/uploads/static/history/SP-468/app-a2.htm"],
+    prop: ["NASA, Propeller thrust", "https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/propeller-thrust/"],
+    cfm: ["Wikipedia, CFM56 engine", "https://en.wikipedia.org/wiki/CFM_International_CFM56"],
+    inlet: ["Patent US 3157104, Air inlet before the windscreen", "https://patents.google.com/patent/US3157104A/en"],
+    spinoff: ["NASA Spinoff, Vans and trucks", "https://spinoff.nasa.gov/node/10568"],
+    wheel: ["Chalmers, Wheels and the drag of cars", "https://research.chalmers.se/en/publication/510629"],
+    windy: ["National Highways, Driving in high winds", "https://nationalhighways.co.uk/road-safety/travelling-in-severe-weather/travelling-in-high-winds/"],
+    evs: ["fueleconomy.gov, Electric cars", "https://www.fueleconomy.gov/feg/atv-ev.shtml"],
     leq: ["NASA, Lift equation", "https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/lift-equation/"],
   };
   const READ = {
@@ -364,10 +497,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     "4.1": ["karman", "shed"], "4.2": ["aeol", "strou"], "4.3": ["karman", "shed"], "4.4": ["gertie", "unruh", "jfm", "lesson"], "4.5": ["draft", "pack"], "4.6": ["shed", "meter"],
     "5.1": ["turn", "wlift"], "5.2": ["wlift", "leq", "frost"], "5.3": ["equal", "wlift"], "5.4": ["incl", "leq"], "5.5": ["camber", "flap", "spoil"], "5.6": ["down", "incl"],
     "6.1": ["nld", "glide", "wld"], "6.2": ["nld", "incl"], "6.3": ["stall", "incl"], "6.4": ["nld", "camber"], "6.5": ["leq", "stall", "flap"],
+    "7.1": ["eq", "drag"], "7.2": ["wake", "induced", "winglet"], "7.3": ["induced", "wld", "nld"], "7.4": ["birds", "vform"],
+    "8.1": ["four", "climb", "hawk"], "8.2": ["prop", "four"], "8.3": ["prop", "cfm"], "8.4": ["nld", "wld", "glide"],
+    "9.1": ["dyn", "inlet"], "9.2": ["spinoff", "shapes"], "9.3": ["wheel", "eq"], "9.4": ["windy", "eq"], "9.5": ["eq", "feg", "evs"],
   };
   for (const l of LESSONS) l.sources = (READ[l.id] || []).map((k) => SOURCES[k]);
 
-  const api = { LESSONS, CHAPTERS, OLD, TESTS, moved, bracket, doubled, pairOf, twice, peak, tone, way, calmer, needs, PLANE, fin, carCost, CAR, PLATE, AIR, NU, nuOf, lesson: (id) => LESSONS.find((l) => l.id === id) };
+  const api = { LESSONS, CHAPTERS, OLD, TESTS, moved, bracket, doubled, pairOf, twice, peak, tone, way, calmer, needs, PLANE, fin, carCost, flight, jetOf, SPAN, CAR, PLATE, AIR, NU, nuOf, lesson: (id) => LESSONS.find((l) => l.id === id) };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WindTunnelCourse = api;
 })(typeof window !== "undefined" ? window : this);

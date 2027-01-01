@@ -86,7 +86,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       const r = item(id) && !item(id).off ? item(id) : able[0];
       if (!seen.has(r.id) || o.anew) seen.set(r.id, fresh(r));
       now = seen.get(r.id);
-      saved.at = r.id; save();
+      saved.at = r.id; if (!o.quiet) save();
       const full = now.kind !== "task";
       el("stage").dataset.lesson = full ? now.kind : ""; delete el("stage").dataset.step; desk.hidden = now.kind !== "lesson";
       host.setPaused(false); host.release();
@@ -327,6 +327,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       if (L.tags) tiles.push(tile("ratio", x(now.id === "3.6" ? "r_ratio_box" : now.id === "3.3" ? "r_ratio_turn" : "r_ratio")));
       if (L.best) tiles.push(tile("best", x("r_record")));
       if (tiles.length) right.push(h("div", { className: "tiles" }, tiles));
+      if (L.probe && L.probe.lock !== "xy") right.push(h("p", { className: "desk__tip" }, x("probe_keys")));
       if (L.split) right.push(live.split = h("div", { className: "split" }, h("p", { className: "tile__lbl" }, x("r_split")), h("div", { className: "split__bar", "aria-hidden": "true" }, h("i", { className: "is-a" }), h("i", { className: "is-b" })),
         h("p", { className: "split__key" }, h("span", { className: "is-a" }, x("r_pressure") + " ", h("b", {})), h("span", { className: "is-b" }, x("r_friction") + " ", h("b", {})))));
       if (L.chart) right.push(live.chart = h("div", { className: "chart" }));
@@ -619,6 +620,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       enter() { go(saved.at, { focus: false }); }, leave() { if (now && now.kind !== "task") closeLab(); el("stage").dataset.lesson = ""; delete el("stage").dataset.step; desk.hidden = true; }, render() { if (now) render(); },
       tick: (dt) => { if (now && now.kind === "task") shorts.tick(dt); }, fresh: () => shorts.clear(), wobble: () => shorts.wobble(),
       // Restart on the toolbar
+      // after "delete the local data": nothing is remembered, and the course begins anew
+      forget() { Object.assign(saved, { done: {}, tests: {}, best: {}, at: able[0].id }); seen.clear(); if (now) { now = null; if (host.open()) go(saved.at, { focus: false, quiet: true }); } },
       restart() { bench.restart(); }, wind: () => (L && L.wind) || 0, drawn() { bench.guard(bench.main); bench.touched(bench.main); },
     };
   }

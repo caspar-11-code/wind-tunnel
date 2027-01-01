@@ -35,8 +35,12 @@ theme. Part of [gamestheory.org](https://gamestheory.org).
   cyclists riding in line. You predict, then the tunnel shows who was right. No
   question comes back until you have seen them all. A second deck has 12 cases in the
   3D tunnel, and the tunnel shows the measured drag beside the answer.
-- **Academy**: 18 short tasks in six chapters, from the Reynolds number to a
-  wing of your own design. The last chapter is in 3D and needs WebGPU.
+- **Academy**: a course in aerodynamics, step by step. Every lesson goes the same way: guess, look in
+  the tunnel, read why, do a task, and keep one sentence and one use from everyday life. There is a probe that
+  shows speed and pressure where you point, a bench for measuring with a chart, two tunnels to compare,
+  a sum to work out and a cover to draw. So far three chapters are complete (moving air, viscosity and the
+  Reynolds number, drag): 15 lessons, a test after each chapter and sources in every lesson. 13 short tasks
+  follow, from the vortex street to a wing of your own design. The last three are in 3D and need WebGPU.
 - **3D** (beta): a ball, a cube, a wing, a car, a racing car, a truck, a skein of geese, a small
   plane, an airliner or a cow (a crazy one) in a whole tunnel of air. Look around with a finger or the mouse, slide a coloured slice
   through the air, turn the shape to the wind, set how many lines of smoke there are. The geese take turns in front, because the leader gets
@@ -176,7 +180,11 @@ compares shapes and does not predict the drag of a real car.
 | File | What it does |
 | --- | --- |
 | `sim.js` | the solver and the ready-made shapes, no drawing |
-| `app.js` | the picture (colour, smoke, arrows), controls, quiz and academy |
+| `app.js` | the picture (colour, smoke, arrows), controls, quiz, and the stage for the lessons |
+| `lab.js` | the bench of the lessons: probe, drag split into pressure and friction, one tunnel or two, measurements. No page needed |
+| `course.js` | the lessons without words: scene, sliders, when a task is done, a sample solution, sources, the order of the course |
+| `lessons.js` | the words of the lessons and tests in English and Polish |
+| `academy.js` | the Academy on the page: the card in five steps, bench, chart, tests, map, saved progress; loaded with the three files above when the tab is opened |
 | `sim3d.js` | the 3D solver (WebGPU, with a small twin on the processor for tests) and what 3D shapes are made of |
 | `shapes3d.js` | the ready-made 3D shapes, only descriptions |
 | `move3d.js` | what turns and blows: finds the wheels, cuts them out for the picture, and says what wheels, propeller and engines add to the air |
@@ -193,13 +201,14 @@ compares shapes and does not predict the drag of a real car.
 | `theme.js` | sets the dark or light theme before the page is drawn |
 | `styles.css` | layout and both themes |
 | `tools/verify-quiz.js` | runs every quiz case through the solver and checks its answer |
+| `tools/verify-course.js` | plays every lesson through the solver: not done at the start, done by the sample solution, and the numbers in the texts are the ones that come out |
 | `tools/verify-wide.js` | runs the 2D solver through the wide ranges of expert mode, from honey to 1000 km/h in water |
 | `tools/verify-3d.js` | checks the 3D solver, the shapes, their real sizes and what turns and blows, on the processor |
 | `tools/verify-loose.js` | checks that the dangling parts do not stretch, sink into the body, stop moving or cost much time |
 | `tools/verify-clay.js` | builds at random for hundreds of steps and checks that the skin is closed, that made in pieces it is the same as made at once, that undo and the text of a shape bring back the same clay; opens the old links from `tools/clay-links.json` |
 | `tools/verify-model.js` | makes STL, OBJ and GLB files of known bodies and reads them back: holes, faces turned the wrong way, thin plates, hundreds of damaged files. `tools/model-files.js` makes the files |
 | `tools/verify-3d.html` | checks the 3D solver on the graphics card, against the processor and for drag and lift; with `#quiz` every 3D question and task, with `#limits` the wide ranges of expert mode, with `#forces` which way every shape is pushed (`#forces,96` for one grid), with `#moves` wheels, propeller and engines (`#moves,96,jet` for one part: `wheels`, `plane` or `jet`) |
-| `tools/verify-ui.js` | uses the page like a visitor: layout, mouse, touch, keys, typing, the 3D tab, the clay, single edges, drawings, names and files, 3D models, real sizes, questions and tasks |
+| `tools/verify-ui.js` | uses the page like a visitor: layout, mouse, touch, keys, typing, the 3D tab, the clay, single edges, drawings, names and files, 3D models, real sizes, questions and tasks, and the whole course on a computer and a phone |
 | `tools/bench-3d/` | the early speed test that decided whether 3D makes sense |
 | `404.html` | the page for addresses that do not exist, with its own `404.css` and `404.js` |
 
@@ -211,12 +220,13 @@ Any static server works, for example:
 npx serve .
 ```
 
-After a change in the solver or in the quiz cases, check that every answer still
+After a change in the solver, in the quiz cases or in the lessons, check that every answer still
 holds and that nothing blows up in expert mode (about a minute each, needs Node):
 
 ```
 node tools/verify-quiz.js
 node tools/verify-wide.js
+node tools/verify-course.js
 ```
 
 After a change in the 3D tunnel run these five (a minute or two each at most), and open
@@ -234,7 +244,7 @@ node tools/verify-ui.js
 
 `verify-ui.js` also checks the layout of the whole page, so it is worth running after
 any change of the look. It needs Node 22 and Chrome. One part alone:
-`node tools/verify-ui.js tasks` (or `layout`, `gestures`, `life`, `expert`, `clay`, `draw`, `own`, `rims`, `models`, `scale`).
+`node tools/verify-ui.js tasks` (or `course1`, `course2`, `course3`, `layout`, `gestures`, `life`, `expert`, `clay`, `draw`, `own`, `rims`, `models`, `scale`).
 `node tools/verify-clay.js 7` runs another random series.
 
 ## License

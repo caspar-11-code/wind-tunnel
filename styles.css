@@ -27,6 +27,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   --solid-hover: #3f7df2;
   --on-solid: #ffffff;
   --drag: #ffb545;
+  --share-a: #4f8df2; --share-b: #d48a1c;   /* the two parts of the drag in a lesson */
   --lift: #3fd8ea;
   --good: #35d399;
   --good-soft: rgba(53, 211, 153, 0.13);
@@ -55,6 +56,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   --solid: #1d5fe0;
   --solid-hover: #174fc0;
   --drag: #dd8210;
+  --share-a: #1d5fe0; --share-b: #c9720a;
   --lift: #0b92ab;
   --good: #0a7a50;
   --good-soft: rgba(10, 140, 90, 0.10);
@@ -589,6 +591,7 @@ input[type="range"]:active::-webkit-slider-thumb { border-width: 5.5px; }
 .desk.is-single { grid-template-columns: minmax(0, 1fr); }
 .desk__in { display: grid; gap: 13px; min-width: 0; } .desk__in .slider { margin-top: 0; }
 .desk__out { min-width: 0; }
+.desk__tip { display: none; margin-top: 10px; font-size: 0.8rem; color: var(--faint); } @media (hover: hover) { .desk__tip { display: block; } }
 .desk__row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .desk .slider output { white-space: nowrap; }
 .tiles { display: flex; flex-wrap: wrap; gap: 12px 30px; }
@@ -599,10 +602,10 @@ input[type="range"]:active::-webkit-slider-thumb { border-width: 5.5px; }
 .tile[data-ok="true"] b { color: var(--good); }
 .split { margin-top: 2px; }
 .split__bar { display: flex; gap: 2px; height: 14px; margin: 7px 0 8px; }
-.split__bar i { flex: 1 1 0; min-width: 3px; border-radius: 3px; background: var(--accent); transition: flex-grow .25s; } .split__bar .is-b { background: var(--drag); }
+.split__bar i { flex: 1 1 0; min-width: 3px; border-radius: 3px; background: var(--share-a); transition: flex-grow .25s; } .split__bar .is-b { background: var(--share-b); }
 .split.is-wait .split__bar { opacity: .35; }
 .split__key { display: flex; justify-content: space-between; gap: 12px; font-size: 0.88rem; color: var(--dim); }
-.split__key span { display: inline-flex; align-items: center; gap: 6px; } .split__key span::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--accent); } .split__key .is-b::before { background: var(--drag); }
+.split__key span { display: inline-flex; align-items: center; gap: 6px; } .split__key span::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--share-a); } .split__key .is-b::before { background: var(--share-b); }
 .split__key b { color: var(--text); font-weight: 650; font-variant-numeric: tabular-nums; }
 .settle { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 0.8rem; color: var(--dim); transition: opacity .3s; } .settle.is-off { opacity: 0; }
 .settle i { flex: 1; max-width: 160px; height: 4px; border-radius: 2px; background: var(--track); overflow: hidden; } .settle b { display: block; width: 0; height: 100%; background: var(--accent); }

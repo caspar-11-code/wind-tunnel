@@ -774,6 +774,8 @@ const course = (phone, half) => async ({ send, run, size, open, academy, errors 
   await send("Network.setBlockedURLs", { urls: [] });
   a += "," + await run(`const g = (x) => document.getElementById(x); g("ah-retry").click(); for (let i = 0; i < 80 && !__wt.course; i++) await new Promise((r) => setTimeout(r, 60)); return [!!__wt.course, __wt.course && __wt.course.at.id].join()`);
   ok("without the network: a message, and trying again helps", a === "true,true,true,true,true,3.2", a);
+  a = await run(`const c = __wt.course; c.progress.done["1.1"] = 1; document.getElementById("privacy-clear").click(); await new Promise((r) => setTimeout(r, 200)); return [localStorage.getItem("gt.tunnel.course"), Object.keys(c.progress.done).length, c.at.id, c.at.step].join()`);
+  ok("deleting the local data deletes the progress too, and the course begins anew", a === ",0,1.1,0", a);
   check(`course on a ${at}: no errors on the page`, !errors.length, errors);
 };
 

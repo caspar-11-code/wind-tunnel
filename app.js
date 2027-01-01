@@ -1648,6 +1648,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   const hostA = {
     el, t, num, clamp, store, icon, announce, glue: nb, speedText, readNumber, fillTrack, arrow, drawBrush, setField, setPaused, setSpace, setTool, newStage, onScreen, relCd, relCl, relLD, dragWord, cellMm: CELL_MM,
     paint: paintLab, setup: setupTask, still: (on) => { hold = on; }, release() { drawing = false; lastPt = hover = null; showHint(false); }, busy: () => drawing || (space === "3d" && !el("msg3").hidden),
+    open: () => mode === "academy",
     place(ev) { const r = view.getBoundingClientRect(); return onTunnel((ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height); },
     openDialog(id) { const d = el(id); if (typeof d.showModal === "function" && !d.open) d.showModal(); },
     chapter(title, html) { el("chapter-title").textContent = title; el("chapter-body").innerHTML = html; hostA.openDialog("modal-chapter"); },
@@ -1852,7 +1853,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     on("btn-privacy-footer", () => openDialog("modal-privacy"));
     on("pb-more", () => openDialog("modal-privacy"));
     on("pb-ok", () => { el("privacy-banner").hidden = true; store.set("gt.tunnel.privacyAck", "1"); });
-    on("privacy-clear", () => { if (three) three.shop.forget(); else try { indexedDB.deleteDatabase("gt.tunnel"); } catch { /**/ } try { localStorage.clear(); } catch { /**/ } el("privacy-cleared").hidden = false; });
+    on("privacy-clear", () => { if (three) three.shop.forget(); else try { indexedDB.deleteDatabase("gt.tunnel"); } catch { /**/ } try { localStorage.clear(); } catch { /**/ } if (course) course.forget(); el("privacy-cleared").hidden = false; });
 
     on("q-next", onQuizNext);
     on("q-again", startQuiz);

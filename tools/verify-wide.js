@@ -4,8 +4,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 */
 /* Checks the 2D solver far outside the ordinary sliders, where only expert mode goes:
      node tools/verify-wide.js            (add "show" for every number)
-   Every shape, tilted by any angle, from honey to a wind of 100 m/s in water, on the desktop and on the phone grid,
-   through setAir(), the way the page does it. It also checks that the ordinary sliders are left exactly as they were.
+   Every shape, tilted by any angle, from honey to a wind of 1000 km/h in water, on the desktop and on the phone grid,
+   through setAir(), the way the page does it. `vast` is such a wind in real air around something as large as the page allows. It also checks that the ordinary sliders are left exactly as they were.
    Nothing may blow up, the drag has to stay sensible, and the change to the small-eddy model may not show.
    The 3D solver is checked the same way by tools/verify-3d.html#limits. */
 "use strict";
@@ -14,7 +14,7 @@ const { createSim, FINE, lattice } = require("../sim.js");
 const GRIDS = { desktop: 116, phone: 82 };
 // real units, m/s and mm²/s, turned into the units of the grid as in app.js (WIND, VISC)
 const MS = 1 / 0.09, CELL_MM = 100 / 116, wind = (r) => r / MS, nuOf = (r) => r / MS / CELL_MM / 1000, EDGE = 0.012 * MS * CELL_MM * 1000;
-const AIR = { crawl: [0.1, 10000], honey: [0.34, 10000], thick: [1, 3000], above: [1, EDGE], below: [1, EDGE * 0.998], air: [1, 15], gale: [20, 15], storm: [100, 15], water: [100, 1] };
+const AIR = { crawl: [0.1, 10000], honey: [0.34, 10000], thick: [1, 3000], above: [1, EDGE], below: [1, EDGE * 0.998], air: [1, 15], gale: [20, 15], storm: [278, 15], water: [278, 1], vast: [278, 0.005] };
 
 function run({ shape, aoa, grid, air }) {
   const ny = GRIDS[grid], nx = 2 * ny, S = createSim(nx, ny), [w, mm] = AIR[air], N = nx * ny;
@@ -49,7 +49,7 @@ if (!isMainThread) { parentPort.on("message", (job) => parentPort.postMessage({ 
   // most shapes on the phone grid, which is three times quicker; on the desktop grid the ones that press the wind hardest
   const main = [["circle", 0], ["airfoil", 0], ["square", 0]], tight = [["airfoil", 90], ["ellipse", 90], ["gap", 0]];
   const rest = [["airfoil", 12], ["airfoil", 180], ["airfoil", -135], ["square", 60], ["square", 90], ["ellipse", 0], ["ellipse", 45], ["scribble", 0]];
-  add("desktop", ["storm"], [...main, ...tight]); add("desktop", ["water"], [["circle", 0], ["scribble", 0]]); add("desktop", ["above", "below"], main);
+  add("desktop", ["storm"], [...main, ...tight]); add("desktop", ["water"], [["circle", 0], ["scribble", 0]]); add("desktop", ["vast"], [["circle", 0], ["airfoil", 90]]); add("phone", ["vast"], [...main, ...tight, ["scribble", 0]]); add("desktop", ["above", "below"], main);
   add("phone", ["storm", "above", "below"], main); add("phone", ["water"], [...main, ...tight, ...rest]); add("phone", ["gale"], tight); add("phone", ["air"], main); add("phone", ["crawl", "honey", "thick"], [["circle", 0], ["airfoil", 90]]);
   const done = [], queue = jobs.slice(), threads = Math.max(2, Math.min(8, Math.floor(os.cpus().length / 2)));
   await Promise.all(Array.from({ length: threads }, () => new Promise((ok, no) => {
@@ -66,7 +66,7 @@ if (!isMainThread) { parentPort.on("message", (job) => parentPort.postMessage({ 
   for (let s = 20; s <= 100; s++) for (let v = 0; v <= 100; v++) { const u = 0.03 + (s - 20) / 80 * 0.06, n = 0.012 + (v / 100) * 0.14, S = createSim.probe || (createSim.probe = createSim(8, 8)); S.setAir(u, n); if (S.u0 !== u || S.nu !== n) same = false; }
   check("the ordinary sliders go to the solver untouched", same);
   let off = 0;
-  for (const w of [0.1, 1, 7, 100]) for (const m of [1, 15, 400, 10000]) for (const most of [0.09, 0.06]) { const [u, n] = lattice(wind(w), nuOf(m), most); off = Math.max(off, Math.abs(u / n * nuOf(m) / wind(w) - 1), u > most * 1.0001 || n > 0.6001 ? 1 : 0); }
+  for (const w of [0.1, 1, 7, 100, 278]) for (const m of [0.005, 1, 15, 400, 10000]) for (const most of [0.09, 0.06]) { const [u, n] = lattice(wind(w), nuOf(m), most); off = Math.max(off, Math.abs(u / n * nuOf(m) / wind(w) - 1), u > most * 1.0001 || n > 0.6001 ? 1 : 0); }
   check("a slower wind in thinner air keeps the Reynolds number", off < 1e-9, off);
   for (const grid in GRIDS) {
     const cd = (air, shape, aoa) => get(grid, air, shape, aoa).cd;

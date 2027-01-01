@@ -24,7 +24,7 @@ theme. Part of [gamestheory.org](https://gamestheory.org).
   your own has a slider for its real length.
 - **Expert mode**: a switch above the controls. Every value can be typed in, also the
   Reynolds number itself. Beside drag and lift there are the coefficient and the force. In the
-  sandbox and in 3D the sliders reach much further: a wind from 0.1 to 100 m/s (360 km/h),
+  sandbox and in 3D the sliders reach much further: a wind from 0.5 to 1000 km/h (278 m/s),
   anything from real air to honey, any angle.
   With clay it opens free drawing, turning in every direction, edges and joints.
 - **Something to compare with**: under the wind there is its name on the Beaufort scale. Another
@@ -93,12 +93,14 @@ thousands of times stickier than real air, because no grid in a browser can show
 a millimetre. The page says so under the viscosity. As a small model the tunnel is 10 cm high (7 cm for the 2D
 tunnel on a phone) and the sliders end at 1 m/s. Questions and tasks always use that one.
 
-### Expert mode: up to 100 m/s
+### Expert mode: up to 1000 km/h
 
 Only the Reynolds number decides what the flow looks like, so a strong wind is not a
 faster wind on the grid. It is the same wind in thinner air (`lattice()` in `sim.js`),
-and the readings turn it back into real units. The range ends at 100 m/s, because faster
-air starts to compress and the method does not count that.
+and the readings turn it back into real units. The range ends at 1000 km/h (278 m/s), a little
+above the speed of an airliner. Above 360 km/h real air starts to compress and the method does
+not count that, so the page says it and no longer compares the drag with that of real things.
+Beyond the speed of sound there would be shock waves, so the range does not go there.
 
 - Below the viscosity of the sliders the 2D tunnel switches to a second collision step
   with the same model of the smallest eddies as in 3D. Inside the sliders the numbers stay
@@ -191,7 +193,7 @@ compares shapes and does not predict the drag of a real car.
 | `theme.js` | sets the dark or light theme before the page is drawn |
 | `styles.css` | layout and both themes |
 | `tools/verify-quiz.js` | runs every quiz case through the solver and checks its answer |
-| `tools/verify-wide.js` | runs the 2D solver through the wide ranges of expert mode, from honey to 100 m/s in water |
+| `tools/verify-wide.js` | runs the 2D solver through the wide ranges of expert mode, from honey to 1000 km/h in water |
 | `tools/verify-3d.js` | checks the 3D solver, the shapes, their real sizes and what turns and blows, on the processor |
 | `tools/verify-loose.js` | checks that the dangling parts do not stretch, sink into the body, stop moving or cost much time |
 | `tools/verify-clay.js` | builds at random for hundreds of steps and checks that the skin is closed, that made in pieces it is the same as made at once, that undo and the text of a shape bring back the same clay; opens the old links from `tools/clay-links.json` |

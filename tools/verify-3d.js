@@ -183,6 +183,18 @@ if (!isMainThread) {
     say(found.car === 4 && found.racer === 4 && found.truck === 4 && !found.cow && !found.ball, "wheels are found by themselves, and only wheels", found);
     const copy = Clay.toShape(Clay.decode(Clay.encode(Clay.fromShape("car")))), tipped = { floor: true, parts: [{ k: "disc", at: [0, 0.1, 0], size: [0.1, 0.1, 0.03], turn: [0, 0, 0] }, { k: "disc", at: [0.3, 0.1, 0], size: [0.1, 0.1, 0.03], turn: [90, 0, 0] }, { k: "disc", at: [0.6, 0.3, 0], size: [0.1, 0.1, 0.03] }] };
     say(Move.wheels(copy).reduce((s, w) => s + w.sides.length, 0) === 4 && Move.wheels(tipped).length === 1 && !Move.wheels({ ...tipped, floor: false }).length, "a wheel of clay rolls too; one that lies, hangs or flies does not");
+    // Paint of the body once covered the lowest spoke of every wheel of the car, and the dark patch went round with it. Half way out every
+    // spoke has to be as bright as the others: in the picture of a wheel, in the clay workshop (the whole shape at once) and in a copy of clay.
+    const dull = [];
+    for (const [name, spokes] of [["car", 5], ["truck", 6]]) {
+      const rims = SHAPES[name].parts.filter((p) => p.k === "cut" && p.draw.length === spokes + 1), whole = T.compile(SHAPES[name], true, 0.002), clay = T.compile(Clay.toShape(Clay.decode(Clay.encode(Clay.fromShape(name)))), true, 0.002), turning = Move.pieces(SHAPES[name]).filter((p) => p && p.spin);
+      if (rims.length !== 2) dull.push(name + " has " + rims.length + " rims");
+      for (const p of rims) for (const side of [1, -1]) for (let i = 0; i < spokes; i++) {
+        const a = (90 + 360 / spokes * (i + 0.5)) * Math.PI / 180, at = [p.at[0] + 0.58 * p.size[0] * Math.cos(a), p.at[1] + 0.58 * p.size[1] * Math.sin(a), side * (p.at[2] + p.size[2])], own = turning.find((w) => w.spin.at[0] === p.at[0]);
+        for (const [where, body] of [["wheel", T.compile(own.shape, true, 0.002)], ["whole", whole], ["clay", clay]]) { const c = body.color(...at); if (!(Math.min(...c) > 0.5)) dull.push([name, where, "x " + p.at[0], "side " + side, "spoke " + i, c.map((v) => +v.toFixed(2)).join()].join(" ")); }
+      }
+    }
+    say(!dull.length, "every spoke of every wheel of the car and the truck is bright", dull.slice(0, 6));
   }
 
   // ---- drag and lift

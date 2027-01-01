@@ -562,9 +562,15 @@ async function scale({ run, size, open, enter3d, click, errors }) {
 
   // ---- expert mode: the limits are those of real air, whatever the size
   await push("[data-expert]"); await sleep(150); a = await run('return ["ty-in3-speed-ends"].map(() => [...document.querySelectorAll("#in3-speed ~ .type__ends, #in3-visc ~ .type__ends")].map((e) => e.textContent.replace(/\\u00a0/g, " ")))[0]');
-  check("scale: expert mode goes to 360 km/h and down to real air", /do 360 km\/h/.test(a[0]) && /^od 1 do/.test(a[1]) && a[1].endsWith("× powietrze"), a);
+  check("scale: expert mode goes to 1000 km/h and down to real air", /do 1000 km\/h/.test(a[0]) && /^od 1 do/.test(a[1]) && a[1].endsWith("× powietrze"), a);
   await run('const f = document.getElementById("ty-in3-visc"); f.focus(); f.value = "1"; f.dispatchEvent(new Event("change"))'); await sleep(900); a = [await say("same3-air"), await say("ro-re"), await flow3()];
   check("scale: real air can be set, and the page says what is only estimated", a[0].startsWith("To jest prawdziwe powietrze") && a[2].every(Number.isFinite), a);
+  // faster than 360 km/h real air compresses: nothing is compared with it any more, and the engines say what is not real
+  const at3 = async (shape, kmh) => { await push(`[data-shape3="${shape}"]`); await run(`const f = document.getElementById("ty-in3-speed"); f.focus(); f.value = "${kmh}"; f.dispatchEvent(new Event("change"))`); await sleep(900); return run("return document.getElementById('ty-in3-speed').value"); };
+  await at3("car", 300); a = [await say("same3-air")]; a.push(await at3("car", 1000), await say("same3-air"), await say("like-in3-speed"));
+  check("scale: a car at 300 km/h is compared with a real one, at 1000 km/h it is not", /Cd wynosi/.test(a[0]) && a[1] === "1000" && a[2].length > 5 && !/Cd/.test(a[2]) && a[3] === "277,8 m/s, mniej więcej tak lecą samoloty pasażerskie", a);
+  const pushes = async (kmh) => { await at3("jet", kmh); for (let i = 0; i < 40 && !/siłą/.test(await say("move3-note")); i++) await sleep(200); await sleep(900); return say("move3-note"); };
+  a = [await pushes(250), await pushes(1000)]; check("scale: at 1000 km/h the engines push with meganewtons, and the page says that real ones would not", /kN/.test(a[0]) && !/Prawdziwe/.test(a[0]) && /MN/.test(a[1]) && /Prawdziwe przy tej prędkości/.test(a[1]), a);
   await push('[data-shape3="jet"]'); await sleep(600); a = await run("const c = __wt.three.debug.ctl; return [c.speed, c.visc]"); await push('[data-shape3="ball"]'); await sleep(300); const inside = await run('return document.getElementById("ty-in3-visc").value'); check("scale: another shape, and nothing is thinner than air", parseFloat(inside.replace(/\s/g, "").replace(",", ".")) >= 0.99, [a, inside]);
   await push("[data-expert]"); await sleep(150);
 
@@ -601,30 +607,30 @@ async function expert({ before, send, run, size, open, enter3d, errors }) {
   check("2D: wind typed with a comma", a.v === "0,50" && !a.bad && near(c.speed, 40, 0.01) && (await run("return __wt.sim.u0")) > 0.0449, [a, c]);
   a = await type("ty-in-visc", "500"); check("2D: viscosity typed in", !a.bad && near((await run("return __wt.sim.nu")) / 0.0522, 1, 0.01), a);
   a = await type("ty-in-aoa", "-12.5"); check("2D: a negative angle with a decimal turns the shape", a.v === "−12,5" && (await run("return __wt.sim.parts[0].aoa")) === -12.5, a);
-  // the wide ranges: any wind up to 100 m/s, the same Reynolds number on the grid
-  a = await type("ty-in-speed", "500"); check("too much: the nearest possible value and a red frame", a.v === "100" && a.bad, a);
-  a = await type("ty-in-speed", "abc"); check("not a number: nothing changes", a.v === "100" && a.bad, a);
+  // the wide ranges: any wind up to 278 m/s (1000 km/h), the same Reynolds number on the grid
+  a = await type("ty-in-speed", "5000"); check("too much: the nearest possible value and a red frame", a.v === "278" && a.bad, a);
+  a = await type("ty-in-speed", "abc"); check("not a number: nothing changes", a.v === "278" && a.bad, a);
   a = await type("ty-in-visc", "15"); c = await run("return { u: __wt.sim.u0, nu: __wt.sim.nu, note: document.getElementById('wide-note').textContent, hidden: document.getElementById('wide-note').hidden }");
-  check("2D: 100 m/s in real air, in small steps of the grid", a.v === "15" && !a.bad && near(c.u, 0.06, 1e-9) && near(c.u / c.nu / (100 * (0.1 / 116) / 15e-6), 1, 0.001), [a, c]);
-  check("2D: a note says where the limit is and that the smallest eddies are estimated", !c.hidden && c.note.includes("360") && c.note.includes("szacuje"), c);
+  check("2D: 278 m/s in real air, in small steps of the grid", a.v === "15" && !a.bad && near(c.u, 0.06, 1e-9) && near(c.u / c.nu / (278 * (0.1 / 116) / 15e-6), 1, 0.001), [a, c]);
+  check("2D: a note says where the limit is and that the smallest eddies are estimated", !c.hidden && /do 1000.km\/h/.test(c.note) && /360.km\/h/.test(c.note) && c.note.includes("szacuje"), c);
   a = await type("ty-in-aoa", "170"); check("2D: any angle", a.v === "170" && !a.bad && (await run("return __wt.sim.parts[0].aoa")) === 170, a);
   await type("ty-in-aoa", "12"); await run(`const t0 = performance.now(); while (performance.now() - t0 < 15000 && !document.getElementById("ro-drag-num").textContent) await new Promise((r) => setTimeout(r, 100)); await new Promise((r) => setTimeout(r, 1500))`);
   c = await run(`const g = (i) => document.getElementById(i).textContent.replace(/\\u00a0/g, " "), S = __wt.sim; return { drag: g("ro-drag-num"), lift: g("ro-lift-num"), re: g("ro-re"), legend: g("lg-mid"), L: S.charLength(), bad: S.unstable() }`);
-  const read = (x) => { const m = /^\((C[dl]) (−?)([\d,]+); (−?)([\d,]+) (kN|N|mN|µN)\)$/.exec(x) || []; return { c: +(m[3] || "x").replace(",", "."), f: +(m[5] || "x").replace(",", ".") * { kN: 1e3, N: 1, mN: 1e-3, "µN": 1e-6 }[m[6]] }; };
-  const d = read(c.drag), l = read(c.lift), one = 0.5 * 1.2 * 1e4 * c.L * 0.1 / 116 * 0.1;
+  const read = (x) => { const m = /^\((C[dl]) (−?)([\d,]+); (−?)([\d,]+) (MN|kN|N|mN|µN)\)$/.exec(x) || []; return { c: +(m[3] || "x").replace(",", "."), f: +(m[5] || "x").replace(",", ".") * { MN: 1e6, kN: 1e3, N: 1, mN: 1e-3, "µN": 1e-6 }[m[6]] }; };
+  const d = read(c.drag), l = read(c.lift), one = 0.5 * 1.2 * 278 * 278 * c.L * 0.1 / 116 * 0.1;
   check("2D: drag and lift as a coefficient and a force that belong together", near(d.f / (d.c * one), 1, 0.05) && near(l.f / (l.c * one), 1, 0.05) && d.c > 0.05 && !c.bad, [c, d, l]);
-  check("2D: big numbers in groups, the wind on the colour scale", /^\d+ \d{3}$/.test(c.re) && c.legend === "wiatr (100 m/s)", c);
+  check("2D: big numbers in groups, the wind on the colour scale", /^\d+ \d{3}$/.test(c.re) && c.legend === "wiatr (278 m/s)", c);
   // what the numbers are like
   const like = async (u, v) => { await type("ty-in-speed", String(u)); await type("ty-in-visc", String(v)); return [await text("like-in-speed"), await text("like-in-visc")].join(" | "); };
-  a = [await like(0.2, 1), await like(5, 15), await like(12, 31), await like(20, 95), await like(100, 5000)].join(" / ");
-  check("a comparison with real winds and fluids under the sliders", a === "0,7 km/h, cisza | jak woda / 18 km/h, łagodny wiatr | jak powietrze / 43 km/h, silny wiatr | między powietrzem (15) a oliwą (90) / 72 km/h, sztorm | jak oliwa / 360 km/h, huragan | między gliceryną (1100) a gęstym miodem (10 000)".replace(/ (?=000\))/g, " "), a);
+  a = [await like(0.2, 1), await like(5, 15), await like(12, 31), await like(20, 95), await like(100, 5000), await like(250, 15)].join(" / ");
+  check("a comparison with real winds and fluids under the sliders", a === "0,7 km/h, cisza | jak woda / 18 km/h, łagodny wiatr | jak powietrze / 43 km/h, silny wiatr | między powietrzem (15) a oliwą (90) / 72 km/h, sztorm | jak oliwa / 360 km/h, huragan | między gliceryną (1100) a gęstym miodem (10 000) / 900 km/h, mniej więcej tak lecą samoloty pasażerskie | jak powietrze".replace(/ (?=000\))/g, " "), a);
   // the sliders reach as far as the typed values
   const slide = (id, v) => run(`const s = document.getElementById("${id}"); s.value = ${v}; s.dispatchEvent(new Event("input", { bubbles: true })); await new Promise((r) => setTimeout(r, 60)); const f = document.getElementById("ty-${id}"); return [f ? f.value : "", +s.value, s.getAttribute("aria-valuetext")]`);
-  a = [await slide("in-speed", 1000), await slide("in-speed", 0), await slide("in-speed", 500)]; check("2D: the slider of the wind goes from 0.1 to 100 m/s, each tenfold as long as the next", a[0][0] === "100" && a[1][0] === "0,10" && a[2][0] === "3,16" && a[2][2] === "3,16 m/s", a);
+  a = [await slide("in-speed", 1000), await slide("in-speed", 0), await slide("in-speed", 500)]; check("2D: the slider of the wind goes from 0.1 to 278 m/s, each tenfold as long as the next", a[0][0] === "278" && a[1][0] === "0,10" && a[2][0] === "5,27" && a[2][2] === "5,27 m/s", a);
   a = [await slide("in-visc", 0), await slide("in-visc", 1000)]; check("2D: the slider of the viscosity goes from water to honey", a[0][0] === "1" && /^10.000$/.test(a[1][0]) && (await run("return __wt.sim.nu")) > 0, a);
   a = await slide("in-aoa", -170); check("2D: the slider of the angle goes all the way round", a[0] === "−170" && (await run("return __wt.sim.parts[0].aoa")) === -170, a); await slide("in-aoa", 12);
   await type("ty-in-visc", "15"); await type("ty-in-speed", "1"); a = [await run("return +document.getElementById('in-speed').value"), await slide("ty-re-bar", 700), await run("return document.getElementById('ty-re').value"), await run("return document.getElementById('ro-re').textContent")];
-  check("2D: a typed value moves the slider, and the Reynolds number has one too", near(a[0], 1000 / 3, 0.5) && parseFloat(a[2].replace(/\s/g, "").replace(",", ".")) > 10, a);
+  check("2D: a typed value moves the slider, and the Reynolds number has one too", near(a[0], 1000 * Math.log(10) / Math.log(2780), 0.5) && parseFloat(a[2].replace(/\s/g, "").replace(",", ".")) > 10, a);
   await type("ty-in-speed", "100"); await type("ty-in-visc", "15"); await type("ty-in-aoa", "12");
   // the wind behind a cylinder pushes it up and down in turns: the word and the number have to say the same at every moment
   c = await run(`document.querySelector('[data-shape="circle"]').click(); const seen = new Set(), wrong = [], g = (i) => document.getElementById(i).textContent;
@@ -646,12 +652,12 @@ async function expert({ before, send, run, size, open, enter3d, errors }) {
   a = await type("ty-in3-yaw", "−37,5"); check("3D: turned by typing", (await run("return __wt.three.debug.ctl.yaw")) === -37.5, a);
   a = await type("ty-in3-at", "62"); check("3D: the slice moves by typing", (await run("return __wt.three.debug.ctl.at")) === 62, a);
   a = await type("ty3-re", "400"); check("3D: a Reynolds number sets the viscosity", near(await run("return __wt.three.debug.stats.Re"), 400, 1), a);
-  a = [await type("ty-in3-speed", "100"), await type("ty-in3-visc", "15")];
+  a = [await type("ty-in3-speed", "278"), await type("ty-in3-visc", "15")];
   await run(`const t0 = performance.now(); while (performance.now() - t0 < 25000 && !(__wt.three.debug.stats.settled && document.getElementById("ro-drag-num").textContent)) await new Promise((r) => setTimeout(r, 100)); await new Promise((r) => setTimeout(r, 900))`);
   c = await run(`const g = (i) => document.getElementById(i).textContent.replace(/\\u00a0/g, " "), D = __wt.three.debug; return { drag: g("ro-drag-num"), area: D.body.area, Re: D.stats.Re, u: D.sim.u0, force: [...D.force], note: g("wide3-note"), hidden: document.getElementById("wide3-note").hidden }`);
-  check("3D: 100 m/s in real air", a.every((x) => !x.bad) && near(c.u, 0.09, 1e-6) && c.Re > 1e5 && c.force.every(Number.isFinite) && !c.hidden && c.note.includes("szacuje"), [a, c]);
-  const t3 = read(c.drag); check("3D: the drag as a coefficient and a force that belong together", near(t3.f / (t3.c * 0.5 * 1.2 * 1e4 * c.area * 0.01), 1, 0.05), [c, t3]);
-  a = [await slide("in3-speed", 0), await slide("in3-speed", 1000), await slide("in3-visc", 500), await slide("in3-yaw", 45)]; check("3D: the sliders go as far as the typed values", a[0][0] === "0,10" && a[1][0] === "100" && a[2][0] === "100" && a[3][0] === "45" && (await run("return document.getElementById('ty3-re-bar').value")) > 0, a);
+  check("3D: 278 m/s in real air", a.every((x) => !x.bad) && near(c.u, 0.09, 1e-6) && c.Re > 1e5 && c.force.every(Number.isFinite) && !c.hidden && c.note.includes("szacuje"), [a, c]);
+  const t3 = read(c.drag); check("3D: the drag as a coefficient and a force that belong together", near(t3.f / (t3.c * 0.5 * 1.2 * 278 * 278 * c.area * 0.01), 1, 0.05), [c, t3]);
+  a = [await slide("in3-speed", 0), await slide("in3-speed", 1000), await slide("in3-visc", 500), await slide("in3-yaw", 45)]; check("3D: the sliders go as far as the typed values", a[0][0] === "0,10" && a[1][0] === "278" && a[2][0] === "100" && a[3][0] === "45" && (await run("return document.getElementById('ty3-re-bar').value")) > 0, a);
   await run(`document.querySelector('[data-shape3="wing"]').click()`); a = await type("ty-in3-pitch", "−120"); check("3D: any tilt", a.v === "−120" && !a.bad && (await run("return __wt.three.debug.ctl.pitch")) === -120, a);
   await run(`document.querySelector("#controls3 [data-expert], .controls--3d [data-expert]").click()`); c = await run("const c = __wt.three.debug.ctl; return [c.speed, c.visc, c.pitch, document.getElementById('wide3-note').hidden]");
   check("3D: without expert mode everything comes back to the sliders", c[0] === 100 && c[1] >= 0 && c[2] === -25 && c[3], c);

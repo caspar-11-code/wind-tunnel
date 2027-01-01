@@ -751,7 +751,8 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
       if (ctl.works && !own && !el("move3").hidden && now - lastMove > 700) {
         lastMove = now;
         const wheels = body.wheels && live && live[0] > 0.01 && live.length > 3 ? t("mv_wheels_say").replace("{p}", host.percent(clamp(100 * live[3] / live[0], 0, 100))) : null;
-        el("move3-note").textContent = wheels || (body.jet && body.thrust > 0 ? host.fill("mv_jet_say", { f: host.newtons(body.thrust * one) }) : !body.jet && body.thrust > 0 ? host.fill("mv_prop_say", { f: host.newtons(body.thrust * one) }) : t("mv_wait"));
+        const fast = host.real && ctl.speed > 100.5 ? " " + t("mv_fast") : "";       // quicker than such a plane climbs, and the push is a share of the wind
+        el("move3-note").textContent = wheels || (body.thrust > 0 ? host.fill(body.jet ? "mv_jet_say" : "mv_prop_say", { f: host.newtons(body.thrust * one) }) + fast : t("mv_wait"));
       }
       if (f && !host.paused) { const s = host.fill("sr_status", { r: t("reg3_" + r), d: dw, l: lw }); if (s !== spoken) { spoken = s; el("sr-status").textContent = s; } }
     }

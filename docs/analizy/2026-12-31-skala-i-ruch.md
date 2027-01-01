@@ -107,3 +107,26 @@ Cieńsze i szersze skrzydła gęsi, klucz trochę węższy (skrajne ptaki stały
 ## 8. Pomysły, nie zrobione
 
 Podziałka albo sylwetka człowieka na obrazie, moc silnika zamiast stałego współczynnika, porównanie z ciałem Ahmeda.
+
+## 9. Wersja 3.1: szprychy i wiatr do 1000 km/h (2027-01-01)
+
+**Szprychy.** W każdym kole auta jedna z pięciu szprych była czarna. Kształt był dobry, błąd był w farbie: ciemny pas progu (`paint` w `shapes3d.js`) sięgał na koła,
+a odkąd koła się kręcą, plama jechała z nimi. Teraz próg jest w trzech kawałkach i omija koła, a `pieces()` w `move3d.js` daje kołu tylko farbę, która jest na nim
+wyśrodkowana. Druga zmiana naprawia też kopie auta przerobione wcześniej z gliny. Pilnuje tego test w `tools/verify-3d.js` (auto i ciężarówka: koło, cały kształt, kopia z gliny).
+
+**Wiatr.** Kacper poprosił o 1000 m/s albo o prędkość Boeingów, zaokrągloną. Jest 1000 km/h (278 m/s). Boeing 737-800 leci zwykle z liczbą Macha 0,785, czyli
+około 840 km/h. 1000 m/s to prawie trzykrotna prędkość dźwięku: tam powstają fale uderzeniowe, których ten model nie liczy, więc obraz byłby zmyślony.
+
+| Co | Jak od 3.1 |
+|---|---|
+| Opis pod suwakami | do 1000 km/h, a powyżej 360 km/h powietrze się ściska, czego model nie liczy, i prawdziwy opór byłby większy |
+| Porównanie z prawdziwym Cd i z „tym samym przepływem w zwykłym powietrzu” | znika powyżej 360 km/h (`SLOW` w `app.js`), bo te dane są z wolniejszego powietrza |
+| Nazwa wiatru | od 720 km/h „mniej więcej tak lecą samoloty pasażerskie” zamiast huraganu |
+| Śmigło i silniki szybciej, niż taki samolot się wznosi | strona dopisuje, że prawdziwe pchałyby dużo słabiej, bo u nas ciąg rośnie z wiatrem |
+| Siły od miliona niutonów | w MN |
+
+Sprawdzone: `verify-wide.js` (58 przebiegów 2D, także 1000 km/h wokół ciała w tunelu wysokim na 300 m), `#limits` na siatce 48 (Intel) i 64 (RTX), `verify-3d.js`,
+`verify-clay.js` i wszystkie części `verify-ui.js`. Nie sprawdzono na prawdziwym telefonie i iPadzie.
+
+Źródła prędkości: [Flyaway Simulation](https://flyawaysimulation.com/ask/answers/boeing-737-800-airbus-a340-300-cruise-speeds/),
+[Qantas](https://qantas.com/au/en/qantas-experience/onboard/seat-maps/boeing-737-800.html), [Aerocorner](https://aerocorner.com/aircraft/b738).

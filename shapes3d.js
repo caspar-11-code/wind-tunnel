@@ -131,7 +131,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         cut([[[-0.098, 0.146], [-0.1, 0.06], [-0.085, 0.038], [0.05, 0.038], [0.05, 0.1505]], [[0.05, 0.1505], [0.05, 0.038], [0.115, 0.038], [0.152, 0.075], [0.18, 0.112], [0.188, 0.152]]], { z: 0.125, deep: 0.02, line: 0.0011, twin: true, color: LINE }),
         box([0.026, 0.1315, 0.13], [0.0125, 0.0024, 0.02], { twin: true, color: LINE }),
         box([0.142, 0.1335, 0.13], [0.0125, 0.0024, 0.02], { twin: true, color: LINE }),
-        box([0, 0.022, 0], [0.34, 0.0105, 0.2], { color: TYRE }),
+        // in three pieces: in one it would also cover the lowest spoke of every wheel
+        ...[[-0.3, 0.0425], [-0.00125, 0.14625], [0.2975, 0.0425]].map(([x, half]) => box([x, 0.022, 0], [half, 0.0105, 0.2], { color: TYRE })),
       ],
     };
   }

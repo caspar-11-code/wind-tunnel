@@ -191,12 +191,12 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       aoa: "Angle of attack",
       aoa_off: "Tilts ready-made shapes only.",
       flow_hint: "More wind and less viscosity mean more vortices.",
-      wind_0: "calm", wind_1: "light air", wind_2: "light breeze", wind_3: "gentle breeze", wind_4: "moderate breeze", wind_5: "fresh breeze", wind_6: "strong breeze", wind_7: "near gale", wind_8: "gale", wind_9: "strong gale", wind_10: "storm", wind_11: "violent storm", wind_12: "hurricane",
+      wind_0: "calm", wind_1: "light air", wind_2: "light breeze", wind_3: "gentle breeze", wind_4: "moderate breeze", wind_5: "fresh breeze", wind_6: "strong breeze", wind_7: "near gale", wind_8: "gale", wind_9: "strong gale", wind_10: "storm", wind_11: "violent storm", wind_12: "hurricane", wind_13: "about as fast as airliners fly",
       fluid_water: "water", fluid_air: "air", fluid_olive: "olive oil", fluid_glycerine: "glycerine", fluid_honey: "thick honey",
       fluid_water_i: "water", fluid_air_i: "air", fluid_olive_i: "olive oil", fluid_glycerine_i: "glycerine", fluid_honey_i: "thick honey",
       like_one: "like {a}", like_between: "between {a} and {b}", q_info_air: "In the tunnel: wind {u}, viscosity {v}\u00a0mm²/s.",
       same_air: "The same flow in ordinary air: {what}.", same_wind: "a wind of {u}", same_or: "or", same_larger: "a model {k} {times} larger", same_smaller: "a model {k} {times} smaller", same_times: "times", same_times_part: "times", same_is: "This is the viscosity of ordinary air.",
-      wide_hint: "Expert mode takes a wind of up to 100\u00a0m/s (360\u00a0km/h). Faster air starts to compress, and the model does not count that.",
+      wide_hint: "Expert mode takes a wind of up to 1000\u00a0km/h (278\u00a0m/s), a little more than an airliner. Above 360\u00a0km/h real air starts to compress, and the model does not count that. The real drag would be higher there.",
       wide_thin: "The smallest eddies are now finer than the grid, so the model estimates them.",
       swap_unit: "Show it in {u}", swap_model: "Press to see it as a small model", swap_real: "Press to see its real size",
       a_unit: "Speed in {u}", a_real: "Real sizes", a_model_scale: "A small model",
@@ -212,6 +212,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       mv_wheels_say: "The wheels make {p} of the drag. They roll as fast as the road runs.",
       mv_prop_say: "The propeller pulls with {f} and leaves the air spinning behind it. The drag is that of the plane alone.",
       mv_jet_say: "The engines push with {f}: they swallow the air in front and blow it out twice as fast. The drag is that of the plane alone.",
+      mv_fast: "In this tunnel the push grows with the wind. At this speed real ones would push far less.",
       hint3_plane: "The propeller works as in a climb. Look at the slice from the front: behind the propeller the air turns.",
       hint3_jet: "The engines let the air through and blow it out faster. Look at the slice from the top, at the height of the engines.",
       units_hint: "Real units, for a model tunnel {cm}\u00a0cm high. Viscosity in mm²/s at 20\u00a0°C: water 1, air 15, olive oil about 90, glycerine about 1100, thick honey about 10\u00a0000.",
@@ -662,12 +663,12 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       aoa: "Kąt natarcia",
       aoa_off: "Przechyla tylko gotowe kształty.",
       flow_hint: "Więcej wiatru i mniejsza lepkość to więcej wirów.",
-      wind_0: "cisza", wind_1: "powiew", wind_2: "słaby wiatr", wind_3: "łagodny wiatr", wind_4: "umiarkowany wiatr", wind_5: "dość silny wiatr", wind_6: "silny wiatr", wind_7: "bardzo silny wiatr", wind_8: "sztorm", wind_9: "silny sztorm", wind_10: "bardzo silny sztorm", wind_11: "gwałtowny sztorm", wind_12: "huragan",
+      wind_0: "cisza", wind_1: "powiew", wind_2: "słaby wiatr", wind_3: "łagodny wiatr", wind_4: "umiarkowany wiatr", wind_5: "dość silny wiatr", wind_6: "silny wiatr", wind_7: "bardzo silny wiatr", wind_8: "sztorm", wind_9: "silny sztorm", wind_10: "bardzo silny sztorm", wind_11: "gwałtowny sztorm", wind_12: "huragan", wind_13: "mniej więcej tak lecą samoloty pasażerskie",
       fluid_water: "woda", fluid_air: "powietrze", fluid_olive: "oliwa", fluid_glycerine: "gliceryna", fluid_honey: "gęsty miód",
       fluid_water_i: "wodą", fluid_air_i: "powietrzem", fluid_olive_i: "oliwą", fluid_glycerine_i: "gliceryną", fluid_honey_i: "gęstym miodem",
       like_one: "jak {a}", like_between: "między {a} a {b}", q_info_air: "W tunelu: wiatr {u}, lepkość {v}\u00a0mm²/s.",
       same_air: "Ten sam przepływ w zwykłym powietrzu: {what}.", same_wind: "wiatr {u}", same_or: "albo", same_larger: "model {k} {times} większy", same_smaller: "model {k} {times} mniejszy", same_times: "razy", same_times_part: "raza", same_is: "Taką lepkość ma zwykłe powietrze.",
-      wide_hint: "Tryb ekspert przyjmuje wiatr do 100\u00a0m/s (360\u00a0km/h). Szybsze powietrze zaczyna się ściskać, a tego model nie liczy.",
+      wide_hint: "Tryb ekspert przyjmuje wiatr do 1000\u00a0km/h (278\u00a0m/s), trochę szybszy, niż latają samoloty pasażerskie. Powyżej 360\u00a0km/h prawdziwe powietrze zaczyna się ściskać, a tego model nie liczy. Prawdziwy opór byłby tam większy.",
       wide_thin: "Najmniejsze wiry są teraz drobniejsze niż kratka, więc model je szacuje.",
       swap_unit: "Pokaż w {u}", swap_model: "Kliknij, żeby zobaczyć mały model", swap_real: "Kliknij, żeby zobaczyć prawdziwą wielkość",
       a_unit: "Prędkość w {u}", a_real: "Prawdziwa wielkość", a_model_scale: "Mały model",
@@ -683,6 +684,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       mv_wheels_say: "Koła dają {p} oporu. Toczą się tak szybko, jak przesuwa się droga.",
       mv_prop_say: "Śmigło ciągnie z siłą {f} i zostawia za sobą zakręcone powietrze. Opór dotyczy samego samolotu.",
       mv_jet_say: "Silniki pchają z siłą {f}: połykają powietrze z przodu i wydmuchują je dwa razy szybciej. Opór dotyczy samego samolotu.",
+      mv_fast: "W tym tunelu siła ciągu rośnie razem z wiatrem. Prawdziwe przy tej prędkości pchałyby dużo słabiej.",
       hint3_plane: "Śmigło pracuje jak przy wznoszeniu. Włącz przekrój od przodu: za śmigłem powietrze się kręci.",
       hint3_jet: "Silniki przepuszczają powietrze i wydmuchują je szybciej. Włącz przekrój z góry na wysokości silników.",
       units_hint: "Prawdziwe jednostki, dla modelu tunelu o wysokości {cm}\u00a0cm. Lepkość w mm²/s przy 20\u00a0°C: woda 1, powietrze 15, oliwa około 90, gliceryna około 1100, gęsty miód około 10\u00a0000.",
@@ -973,7 +975,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <li>${ic("sandbox")}<span><strong>Wind speed</strong> and <strong>viscosity</strong> together set the <em>Reynolds number</em>, the single number that decides how the flow behaves.</span></li>
         <li>${ic("forces")}<span><strong>Angle of attack</strong> tilts a ready-made shape. Try it on the airfoil: lift grows with the angle, then levels off when it gets steep.</span></li>
         <li>${ic("speed")}<span><strong>Colour</strong> shows air speed, vortices (rotation) or pressure. The scale under the tunnel explains it.</span></li>
-        <li>${ic("type")}<span><strong>Expert mode</strong>: for those who want more. Every value can be typed in, even the Reynolds number itself. In the sandbox and in the 3D tunnel the sliders reach much further: a wind from 0.1 to 100 m/s (360 km/h), anything from real air to honey, any angle. In clay it opens free drawing with corners and holes, turning in every direction, the rounding of edges and the melting of joints.</span></li>
+        <li>${ic("type")}<span><strong>Expert mode</strong>: for those who want more. Every value can be typed in, even the Reynolds number itself. In the sandbox and in the 3D tunnel the sliders reach much further: a wind from 0.5 to 1000 km/h (278 m/s), anything from real air to honey, any angle. In clay it opens free drawing with corners and holes, turning in every direction, the rounding of edges and the melting of joints.</span></li>
       </ul>
       <p class="keys"><span><kbd>Space</kbd> pause</span><span><kbd>D</kbd> draw</span><span><kbd>E</kbd> erase</span><span><kbd>M</kbd> move, then <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></span><span><kbd>R</kbd> restart the flow</span></p>
       <h3>The 3D tunnel</h3>
@@ -1023,7 +1025,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         <li>${ic("sandbox")}<span><strong>Prędkość wiatru</strong> i <strong>lepkość</strong> razem ustalają <em>liczbę Reynoldsa</em>, czyli jedną liczbę, która decyduje o charakterze przepływu.</span></li>
         <li>${ic("forces")}<span><strong>Kąt natarcia</strong> przechyla gotowy kształt. Wypróbuj na profilu: siła nośna rośnie z kątem, a przy dużych kątach przestaje rosnąć.</span></li>
         <li>${ic("speed")}<span><strong>Kolor</strong> pokazuje prędkość powietrza, wiry (obrót) albo ciśnienie. Objaśnia go skala pod tunelem.</span></li>
-        <li>${ic("type")}<span><strong>Tryb ekspert</strong>: dla tych, którzy chcą więcej. Każdą wartość można wpisać z klawiatury, nawet samą liczbę Reynoldsa. W piaskownicy i w tunelu 3D suwaki sięgają dużo dalej: wiatr od 0,1 do 100 m/s (360 km/h), wszystko od prawdziwego powietrza po miód, dowolny kąt. W glinie otwiera dowolne rysowanie z narożnikami i otworami, obracanie w każdą stronę, zaokrąglenie krawędzi i wtopienie.</span></li>
+        <li>${ic("type")}<span><strong>Tryb ekspert</strong>: dla tych, którzy chcą więcej. Każdą wartość można wpisać z klawiatury, nawet samą liczbę Reynoldsa. W piaskownicy i w tunelu 3D suwaki sięgają dużo dalej: wiatr od 0,5 do 1000 km/h (278 m/s), wszystko od prawdziwego powietrza po miód, dowolny kąt. W glinie otwiera dowolne rysowanie z narożnikami i otworami, obracanie w każdą stronę, zaokrąglenie krawędzi i wtopienie.</span></li>
       </ul>
       <p class="keys"><span><kbd>Spacja</kbd> pauza</span><span><kbd>D</kbd> rysuj</span><span><kbd>E</kbd> gumka</span><span><kbd>M</kbd> przesuwaj, potem <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></span><span><kbd>R</kbd> przepływ od nowa</span></p>
       <h3>Tunel 3D</h3>

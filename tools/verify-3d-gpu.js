@@ -4,7 +4,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 */
 /* Checks the 3D solver on this device's graphics card (open tools/verify-3d.html over http://localhost).
    #auto starts at once. #quiz checks the 3D questions and tasks instead, #quiz,48,64,96 on these grids.
-   #limits checks the wide ranges of expert mode, from honey to 100 m/s in water, #limits,48 on this grid.
+   #limits checks the wide ranges of expert mode, from honey to 1000 km/h in water, #limits,48 on this grid.
    #moves checks what turns and blows: wheels, propeller, jet engines, #moves,48,96 on these grids, #moves,96,jet only this part (wheels, plane, jet). */
 "use strict";
 (function () {
@@ -304,8 +304,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       for (const [name, pitch, yaw] of [["ball", 0, 0], ["cube", 30, 30], ["wing", 90, 0], ["wing", -155, 0], ["wing", 25, 45], ["car", 0, 0], ["racer", 0, 90], ["truck", 0, 90], ["plane", 25, 0], ["jet", 25, 45], ["cow", 0, 90], ["geese", 90, 0], ["geese", 0, 0]]) {
         const { g, built } = setup(name, n, pitch, yaw), S = await T.createGpu(D.dev, g, D.half), row = [], bad = []; let last = null;
         S.setFlow(...air(0.9, 30, n)); S.setShape(built, true);
-        // one tunnel, one after another, without a rest: a common wind, a storm, a storm in water, honey, the storm again
-        for (const [wind, visc, heights] of [[0.9, 30, 1], [100, 15, 2.5], [100, 1, 2.5], [1, 10000, 1.2], [0.1, 10000, 1.2], [100, 1, 2.5]]) {
+        // one tunnel, one after another, without a rest: a common wind, 1000 km/h, the same around an airliner of the real size
+        // (0.03 in a tunnel 10 cm high is real air in one 50 m high), honey, 1000 km/h in water
+        for (const [wind, visc, heights] of [[0.9, 30, 1], [278, 15, 2.5], [278, 0.03, 2.5], [1, 10000, 1.2], [0.1, 10000, 1.2], [278, 1, 2.5]]) {
           S.setFlow(...air(wind, visc, n)); const all = await blow(S, g, heights), c = cd(all), top = await fast(S, g, built.mask);
           if (!(top < 3.5 && Math.abs(c) < 1e5)) bad.push([wind, visc, f3(c), f3(top)]); row.push(wind + "/" + visc + " cd " + f3(c) + " top " + f3(top)); last = c;
         }

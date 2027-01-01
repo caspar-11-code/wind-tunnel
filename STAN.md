@@ -1,6 +1,6 @@
 # Stan projektu: Wind Tunnel
 
-Ostatnia zmiana: 2026-12-31. Repozytorium: `C:\Users\hkacp\dev\wind-tunnel` (kopia w OneDrive jest nieaktualna).
+Ostatnia zmiana: 2027-01-01. Repozytorium: `C:\Users\hkacp\dev\wind-tunnel` (kopia w OneDrive jest nieaktualna).
 
 ## Gdzie jesteśmy
 
@@ -13,11 +13,12 @@ Ostatnia zmiana: 2026-12-31. Repozytorium: `C:\Users\hkacp\dev\wind-tunnel` (kop
 - Kacper wypróbował 2.8 na tablecie i telefonie (2026-12-31): wszystko działa.
 - DONE: wersja 2.9 opublikowana 2026-12-31 (commity 25e4797 i b262a10), sprawdzona na działającej stronie w Chrome na komputerze (PL, RTX) i w układzie telefonu (EN, Intel): docisk bolidu, wczytanie STL, OBJ i GLB z teksturą, obrót, modele po ponownym wejściu, zaokrąglone krawędzie, stary link. Czeka na próbę Kacpra na telefonie i iPadzie. W środku: poprawione siły, pojedyncze krawędzie w glinie, modele z plików. Opis, pomiary i to, czego nie sprawdzono: `docs/analizy/2026-12-31-pliki-3d.md`.
 - DONE: wersja 3.0, prawdziwa skala i to, co się rusza, opublikowana 2026-12-31 (commity 5645706 i 9224b8c), sprawdzona na działającej stronie w Chrome na komputerze (PL, RTX) i w układzie telefonu (EN, Intel): przyciski prędkości i wielkości w 2D i 3D, koła, śmigło, silniki, zatrzymanie, stary link z nową skalą, „Zgadnij” przy małym modelu. Czeka na próbę Kacpra na telefonie i iPadzie. W środku: km/h albo m/s i prawdziwa wielkość albo mały model po jednym kliknięciu (2D i 3D zgodne), toczące się koła z udziałem w oporze, śmigło z ciągiem i skręconym powietrzem, silniki, które wciągają i wyrzucają powietrze, przełącznik „W ruchu / Zatrzymane”, dopracowane gęsi, odrzutowiec, auto i bolid. Decyzje, pomiary, źródła i to, czego nie sprawdzono: `docs/analizy/2026-12-31-skala-i-ruch.md`.
+- REVIEW: wersja 3.1 gotowa na gałęzi `poprawki-31` (2027-01-01), NIE opublikowana, czeka na słowo Kacpra. W środku: piąta szprycha w kołach auta, wiatr w trybie ekspert do 1000 km/h. Opis i testy: rozdział 9 w `docs/analizy/2026-12-31-skala-i-ruch.md`. Numery plików są już podbite (app 45, i18n 23, shapes3d 7, move3d 3, view3d 17, stopka v3.1).
+- REVIEW: plan kursu w Akademii (12 rozdziałów, 57 lekcji, 4 transze) czeka na akceptację Kacpra: `docs/analizy/2027-01-01-kurs-plan.md`. Kodu kursu jeszcze nie ma.
 - Tryb „Zgadnij” ma 42 pytania 2D i 12 pytań 3D, bez powtórek i z licznikiem poznanych, osobnym dla każdej talii. Akademia ma 18 zadań w sześciu rozdziałach (bez WebGPU 15 w pięciu).
 - Analiza, pomiary i lista zadań w transzach: `docs/analizy/2026-12-30-tunel-3d.md`.
 - Kolejność ustalona z Kacprem: 1 zakładka z kształtami, 2 glina jak w Spore, 2b kanciaste bryły, 2c dodatki do własnych kształtów, 3 pliki 3D, potem skany z gotowych aplikacji i realne warunki.
-- Następny krok: uwagi Kacpra do 3.0 z telefonu i iPada, potem Akademia jako prawdziwy kurs (kolejność ustalił Kacper 2026-12-31). Każda publikacja wymaga nowej zgody. Później: skany z gotowych aplikacji.
-- Na później (osobne zadanie): Akademia rozbudowana w prawdziwy kurs krok po kroku, najpierw 2D, potem 3D, z użyciem kształtów 3D i gliny. Każdą informację w niej sprawdzić kilka razy w niezależnych źródłach. Opis w tym samym pliku analizy.
+- Następny krok: Kacper akceptuje plan kursu i decyduje o publikacji 3.1. Potem transza A kursu (rozdziały 1-3 i narzędzia lekcji). Każda publikacja wymaga nowej zgody. Później: skany z gotowych aplikacji.
 
 ## Publikacja
 
@@ -82,9 +83,9 @@ Ostatnia zmiana: 2026-12-31. Repozytorium: `C:\Users\hkacp\dev\wind-tunnel` (kop
 - Prawdziwa skala (od 3.0): `scale.js` ma wielkości i prędkości gotowych kształtów, `realNow()` w `app.js` mówi, czy strona ją pokazuje (piaskownica i zakładka 3D, pamięć `gt.tunnel.scale`), a `gt.tunnel.wind` pamięta km/h albo m/s. Przepływ się od tego nie zmienia. Własny kształt trzyma skalę w polach `h` i `top` (pamięć, plik, link `&s=`). Testy: `node tools/verify-ui.js scale`. Inne części tego testu włączają mały model (`SMALL`).
 - Mały model: najmocniejszy wiatr to 1 m/s, tunel ma 10 cm wysokości (tunel 2D na telefonie 7 cm). Z tego wynika lepkość w mm²/s, więc prędkość, lepkość i liczba Reynoldsa zgadzają się ze sobą. Stałe `MS`, `TUNNEL_MM` i `CELL_MM` są w `app.js`.
 - Zwykłe powietrze (15 mm²/s) mieści się w zakresie suwaków tunelu 3D, w 2D nie (tam od 115 mm²/s). W trybie ekspert mieści się w obu.
-- Duże zakresy (tylko piaskownica i zakładka 3D, `wide()` w `app.js`): wiatr 0,1–100 m/s, lepkość 1–10 000 mm²/s, kąty ±180°. Od 2.6 obejmują je też same suwaki, w skali logarytmicznej (`stretch()`, `spot()`, `read()`), a liczba Reynoldsa ma własny suwak.
+- Duże zakresy (tylko piaskownica i zakładka 3D, `wide()` w `app.js`): wiatr 0,5-1000 km/h (od 3.1), lepkość 1–10 000 mm²/s, kąty ±180°. Od 2.6 obejmują je też same suwaki, w skali logarytmicznej (`stretch()`, `spot()`, `read()`), a liczba Reynoldsa ma własny suwak.
 - Pod wiatrem jest km/h i nazwa ze skali Beauforta, pod lepkością porównanie z prawdziwymi płynami (`FORCES`, `FLUIDS` w `app.js`). Skąd te liczby: `docs/analizy/2026-12-31-glina.md`. Akademia i „Zgadnij” trzymają zakres suwaków, bo w nim sprawdzono progi. Po wyłączeniu trybu wartości wracają do suwaków (`tame()`).
-- Liczy się tylko liczba Reynoldsa, więc `lattice()` w `sim.js` zamienia mocny wiatr na wolniejszy w rzadszym powietrzu. Na suwakach nie zmienia nic, co do bitu. Granica 100 m/s jest uczciwa, bo szybsze powietrze się ściska, a tego metoda nie liczy.
+- Liczy się tylko liczba Reynoldsa, więc `lattice()` w `sim.js` zamienia mocny wiatr na wolniejszy w rzadszym powietrzu. Na suwakach nie zmienia nic, co do bitu. Od 100 m/s (`SLOW` w `app.js`) powietrze się ściska, a tego metoda nie liczy, więc strona mówi to wprost i przestaje porównywać z prawdziwymi rzeczami.
 - 2D poniżej lepkości suwaków przechodzi na drugi krok obliczeń z modelem najmniejszych wirów (`collideFine()`), a wiatr na siatce ma tam najwyżej 0,06. Przy 0,09 kształty zasłaniające pół tunelu wysadzały obliczenia. Sprawdza to `node tools/verify-wide.js` (około 40 s).
 - Liczby w nawiasach (`paintForces()`): współczynnik od powierzchni, jaką ciało wystawia na wiatr, i siła w powietrzu 1,2 kg/m³. 2D liczy sam nacisk, bez tarcia (ciało szerokie na 10 cm), 3D całą siłę. Słowo, pasek i L/D biorą tę samą wygładzoną wartość co liczba.
 - Pomysł na później: tarcie także w 2D. Pełny opór profilu przy Re 35 wychodzi około trzech razy większy niż sam nacisk (2,2 zamiast 0,7). Wymaga nowych progów w Akademii i nowego sprawdzenia pytań.

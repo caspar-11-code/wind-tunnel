@@ -529,10 +529,12 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   const reText = (re) => (re < 9999.5 ? num(re, 0) : Number(re.toPrecision(3)).toLocaleString(lang === "pl" ? "pl-PL" : "en-GB"));
   const brief = (v) => num(v, v < 9.95 ? 1 : 0);
   // What a slider means in real units, there (get) and back (set). The wind is the same in 2D and 3D.
-  // wide: how far expert mode goes in the sandbox and in the 3D tab. Above 100 m/s real air starts to compress, and the
-  // model does not count that. 1 mm²/s is water, 10 000 is honey.
+  // wide: how far expert mode goes in the sandbox and in the 3D tab. The wind ends a little above the speed of an airliner.
+  // From SLOW on real air starts to compress, and the model does not count that: the page says so (wideNote) and compares
+  // nothing with real air any more (sameAir). Faster than sound there would be shock waves, so the range may not go there.
+  // 1 mm²/s is water, 10 000 is honey.
   // S: the scale of that tunnel. ms: in m/s, whatever unit the visitor has chosen.
-  const WIDE = { ms: [0.1, 100], kmh: [0.5, 360], fluid: [1, 10000] };
+  const WIDE = { ms: [0.1, 278], kmh: [0.5, 1000], fluid: [1, 10000] }, SLOW = 100;
   const windOf = (S) => ({
     swap: true, get unit() { return kmh ? "km/h" : "m/s"; }, get digits() { return kmh ? 1 : 2; }, get wide() { return kmh ? WIDE.kmh : WIDE.ms; }, brief: (v) => percent((v - 20) / 80 * 100),
     like: (r) => windLike(kmh ? r / 3.6 : r), ms: (v) => SC.speed(u0Of(v), S()), get: (v) => SC.speed(u0Of(v), S()) * (kmh ? 3.6 : 1), set: (r) => 20 + (SC.back.speed(kmh ? r / 3.6 : r, S()) - 0.03) / 0.06 * 80,
@@ -556,9 +558,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   // a length in metres, in the unit that suits it; a whole one without ",0"
   function lengthText(m) { const u = SC.unit(m); return num(m * u.k, u.digits).replace(/[.,]0$/, "") + "\u00a0" + u.name; }
   // Something to compare with, under the sliders. The wind: km/h and its name on the Beaufort scale (the first speed of
-  // each force from 1 to 12, m/s). The viscosity: real fluids at 20 °C, mm²/s, rounded; honey thick and at 25 °C.
+  // each force from 1 to 12, m/s, and last the speed from which airliners fly). The viscosity: real fluids at 20 °C, mm²/s, rounded; honey thick and at 25 °C.
   // Where the numbers come from: docs/analizy/2026-12-31-glina.md.
-  const FORCES = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7];
+  const FORCES = [0.3, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7, 200];
   const FLUIDS = [["water", 1], ["air", 15], ["olive", 90], ["glycerine", 1100], ["honey", 10000]];
   const windLike = (r) => (kmh ? inMs(r) : inKmh(r)) + ", " + t("wind_" + FORCES.filter((f) => r >= f - 0.005).length);
   function fluidLike(r) {
@@ -602,7 +604,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     s.read = () => read(s); s.v = f.far ? s.min : +s.in.value;
     return s;
   }
-  // Where expert mode goes further, the slider itself goes as far as the typed value may. From 0.1 to 100 m/s every
+  // Where expert mode goes further, the slider itself goes as far as the typed value may. From 0.1 to 278 m/s every
   // tenfold gets the same length of the track, so a light breeze is as easy to set as a storm.
   const LONG = 1000, isLog = (w) => w[0] > 0;
   function stretch(s) {
@@ -670,12 +672,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     if (realNow()) {
       const thick = airs(1 / k), range = cd && (cd[0] === cd[1] ? num(cd[0], 2) : fill("real_range", { a: num(cd[0], cd[0] * 10 % 1 ? 2 : 1), b: num(cd[1], cd[1] * 10 % 1 ? 2 : 1) }));
       el(id).textContent = (k > 0.95 ? t("real_is") : fill("real_air", { k: thick, times: word(thick) }))
-        + (cd && one > 0 ? " " + fill("real_cd", { cd: range, f: cd[0] === cd[1] ? newtons(+(cd[0] * one).toPrecision(2), per) : fill("real_range", { a: newtons(+(cd[0] * one).toPrecision(2), per), b: newtons(+(cd[1] * one).toPrecision(2), per) }) }) : "");
+        + (cd && one > 0 && u <= SLOW ? " " + fill("real_cd", { cd: range, f: cd[0] === cd[1] ? newtons(+(cd[0] * one).toPrecision(2), per) : fill("real_range", { a: newtons(+(cd[0] * one).toPrecision(2), per), b: newtons(+(cd[1] * one).toPrecision(2), per) }) }) : "");
       return;
     }
-    const size = airs(k > 1 ? k : 1 / k), model = fill(k > 1 ? "same_larger" : "same_smaller", { k: size, times: word(size) }), w = u * k;
-    el(id).textContent = Math.abs(k - 1) < 0.05 ? t("same_is")
-      : fill("same_air", { what: (w >= 0.01 && w <= WIDE.ms[1] ? fill("same_wind", { u: speedText(w) }) + " " + t("same_or") + " " : "") + model });
+    const size = airs(k > 1 ? k : 1 / k), w = u * k, ways = [];
+    if (w >= 0.01 && w <= SLOW) ways.push(fill("same_wind", { u: speedText(w) }));
+    if (u <= SLOW) ways.push(fill(k > 1 ? "same_larger" : "same_smaller", { k: size, times: word(size) }));
+    el(id).textContent = Math.abs(k - 1) < 0.05 ? t("same_is") : ways.length ? fill("same_air", { what: ways.join(" " + t("same_or") + " ") }) : "";
   }
 
   /* ---------------- real sizes, or a model ---------------- */
@@ -892,7 +895,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
      Gives back the values it has written, so that the words, the bars and L/D say the same as the numbers. */
   const AIR = 1.2, calm = { at: 0, one: 0, cd: 0, cl: 0, said: null };
   function newtons(f, per = "") {
-    const a = Math.abs(f), [u, k] = a >= 999.5 ? ["kN", 1e-3] : a >= 0.9995 ? ["N", 1] : a >= 0.9995e-3 ? ["mN", 1e3] : ["µN", 1e6], v = a * k;
+    const a = Math.abs(f), [u, k] = a >= 999.5e3 ? ["MN", 1e-6] : a >= 999.5 ? ["kN", 1e-3] : a >= 0.9995 ? ["N", 1] : a >= 0.9995e-3 ? ["mN", 1e3] : ["µN", 1e6], v = a * k;
     return (f < 0 && v >= 0.005 ? "−" : "") + num(v, v >= 99.5 ? 0 : v >= 9.95 ? 1 : 2) + "\u00a0" + u + per;
   }
   function paintForces(now, f) {
@@ -1775,7 +1778,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     touched() { el("hint3").classList.add("is-hidden"); store.set("gt.tunnel.3d.seen", "1"); },
     fail(why) { three = null; loading3d = null; opening++; clear3d(); tell3d(why); },
   };
-  const FILES3 = [["WindTunnelShapes", "shapes3d.js?v=6"], ["WindTunnel3D", "sim3d.js?v=14"], ["WindTunnelMove", "move3d.js?v=2"], ["WindTunnelLoose", "loose3d.js?v=4"], ["WindTunnelClay", "clay3d.js?v=8"], ["WindTunnelPad", "pad3d.js?v=6"], ["WindTunnelModel", "model3d.js?v=2"], ["WindTunnelLoad", "load3d.js?v=4"], ["WindTunnelBuild", "build3d.js?v=10"], ["WindTunnel3DView", "view3d.js?v=16"]];
+  const FILES3 = [["WindTunnelShapes", "shapes3d.js?v=7"], ["WindTunnel3D", "sim3d.js?v=14"], ["WindTunnelMove", "move3d.js?v=3"], ["WindTunnelLoose", "loose3d.js?v=4"], ["WindTunnelClay", "clay3d.js?v=8"], ["WindTunnelPad", "pad3d.js?v=6"], ["WindTunnelModel", "model3d.js?v=2"], ["WindTunnelLoad", "load3d.js?v=4"], ["WindTunnelBuild", "build3d.js?v=10"], ["WindTunnel3DView", "view3d.js?v=17"]];
   host3d.mesher = { file: "mesh3d.js?v=4", needs: FILES3.slice(0, 2).map(([, src]) => src) };       // the worker that makes the fine pictures
   host3d.sums = FILES3.find(([name]) => name === "WindTunnelModel")[1];                             // and the one that reads models, in the same file as the sums
   function load(src) {

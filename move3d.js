@@ -55,7 +55,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     for (const w of wheels(shape)) {
       if (list.length >= BITS) break;
       w.parts.forEach((i) => taken.add(i));
-      list.push({ shape: cut(w.parts.map((i) => shape.parts[i]), plain, 0.0048), spin: { k: "wheel", at: [w.at[0], w.at[1], 0], axis: [0, 0, 1], r: w.r } });
+      const own = plain.filter((p) => Math.hypot(p.at[0] - w.at[0], p.at[1] - w.at[1]) < w.r);       // paint of the body that reaches a wheel may not go round with it
+      list.push({ shape: cut(w.parts.map((i) => shape.parts[i]), own, 0.0048), spin: { k: "wheel", at: [w.at[0], w.at[1], 0], axis: [0, 0, 1], r: w.r } });
     }
     (shape.engines || []).forEach((e, id) => {
       const mine = (p) => p.on === id, one = (side) => (p) => ({ ...p, twin: false, at: [p.at[0], p.at[1], p.at[2] * side], turn: (p.turn || [0, 0, 0]).map((v, a) => (side < 0 && a < 2 ? -v : v)) });

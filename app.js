@@ -1551,7 +1551,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   /* ---------------- academy: the course (lab.js, lab3.js, course.js, lessons.js, diploma.js, academy.js, loaded when first opened) ---------------- */
   let course = null, loadingCourse = null;
   const lesson = () => mode === "academy" && !!course && course.full;
-  const FILESA = [["WindTunnelLab", "lab.js?v=1"], ["WindTunnelLab3", "lab3.js?v=1"], ["WindTunnelCourse", "course.js?v=1"], ["WindTunnelLessons", "lessons.js?v=1"], ["WindTunnelDiploma", "diploma.js?v=1"], ["WindTunnelAcademy", "academy.js?v=1"]];
+  const FILESA = [["WindTunnelLab", "lab.js?v=2"], ["WindTunnelLab3", "lab3.js?v=2"], ["WindTunnelCourse", "course.js?v=2"], ["WindTunnelLessons", "lessons.js?v=2"], ["WindTunnelDiploma", "diploma.js?v=2"], ["WindTunnelAcademy", "academy.js?v=2"]];
   // what stands on the card while the files are on their way, or when they did not come
   function courseNote(failed) {
     const p = document.createElement("p"), b = document.createElement("button");
@@ -1698,7 +1698,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     touched() { el("hint3").classList.add("is-hidden"); store.set("gt.tunnel.3d.seen", "1"); },
     fail(why) { three = null; loading3d = null; opening++; clear3d(); tell3d(why); },
   };
-  const FILES3 = [["WindTunnelShapes", "shapes3d.js?v=9"], ["WindTunnel3D", "sim3d.js?v=14"], ["WindTunnelMove", "move3d.js?v=5"], ["WindTunnelLoose", "loose3d.js?v=4"], ["WindTunnelClay", "clay3d.js?v=9"], ["WindTunnelPad", "pad3d.js?v=6"], ["WindTunnelModel", "model3d.js?v=2"], ["WindTunnelLoad", "load3d.js?v=5"], ["WindTunnelBuild", "build3d.js?v=11"], ["WindTunnel3DView", "view3d.js?v=19"]];
+  const FILES3 = [["WindTunnelShapes", "shapes3d.js?v=10"], ["WindTunnel3D", "sim3d.js?v=14"], ["WindTunnelMove", "move3d.js?v=6"], ["WindTunnelLoose", "loose3d.js?v=4"], ["WindTunnelClay", "clay3d.js?v=10"], ["WindTunnelPad", "pad3d.js?v=6"], ["WindTunnelModel", "model3d.js?v=2"], ["WindTunnelLoad", "load3d.js?v=6"], ["WindTunnelBuild", "build3d.js?v=12"], ["WindTunnel3DView", "view3d.js?v=20"]];
   host3d.mesher = { file: "mesh3d.js?v=4", needs: FILES3.slice(0, 2).map(([, src]) => src) };       // the worker that makes the fine pictures
   host3d.sums = FILES3.find(([name]) => name === "WindTunnelModel")[1];                             // and the one that reads models, in the same file as the sums
   function load(src) {

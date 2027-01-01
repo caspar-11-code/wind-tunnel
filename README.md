@@ -38,9 +38,11 @@ theme. Part of [gamestheory.org](https://gamestheory.org).
 - **Academy**: a course in aerodynamics, step by step. Every lesson goes the same way: guess, look in
   the tunnel, read why, do a task, and keep one sentence and one use from everyday life. There is a probe that
   shows speed and pressure where you point, a bench for measuring with a chart, two tunnels to compare,
-  a sum to work out and a cover to draw. So far three chapters are complete (moving air, viscosity and the
-  Reynolds number, drag): 15 lessons, a test after each chapter and sources in every lesson. 13 short tasks
-  follow, from the vortex street to a wing of your own design. The last three are in 3D and need WebGPU.
+  sums to work out and shapes to draw. You hear the tone of a humming wire, rock a bridge deck, race two puffs
+  of smoke over and under a wing, and design a wing that pays off. So far six chapters are complete (moving air,
+  viscosity and the Reynolds number, drag, the wake, lift, a wing that pays off): 32 lessons, a test after each
+  chapter and sources in every lesson. A question you got wrong comes back after one, three and seven days.
+  Four short tasks follow. Three of them are in 3D and need WebGPU.
 - **3D** (beta): a ball, a cube, a wing, a car, a racing car, a truck, a skein of geese, a small
   plane, an airliner or a cow (a crazy one) in a whole tunnel of air. Look around with a finger or the mouse, slide a coloured slice
   through the air, turn the shape to the wind, set how many lines of smoke there are. The geese take turns in front, because the leader gets
@@ -244,7 +246,7 @@ node tools/verify-ui.js
 
 `verify-ui.js` also checks the layout of the whole page, so it is worth running after
 any change of the look. It needs Node 22 and Chrome. One part alone:
-`node tools/verify-ui.js tasks` (or `course1`, `course2`, `course3`, `layout`, `gestures`, `life`, `expert`, `clay`, `draw`, `own`, `rims`, `models`, `scale`).
+`node tools/verify-ui.js tasks` (or `course0`, `course1`, `course2`, `course4`, `course5`, `course6`, `layout`, `gestures`, `life`, `expert`, `clay`, `draw`, `own`, `rims`, `models`, `scale`).
 `node tools/verify-clay.js 7` runs another random series.
 
 ## License

@@ -86,7 +86,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       re: (v) => [70, 35 * v.times / v.visc],
       parts: [{ see: (b) => near(b.v.times / b.v.visc, 2, 0.1) && b.gauge().swing.count > 300 && b.gauge().swing.size() > 0.5, now: "res" }],
       solve: [(b) => b.set("times", 200)] },
-    { id: "2.4", look: "curl", guess: [3, 1], chart: { x: "re", y: "swing", max: 90 },
+    { id: "2.4", look: "curl", guess: [3, 1], chart: { x: "re", y: "swing", max: 90, ticks: [0, 20, 40, 60, 80], least: 0.5 },
       knobs: { re: { from: 20, to: 90, step: 1, v: 30, say: "int" } },
       scene: (v) => ({ tunnels: [{ body: disc(0.11), wind: 0.09, re: v.re }], light: true }),
       measure: { steps: 11000, clean: true, take: (b) => [b.v.re, b.gauge().swing.size(0.35)] },
@@ -104,7 +104,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     { id: "3.3", look: "speed", guess: [3, 2], tags: ["edge", "yours"], knobs: { angle: { from: 0, to: 90, step: 5, v: 0, say: "deg" } },
       scene: (v) => two({ body: shape("square", 90), wind: 0.06, nu: THIN }, { body: shape("square", 90 - v.angle), wind: 0.06, nu: THIN }),
       parts: [{ see: (b) => b.ready() && shown(b.ratio(), 1) >= 8, now: "times" }], solve: [(b) => b.set("angle", 80)] },
-    { id: "3.4", look: "speed", guess: [3, 1], chart: { x: "kmh", y: "newton", square: true, max: 100 },
+    { id: "3.4", look: "speed", guess: [3, 1], chart: { x: "kmh", y: "newton", max: 100, ticks: [0, 30, 60, 90], law: "square" },
       knobs: { kmh: { from: 30, to: 90, step: 5, v: 30, say: "kmh" } },
       // the same flow at the same pace of the grid; only the air gets thinner, and the film runs faster
       scene: (v) => ({ ...one(["box", { cx: 0.6, w: 0.045, h: PLATE }], 0.06, 0.0004 * 90 / v.kmh, v.kmh / 60), light: true }),

@@ -450,7 +450,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       const mark = bench.points.length + JSON.stringify(bench.points);
       if (!live.chart || (!force && drawn === mark)) return;
       drawn = mark;
-      const pts = bench.points, o = L.chart.x ? L.chart : L.chart.square ? { x: "kmh", y: "newton", max: L.chart.max, ticks: [0, 30, 60, 90], law: "square" } : { x: "re", y: "swing", max: L.chart.max, ticks: [0, 20, 40, 60, 80], least: 0.5 };
+      const pts = bench.points, o = L.chart;
       const W = 340, H = 172, l = 44, r = 12, t = 10, b = 36, [xName, xSay, xShort] = AXIS[o.x], [yName, ySay, yShort] = AXIS[o.y];
       if (!pts.length) { live.chart.replaceChildren(h("p", { className: "chart__empty" }, ui("measure_hint"))); return; }
       const nice = (v) => { const e = Math.pow(10, Math.floor(Math.log10(v))); return [1, 2, 2.5, 5, 10].find((q) => q * e >= v - 1e-9) * e; };

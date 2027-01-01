@@ -85,6 +85,8 @@ else {
 }
 
 function texts(check) {
+  // a chart says everything the page needs to draw it
+  for (const l of C.LESSONS) if (l.chart) { const o = l.chart; check(!!(o.x && o.y && o.max && o.ticks && o.ticks.length > 2 && o.ticks.every((x) => x >= (o.min || 0) && x <= o.max) && l.measure), l.id + ": the chart is not complete"); }
   let T; try { T = require(path.join(ROOT, "lessons.js")); } catch (e) { if (e.code === "MODULE_NOT_FOUND") { console.log("(no texts yet)"); return; } throw e; }
   const keys = (o, at = "") => Object.entries(o).flatMap(([k, v]) => (v && typeof v === "object" ? keys(v, at + k + ".") : [at + k])).sort();
   const pl = keys(T.pl), en = keys(T.en), odd = [...pl.filter((k) => !en.includes(k)), ...en.filter((k) => !pl.includes(k))];

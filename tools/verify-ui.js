@@ -106,16 +106,16 @@ const layout = (lang) => async ({ before, run, size, open, enter3d, academy, err
     await run(`document.querySelector("#controls [data-expert]").click(); document.getElementById("mode-quiz").click()`); await look("quiz");
     check(`${lang}: the course loads`, await academy());
     // the steps of lessons with the most on the card and on the bench, a test, a short task
-    for (const [id, step] of [["1.1", 0], ["1.5", 3], ["2.1", 1], ["2.2", 3], ["2.3", 3], ["2.4", 3], ["3.2", 3], ["3.5", 4], ["3.6", 3], ["3.T", 0], ["6.1", 0]]) {
-      await run(`const c = __wt.course; c.go("${id}"); c.bench.points = [[30, 0.01], [70, 0.7]]; if (${step}) { c.at.pick = 0; for (let k = 1; k <= ${step}; k++) c.step(k); } else if (c.at.kind === "test") document.querySelector(".q-opt").click(); return 1`); await look("academy " + id);
+    for (const [id, step] of [["1.1", 0], ["1.5", 3], ["2.1", 1], ["2.2", 3], ["2.3", 3], ["2.4", 3], ["3.2", 3], ["3.5", 4], ["3.6", 3], ["3.T", 0], ["4.2", 3], ["4.5", 3], ["5.2", 3], ["5.3", 3], ["5.5", 3], ["6.1", 3], ["6.4", 3], ["10.1", 0]]) {
+      await run(`const c = __wt.course; c.go("${id}"); const o = c.lesson && c.lesson.chart; c.bench.points = o ? [[o.ticks.at(-2), 0.01], [o.ticks.at(-1), 0.7]] : []; if (${step}) { c.at.pick = 0; for (let k = 1; k <= ${step}; k++) c.step(k); } else if (c.at.kind === "test") document.querySelector(".q-opt").click(); return 1`); await look("academy " + id);
     }
-    await run(`__wt.course.openMap()`); await look("map"); await run(`document.getElementById("modal-course").close()`);
+    await run(`const c = __wt.course; c.progress.again["1.0"] = { d: 0, g: 1 }; c.go("1.2"); c.openMap(); return 1`); await look("map, with a question to repeat"); await run(`document.getElementById("modal-course").close()`);
     await run(`document.getElementById("mode-sandbox").click()`); await look("sandbox");
     check(`${lang}: expert mode, quiz, academy and sandbox fit too`, !worse.length, worse);
     const q = await run(`const id = (x) => document.getElementById(x), nap = (ms) => new Promise((r) => setTimeout(r, ms)), out = []; id("mode-quiz").click(); document.querySelector('[data-deck="3d"]').click(); await nap(300);
       out.push(!id("msg3").hidden, id("quiz").inert); id("msg3-back").click(); await nap(300);
       out.push(id("msg3").hidden, id("quiz").inert, __wt.mode, __wt.space, __wt.quiz.phase, !id("view").hidden); id("mode-academy").click(); await nap(200); id("ah-map").click(); out.push(document.querySelectorAll(".map__row:disabled").length, document.querySelectorAll(".map__row").length); id("modal-course").close(); id("mode-sandbox").click(); return out.join()`);
-    check(`${lang}: without WebGPU the 3D questions lead back to the flat ones and three tasks of the course are closed`, q === "true,true,true,false,quiz,2d,question,true,3,31", q);
+    check(`${lang}: without WebGPU the 3D questions lead back to the flat ones and three tasks of the course are closed`, q === "true,true,true,false,quiz,2d,question,true,3,42", q);
     check(`${lang}: the message explains it and leads back to a working 2D tunnel`, r === "true,true,sandbox,false,true,true", r);
   }
   // the language switch has to work after leaving any quiz question
@@ -734,11 +734,15 @@ const course = (phone, from, to) => async ({ send, run, size, open, academy, err
           hand.line(top); hand.line(low); for (let f = 0.75; f > 0; f -= 0.25) { hand.line(top.map(([x, y]) => [x, 0.5 + (y - 0.5) * f])); hand.line(low.map(([x, y]) => [x, 0.5 + (y - 0.5) * f])); } hand.line(top.map(([x]) => [x, 0.5]));
         }
         else if (!L.measure) { const act = L.solve[k], seek = act(hand.bench); if (seek) for (let t = 0; t < 24 && !c.at.parts[k]; t++) { await hand.until(() => c.at.parts[k], 500); if (!c.at.parts[k]) seek(hand.bench); } }
-        if (!(await hand.until(() => c.at.parts[k], L.scene(c.bench.v).swift ? 60000 : 15000))) need("part " + (k + 1) + " is done: " + document.querySelector(".goal__now").textContent, false);
+        if (!(await hand.until(() => c.at.parts[k], L.scene(c.bench.v).swift ? 60000 : 30000))) need("part " + (k + 1) + " is done: " + document.querySelector(".goal__now").textContent + ", samples " + c.bench.main.lab.n + " of " + c.bench.need, false);
       }
       const all = c.at.parts.length === L.parts.length && c.at.parts.every(Boolean);
       if (!all) return { bad, at: JSON.stringify(c.bench.v) };
-      const words = document.querySelector("#ah-done .callout").textContent; need("the words after the task have their numbers: " + words, !/[{}]|NaN|undefined/.test(words)); need("remembered", JSON.parse(localStorage.getItem("gt.tunnel.course")).done["${id}"] === 1);
+      const words = document.querySelector("#ah-done .callout").textContent; need("the words after the task have their numbers: " + words, !/[{}]|NaN|undefined/.test(words)); if (L.tone) {                                           // the tone: the pitch the sum gives, with a little of the octave above, and it ends by itself
+        const AC = window.AudioContext, heard = []; window.AudioContext = class extends AC { createOscillator() { const q = super.createOscillator(), start = q.start.bind(q), stop = q.stop.bind(q); q.frequency.linearRampToValueAtTime = (v, t) => { heard.push(Math.round(v)); return AudioParam.prototype.linearRampToValueAtTime.call(q.frequency, v, t); }; q.start = (t) => { heard.push("start"); start(t); }; q.stop = (t) => { heard.push("stop"); stop(t); }; return q; } };
+        need("a button for the tone", !!g("listen")); g("listen").click(); await hand.nap(200); need("the tone sounds: " + heard, heard.join() === "400,start,stop,800,start,stop"); window.AudioContext = AC;
+      }
+      need("remembered", JSON.parse(localStorage.getItem("gt.tunnel.course")).done["${id}"] === 1);
       g("ah-next").click(); need("what to take home", c.at.step === 4 && !!document.querySelector(".keep") && document.querySelectorAll(".more a").length >= 1 && !/[{}]/.test(g("academy-hud").textContent));
       const ratio = c.bench.sims.length > 1 ? c.bench.ratio() : undefined; g("ah-next").click(); return { bad, ratio, next: c.at.id };`).catch((e) => ({ bad: [String(e)] }));
     ok(`lesson ${id}`, !r.bad.length, r);

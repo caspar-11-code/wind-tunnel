@@ -447,9 +447,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     // centred bluff body can sit in an artificial symmetric state for a
     // very long time before shedding. This one-time nudge breaks that
     // symmetry so the vortex street forms promptly when the regime allows.
-    S.kick = function () {
+    S.kick = function (column) {                              // column: somewhere else than behind the shape (the gap between two bodies)
       if (!S.bbox) return;
-      const cx = Math.min(nx - 3, S.bbox.maxx + 3);
+      const cx = column || Math.min(nx - 3, S.bbox.maxx + 3);
       const cy = Math.round((S.bbox.miny + S.bbox.maxy) / 2);
       const R = 4;                                  // soft, circular, tapered, no sharp square edges
       for (let y = cy - R; y <= cy + R; y++) {

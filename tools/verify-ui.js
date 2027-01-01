@@ -7,9 +7,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
      node tools/verify-ui.js life tasks (only these parts)
    Up to four browsers at once. layout: many widths in both languages, without WebGPU. gestures: the 3D tab
    with mouse, touch and keyboard. life: the 3D tab from start to stop. expert: real units and typing by hand.
-   course1, course2: every lesson of the Academy, on a computer and on a phone. course3: its tests, flat tasks, map,
-   saved progress. tasks: the questions and the
-   last chapter in the 3D tunnel. clay: building own shapes, the list, links.
+   course1, course2, course4, course5, course6: every lesson of the Academy, on a computer and on a phone (1: up to 2.3,
+   2: up to chapter 3, then a chapter each). course0: its tests, the questions that come back, the flat task, map, saved
+   progress. tasks: the questions and the chapter in the 3D tunnel. clay: building own shapes, the list, links.
    draw: boxes and other bodies, drawings pulled out or turned around, files. own: names, the road or the air, drawings
    from three sides, lines of smoke, the same flow in ordinary air. rims: single edges made round. models: files with
    3D models, from the button to the browser's memory. scale: real sizes and speeds, and what turns. No packages needed, Node 22 or newer. */
@@ -557,7 +557,7 @@ async function scale({ run, size, open, enter3d, click, errors, academy }) {
   await run('const s = __wt.sim; s.clearShape(); s.ctl.preset = null; s.parts = null; for (let y = 50; y < 60; y++) for (let x = 60; x < 100; x++) s.setCell(x + y * s.nx, true); s.dirty = true; __wt.tick(1)');
   a = await say("size2"); await slide("in-long", 50); await run("__wt.tick(1)"); const b = await say("size2");
   check("scale: what is drawn in 2D has a length, and it can be set", /^Długość [\d,]+ \w+, wysokość/.test(a) && /^Długość 2,2 m, wysokość 5[56] cm/.test(b), [a, b]);
-  await push("#mode-quiz"); check("scale: questions keep the small model", !/prawdziw/i.test(await say("q-info")), await say("q-info")); await academy(); await run(`__wt.course.go("5.1")`); await sleep(200); check("scale: and so do the tasks", (await say("size2")) === "", await say("size2")); await push("#mode-sandbox");
+  await push("#mode-quiz"); check("scale: questions keep the small model", !/prawdziw/i.test(await say("q-info")), await say("q-info")); await academy(); await run(`__wt.course.go("10.1")`); await sleep(200); check("scale: and so do the tasks", (await say("size2")) === "", await say("size2")); await push("#mode-sandbox");
 
   // ---- 3D
   await enter3d(); await sleep(600); was = await flow3(); a = await say("size3");
@@ -646,7 +646,7 @@ async function expert({ before, send, run, size, open, enter3d, errors, academy 
     document.querySelector('[data-shape="airfoil"]').click(); return { seen: [...seen], wrong: wrong.slice(0, 5) }`);
   check("2D: the word and the number never disagree", c.seen.length > 1 && !c.wrong.length, c);
   a = await type("ty-in-visc", "10 000"); check("2D: honey, ten thousand typed with a space", /^10.000$/.test(a.v) && !a.bad && (await run("return __wt.sim.nu")) < 0.6001, a);
-  await academy(); await run(`__wt.course.go("5.1")`); a = await type("ty-in-speed", "99"); check("the academy keeps the range its tasks were checked in", a.v === "1,00" && a.bad && (await run("return document.getElementById('wide-note').hidden")), a);
+  await academy(); await run(`__wt.course.go("10.1")`); a = await type("ty-in-speed", "99"); check("the academy keeps the range its tasks were checked in", a.v === "1,00" && a.bad && (await run("return document.getElementById('wide-note').hidden")), a);
   await run(`document.getElementById("mode-quiz").click()`); check("a question does not show the wind on the colour scale", !(await text("lg-mid") + await text("lg-hi")).includes("m/s"), await text("lg-mid"));
   await run(`document.getElementById("mode-sandbox").click()`); c = await run("return [document.getElementById('ty-in-speed').value, document.getElementById('ty-in-visc').value]"); check("back in the sandbox everything is as it was typed", c[0] === "100" && /^10.000$/.test(c[1]), c);
   await run(`document.querySelector("#controls [data-expert]").click()`); c = await run("return { ...__wt.sim.ctl, u: __wt.sim.u0, out: document.getElementById('out-speed').textContent.replace(/\\u00a0/g, ' ') }"); check("without expert mode the sliders tell the truth again, and are short", (await run("const s = document.getElementById('in-speed'); return [s.min, s.max, s.value, s.step].join()")) === "20,100,100,1" && c.speed === 100 && c.visc === 100 && c.u === 0.09 && c.out === "100%", c);
@@ -675,13 +675,14 @@ async function expert({ before, send, run, size, open, enter3d, errors, academy 
 }
 
 // The course, lesson after lesson, with the controls a visitor has. The tunnel may hurry (longer frames), nothing else is different.
-const course = (phone, half) => async ({ send, run, size, open, academy, errors }) => {
+// from, to: which lessons (none: everything around them)
+const course = (phone, from, to) => async ({ send, run, size, open, academy, errors }) => {
   const at = phone ? "phone" : "computer", ok = (what, good, more) => check(`course on a ${at}: ${what}`, good, more);
   await size(phone ? 375 : 1280, phone ? 812 : 900, phone); await open(phone ? "en" : "pl");
   // somebody who had done twelve of the old tasks
   await run(`localStorage.setItem("gt.tunnel.academy", '{"progress":12}'); localStorage.removeItem("gt.tunnel.course")`); await open(phone ? "en" : "pl"); await academy();
   let a;
-  if (!half) {
+  if (!from) {
   a = await run("return [Object.keys(__wt.course.progress.done).sort().join(' '), __wt.course.at.id, document.getElementById('ah-level').textContent]");
   ok("progress of the old Academy is taken over, and the course starts with lesson 1", a[0] === "1.4 2.2 3.1 3.3 5.1 5.5 5.6 6.1 6.2 6.4 10.1".split(" ").sort().join(" ") && a[1] === "1.1", a);
   }
@@ -698,11 +699,11 @@ const course = (phone, half) => async ({ send, run, size, open, academy, errors 
       tap(x, y) { finger("pointerdown", ...spot(x, y)); finger("pointerup", ...spot(x, y)); },
       line(list) { finger("pointerdown", ...spot(...list[0])); for (const p of list.slice(1)) finger("pointermove", ...spot(...p)); finger("pointerup", ...spot(...list.at(-1))); },
       // the sample solutions of course.js, done with the controls on the page
-      bench: new Proxy({}, { get: (o, k) => (k === "set" ? (key, v) => { if (key === "shape") document.querySelector('[data-lab="' + v + '"]').click(); else { const i = id("knob-" + key); i.value = v; i.dispatchEvent(new Event("input", { bubbles: true })); } } : k === "look" ? (x, y) => hand.tap(x, y) : Reflect.get(__wt.course.bench, k)) }),
+      bench: new Proxy({}, { get: (o, k) => (k === "set" ? (key, v) => { if (key === "shape") document.querySelector('[data-lab="' + v + '"]').click(); else { const i = id("knob-" + key); i.value = v; i.dispatchEvent(new Event("input", { bubbles: true })); } } : k === "look" ? (x, y) => hand.tap(x, y) : k === "go" ? () => id("race").click() : Reflect.get(__wt.course.bench, k)) }),
       async until(what, ms) { const t = performance.now(); while (performance.now() - t < ms) { if (what()) return true; if (__wt.course.full) __wt.course.frame(40, performance.now(), 40); await nap(0); } return !!what(); },
     };`);
   const ids = await run("return WindTunnelCourse.LESSONS.map((l) => l.id)");
-  for (const id of ids.filter((id) => (half === 1 ? id < "2.4" : half === 2 && id >= "2.4"))) {
+  for (const id of ids.filter((id) => from && id >= from && id < to)) {
     // the picture covers the whole tunnel: in an even wind, without smoke, all its corners have one colour
     const even = await run(`const c = __wt.course, g = (x) => document.getElementById(x), v = g("view"), smoke = document.querySelector("#btn-smoke"); c.go("${id}", { anew: true }); document.querySelector(".lesson__skip").click(); document.querySelector("[data-field=speed]").click(); await hand.nap(250);
       smoke.click(); g("btn-pause").click(); c.bench.restart(); for (const S of c.bench.sims) S.resetFlow(); c.frame(16, performance.now(), 0); const x = v.getContext("2d"), at = [[0.03, 0.04], [0.97, 0.04], [0.97, 0.46], [0.75, 0.55], [0.03, 0.96], [0.72, 0.97], [0.97, 0.96]].map(([a, b]) => [...x.getImageData(Math.round(a * v.width), Math.round(b * v.height), 1, 1).data].slice(0, 3));
@@ -713,7 +714,7 @@ const course = (phone, half) => async ({ send, run, size, open, academy, errors 
       if (c.at.id !== "${id}") c.go("${id}");
       need("starts with the guess", c.at.step === 0 && g("bench").hidden && document.querySelectorAll(".q-opt").length === L.guess[0]);
       document.querySelectorAll(".q-opt")[L.guess[1]].click(); need("the guess opens the tunnel", c.at.step === 1 && !g("bench").hidden);
-      await hand.nap(60); need("the probe has its number", !L.probe || (!g("probe-tag").hidden && /\\d/.test(g("probe-tag").textContent)));
+      await hand.nap(60); need("the probe has its number", !L.probe || (!g("probe-tag").hidden && (["spin", "way"].includes(L.show[0]) ? /\\S/ : /\\d/).test(g("probe-tag").textContent)));
       g("ah-next").click(); need("a good guess is praised", c.at.step === 2 && !!document.querySelector(".callout.is-ok")); g("ah-next").click(); need("the task", c.at.step === 3 && !c.at.parts.some(Boolean) && !g("ah-next"));
       for (let k = 0; k < L.parts.length; k++) {
         const p = L.parts[k];
@@ -724,12 +725,16 @@ const course = (phone, half) => async ({ send, run, size, open, academy, errors 
         }
         if (L.measure) { for (const x of L.solve[0](c.bench)) { hand.bench.set(Object.keys(L.knobs)[0], x); g("measure").click(); await hand.until(() => !c.bench.job, 20000); } await hand.until(() => document.querySelectorAll(".ch-dot").length === c.bench.points.length, 1500);
           need("the points are on the chart", document.querySelectorAll(".ch-dot").length === c.bench.points.length && c.bench.points.length >= 2); }
-        if (L.draw) {                                         // a cover drawn by hand: a round nose, a long tail, and the inside filled
+        const line = (x0, y0, x1, y1) => hand.line(Array.from({ length: 13 }, (v, q) => [x0 + (x1 - x0) * q / 12, y0 + (y1 - y0) * q / 12]));
+        if (L.id === "4.3") line(0.28, 0.5, 0.67, 0.5);       // a long fin
+        else if (L.id === "4.6") line(0.25, 0.34, 0.25, 0.66);   // a wall across the wind
+        else if (L.id === "5.5" && k === 1) { const [X, Y] = WindTunnelLab.onWing({ a: 5 }, 0.95, 0); line(X / 2, Y, X / 2 + 0.065, Y - 0.09); }       // a flap
+        else if (L.id === "3.6") {                            // a cover drawn by hand: a round nose, a long tail, and the inside filled
           const cells = (X, Y) => [X / 2, 0.5 + Y], top = [], low = []; for (let q = 0; q <= 26; q++) { const X = 0.48 + q * 0.026, Y = X < 0.58 ? 0.11 * Math.sqrt(Math.max(0, 1 - ((0.58 - X) / 0.1) ** 2)) : X < 0.74 ? 0.11 : Math.max(0, 0.11 * (1 - ((X - 0.74) / 0.4) ** 1.6)); top.push(cells(X, Y)); low.push(cells(X, -Y)); }
           hand.line(top); hand.line(low); for (let f = 0.75; f > 0; f -= 0.25) { hand.line(top.map(([x, y]) => [x, 0.5 + (y - 0.5) * f])); hand.line(low.map(([x, y]) => [x, 0.5 + (y - 0.5) * f])); } hand.line(top.map(([x]) => [x, 0.5]));
         }
         else if (!L.measure) { const act = L.solve[k], seek = act(hand.bench); if (seek) for (let t = 0; t < 24 && !c.at.parts[k]; t++) { await hand.until(() => c.at.parts[k], 500); if (!c.at.parts[k]) seek(hand.bench); } }
-        if (!(await hand.until(() => c.at.parts[k], 15000))) need("part " + (k + 1) + " is done: " + document.querySelector(".goal__now").textContent, false);
+        if (!(await hand.until(() => c.at.parts[k], L.scene(c.bench.v).swift ? 60000 : 15000))) need("part " + (k + 1) + " is done: " + document.querySelector(".goal__now").textContent, false);
       }
       const all = c.at.parts.length === L.parts.length && c.at.parts.every(Boolean);
       if (!all) return { bad, at: JSON.stringify(c.bench.v) };
@@ -738,19 +743,23 @@ const course = (phone, half) => async ({ send, run, size, open, academy, errors 
       const ratio = c.bench.sims.length > 1 ? c.bench.ratio() : undefined; g("ah-next").click(); return { bad, ratio, next: c.at.id };`).catch((e) => ({ bad: [String(e)] }));
     ok(`lesson ${id}`, !r.bad.length, r);
   }
-  if (half) { check(`course on a ${at}: no errors on the page`, !errors.length, errors); return; }
+  if (from) { check(`course on a ${at}: no errors on the page`, !errors.length, errors); return; }
   // ---- tests: too few right answers, then enough
   a = await run(`const c = __wt.course, g = (x) => document.getElementById(x), out = [];
     const take = (n, miss) => { c.go(n + ".T", { anew: true }); const keys = WindTunnelCourse.TESTS[n]; keys.forEach((k, q) => { document.querySelectorAll(".q-opt")[q < miss ? (k + 1) % 3 : k].click(); g("ah-next").click(); }); };
-    for (const n of [1, 2, 3]) { take(n, 2); const again = document.querySelectorAll(".cert__again .btn").length; out.push([c.at.passed, c.at.score, again >= 1, !!c.progress.done[n + ".T"]].join()); g("ah-again").click(); out.push(c.at.q); take(n, 1); out.push([c.at.passed, c.at.score, !!c.progress.done[n + ".T"], c.progress.tests[n]].join()); }
+    for (const n of [1, 2, 3, 4, 5, 6]) { take(n, 2); const again = document.querySelectorAll(".cert__again .btn").length; out.push([c.at.passed, c.at.score, again >= 1, !!c.progress.done[n + ".T"]].join()); g("ah-again").click(); out.push(c.at.q); take(n, 1); out.push([c.at.passed, c.at.score, !!c.progress.done[n + ".T"], c.progress.tests[n]].join()); }
     take(1, 5); out.push(c.at.passed, c.progress.tests[1]); return out.join(" ")`);
-  ok("tests need four of five, name the lessons to go over, and keep the best score", a === ["false,3,true,false 0 true,4,true,4", "false,3,true,false 0 true,4,true,4", "false,3,true,false 0 true,4,true,4", "false 4"].join(" "), a);
-  // ---- the short tasks of the flat tunnel
-  const shorts = { "4.1": "", "4.3": "pick('ellipse'); knob('in-visc', 40)", "4.6": "draw(0.5, 0.3)", "5.1": "knob('in-aoa', 10)", "5.5": "bow()", "5.6": "knob('in-aoa', -10)", "6.1": "knob('in-aoa', 12)", "6.2": "knob('in-aoa', 25)", "6.4": "knob('in-aoa', 14)", "10.1": "knob('in-aoa', -15)" };
+  ok("tests need four of five, name the lessons to go over, and keep the best score", a === Array(6).fill("false,3,true,false 0 true,4,true,4").join(" ") + " false 4", a);
+  // ---- what was answered wrong comes back the next day, then after three days, then after seven
+  a = await run(`const c = __wt.course, g = (x) => document.getElementById(x), days = (n) => { for (const k in c.progress.again) c.progress.again[k].d -= n; }, out = [], all = () => Object.values(c.progress.again), day = Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5);
+    const answer = (wrong) => { const list = c.at.list; list.forEach((id, q) => { const [n, k] = id.split("."), key = WindTunnelCourse.TESTS[n][k]; document.querySelectorAll(".q-opt")[wrong.includes(q) ? (key + 1) % 3 : key].click(); g("ah-next").click(); }); return list.length; };
+    c.go("1.1"); out.push(all().length, !g("ah-due"), all().every((o) => o.g === 1 && o.d === day + 1)); days(1); c.go("1.1"); out.push(/15/.test(g("ah-due").textContent)); g("ah-due").click(); out.push(answer([9]), c.at.score, !!g("ah-more"), all().filter((o) => o.g === 3 && o.d === day + 3).length, all().filter((o) => o.g === 1 && o.d === day + 1).length);
+    g("ah-more").click(); out.push(answer([]), !g("ah-more"), c.due().length); g("ah-again").click(); out.push(c.at.id); days(3); c.go("1.1"); g("ah-due").click(); answer([]); g("ah-more").click(); answer([]); out.push(all().filter((o) => o.g === 7).length); days(7); c.go("1.1"); g("ah-map").click(); out.push(!!g("map-due")); g("map-due").click(); answer([]); if (g("ah-more")) { g("ah-more").click(); answer([]); } out.push(all().length, JSON.stringify(JSON.parse(localStorage.getItem("gt.tunnel.course")).again)); return out.join()`);
+  ok("questions answered wrong come back after 1, 3 and 7 days, ten at a time, and then stay away", /^15,true,true,true,10,9,true,9,1,5,true,0,1\.1,14,true,1,\{"\d\.\d":\{"d":\d+,"g":7\}\}$/.test(a), a);
+  // ---- the short task of the flat tunnel
+  const shorts = { "10.1": "knob('in-aoa', -15)" };
   for (const id in shorts) {
-    const r = await run(`const c = __wt.course, g = (x) => document.getElementById(x), knob = (i, v) => { const s = g(i); s.value = v; s.dispatchEvent(new Event("input", { bubbles: true })); }, pick = (s) => document.querySelector('[data-shape="' + s + '"]').click();
-      const S = () => __wt.sim, cells = (inside) => { const s = S(); for (let y = 2; y < s.ny - 2; y++) for (let x = 2; x < s.nx - 2; x++) if (inside((x + 0.5) / s.ny, (y + 0.5) / s.ny - 0.5)) s.setCell(x + y * s.nx, true); s.dirty = true; __wt.tick(1); s.kick(); c.fresh(); };
-      const draw = (x, h) => cells((X, Y) => X > x && X < x + 0.08 && Math.abs(Y) < h / 2), bow = () => cells((X, Y) => { const q = (X - 0.5) / 0.8; if (q < 0 || q > 1) return false; const up = 0.08 * (0.5 - q); return Y > up - 0.015 && Y < up + 0.26 * Math.sqrt(q) * (1 - q); });       // as the task says: long and low, a thin tail, the front a little up
+    const r = await run(`const c = __wt.course, g = (x) => document.getElementById(x), knob = (i, v) => { const s = g(i); s.value = v; s.dispatchEvent(new Event("input", { bubbles: true })); };
       c.go("${id}"); ${shorts[id]}; const t = performance.now(); while (performance.now() - t < 20000 && !c.at.passed) { for (let q = 0; q < 12; q++) { __wt.tick(1); c.tick(16); } await hand.nap(0); }
       const now = g("ah-now").textContent; if (!c.at.passed) return now; return [!!g("ah-next"), !/_/.test(g("academy-hud").textContent), c.progress.done["${id}"], g("bench").hidden].join()`);
     ok(`short task ${id}`, r === "true,true,1,true", r);
@@ -759,7 +768,7 @@ const course = (phone, half) => async ({ send, run, size, open, academy, errors 
   a = await run(`const c = __wt.course, g = (x) => document.getElementById(x); c.go("2.1", { anew: true }); document.querySelector(".lesson__skip").click(); hand.bench.set("visc", 20); await hand.nap(80); g("mode-sandbox").click(); await hand.nap(150); const sandbox = [__wt.sim.bbox !== null, g("bench").hidden, !!g("gauges").offsetParent, g("strip-a").hidden, g("probe-tag").hidden].join();
     g("mode-academy").click(); await hand.nap(150); return [sandbox, c.at.id, c.at.step, c.bench.v.visc, g("knob-visc").value].join()`);
   ok("leaving and coming back keeps the step and the slider", a === "true,true,true,true,true,2.1,1,20,20", a);
-  await open(phone ? "en" : "pl"); await academy(); ok("after a reload the course opens where it was", (await run("return [__wt.course.at.id, Object.keys(__wt.course.progress.done).length].join()")) === "2.1,13", await run("return [__wt.course.at.id, Object.keys(__wt.course.progress.done).length].join()"));
+  await open(phone ? "en" : "pl"); await academy(); ok("after a reload the course opens where it was", (await run("return [__wt.course.at.id, Object.keys(__wt.course.progress.done).length].join()")) === "2.1,7", await run("return [__wt.course.at.id, Object.keys(__wt.course.progress.done).length].join()"));
   a = await run(`const g = (x) => document.getElementById(x), nap = (ms) => new Promise((r) => setTimeout(r, ms)), c = __wt.course, out = []; c.go("3.5"); document.querySelector(".lesson__skip").click(); const was = g("ah-title").textContent; g("btn-lang").click(); await nap(80); out.push(c.at.step === 1, g("ah-title").textContent !== was); g("btn-lang").click(); await nap(80); out.push(g("ah-title").textContent === was); g("btn-theme").click(); await nap(80); g("btn-theme").click();
     g("btn-pause").click(); await nap(80); const s = c.bench.main.steps || 0, k = c.bench.main.ux.slice(4000, 4200).join(); await nap(150); out.push(c.bench.main.ux.slice(4000, 4200).join() === k); g("btn-pause").click(); await nap(200); out.push(c.bench.main.ux.slice(4000, 4200).join() !== k); g("btn-reset").click(); return out.join()`);
   ok("both languages, both colours, pause and restart work inside a lesson", a === "true,true,true,true,true", a);
@@ -911,7 +920,8 @@ async function models({ before, run, size, open, enter3d, errors }) {
   const wanted = process.argv.slice(2), pick = (parts) => Object.entries(parts).filter(([k]) => !wanted.length || wanted.includes(k.split(" ")[0]));
   const one = ([name, job]) => browser(job).catch((e) => check(name + " ran to the end", false, String(e)));
   // The layout needs no graphics card, so both languages run beside the rest. The 3D parts go two at a time, or the pictures get too slow to measure.
-  const queue = pick({ "course1 computer": course(false, 1), "course1 phone": course(true, 1), "course2 computer": course(false, 2), "course2 phone": course(true, 2), "course3 computer": course(false), "course3 phone": course(true), tasks, life, clay, draw, own, rims, models, gestures, expert, scale }), worker = async () => { while (queue.length) await one(queue.shift()); };
+  const queue = pick({ "course1 computer": course(false, "1", "2.4"), "course1 phone": course(true, "1", "2.4"), "course2 computer": course(false, "2.4", "4"), "course2 phone": course(true, "2.4", "4"), "course4 computer": course(false, "4", "5"), "course4 phone": course(true, "4", "5"),
+    "course5 computer": course(false, "5", "6"), "course5 phone": course(true, "5", "6"), "course6 computer": course(false, "6", "7"), "course6 phone": course(true, "6", "7"), "course0 computer": course(false), "course0 phone": course(true), tasks, life, clay, draw, own, rims, models, gestures, expert, scale }), worker = async () => { while (queue.length) await one(queue.shift()); };
   await Promise.all([...pick({ "layout pl": layout("pl"), "layout en": layout("en") }).map(one), worker(), worker()]);
   server.close();
   console.log((failed ? failed + " checks failed, " : "All checks passed, ") + Math.round((Date.now() - t0) / 1000) + " s");

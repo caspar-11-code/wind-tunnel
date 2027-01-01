@@ -230,6 +230,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
           const X = i % nx, xm = X > 0 ? i - 1 : i, xp = X < nx - 1 ? i + 1 : i;
           const ym = i >= nx ? i - nx : i, yp = i < nx * (ny - 1) ? i + nx : i;
           v = ((uy[xp] - uy[xm]) - (ux[yp] - ux[ym])) * curlK;
+          // In the thin air of some lessons the lattice ripples from cell to cell. A mean over three rows leaves only real vortices.
+          if (sim.lab) v = v / 2 + ((uy[xp + nx] - uy[xm + nx] + uy[xp - nx] - uy[xm - nx]) - (ux[yp + 1] - ux[ym + 1] + ux[yp - 1] - ux[ym - 1])) * curlK / 4;
           v /= 1 + Math.abs(v);                                         // soft limit: strong vortices keep their shape
         } else if (field === "pressure") {
           v = (rho[i] - rest) * presK;
@@ -271,13 +273,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   }
   function refreshBody() {
     refreshSrc();
-    sim.path = !sim.bbox ? null : sim.round ? roundPath(sim.round) : sim.parts ? presetPath(sim.parts) : tracedPath(sim.barrier, sim.bbox);
+    sim.path = !sim.bbox ? null : sim.lines ? linePath(sim.lines, sim.ny) : sim.parts ? presetPath(sim.parts) : tracedPath(sim.barrier, sim.bbox);
     sim.dirty = false;
     mv.pieces = null;
     if (sim === sandboxSim) paintSize2();
   }
 
-  function roundPath({ x, y, r }) { const p = new Path2D(); p.arc(x - 0.5, y - 0.5, r, 0, 2 * Math.PI); p.closePath(); return p; }
+  function linePath(lines, ny) { const p = new Path2D(); for (const l of lines) { l.forEach(([x, y], k) => (k ? p.lineTo(x * ny - 0.5, y * ny - 0.5) : p.moveTo(x * ny - 0.5, y * ny - 0.5))); p.closePath(); } return p; }
 
   // Ready-made shapes: the exact outline (same geometry as fillMask in sim.js, walls half a cell out).
   function presetPoints(p, cx, cy) {
@@ -889,7 +891,6 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   }
   const relCd = () => { const f = forces(); return f ? f.cd : NaN; };
   const relCl = () => { const f = forces(); return f ? f.cl : 0; };
-  const relLD = () => (forces() && sim.Fx > 0.001 ? sim.Fy / sim.Fx : 0);
   const dragWord = (cd) => (!(cd > 0) || cd > 1e5 ? t("dash") : t(cd < 2 ? "drag_low" : cd < 4 ? "drag_mod" : cd < 6.5 ? "drag_high" : "drag_vhigh"));
   const regime = (Re) => (!sim.hasShape ? "none" : Re < 5 ? "creep" : Re < 55 ? "attached" : Re < 220 ? "street" : "turb");
 
@@ -1001,7 +1002,6 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     // the same tiny puff the ready-made shapes get: a perfectly symmetric drawing would never start to shed vortices
     if (sim.dirty) { sim.rebuildBarrierMeta(); refreshBody(); }
     sim.kick();
-    if (course) course.fresh();       // where a task measures the wake, only that of the current drawing counts
     syncMoveUI();
   }
 
@@ -1646,7 +1646,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     if (s.field) setField(s.field, true);
   }
   const hostA = {
-    el, t, num, clamp, store, icon, announce, glue: nb, speedText, readNumber, fillTrack, arrow, drawBrush, setField, setPaused, setSpace, setTool, newStage, onScreen, relCd, relCl, relLD, dragWord, cellMm: CELL_MM,
+    el, t, num, clamp, store, icon, announce, glue: nb, speedText, readNumber, fillTrack, arrow, drawBrush, setField, setPaused, setSpace, setTool, newStage, onScreen, relCd, relCl, dragWord, cellMm: CELL_MM,
     paint: paintLab, setup: setupTask, still: (on) => { hold = on; }, release() { drawing = false; lastPt = hover = null; showHint(false); }, busy: () => drawing || (space === "3d" && !el("msg3").hidden),
     open: () => mode === "academy",
     place(ev) { const r = view.getBoundingClientRect(); return onTunnel((ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height); },
@@ -1786,13 +1786,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     on("move-home", () => { goHome(); el("btn-move").focus({ preventScroll: true }); });
     all(".preset[data-shape]").forEach((b) => b.addEventListener("click", () => {
       // in the academy a new shape starts from clean air, so no old vortices linger in the measurement
-      if (mode === "academy") { sim.resetFlow(); if (course) course.fresh(); }
+      if (mode === "academy") { sim.resetFlow(); }
       settle();
       if (sim.ctl.preset === b.dataset.shape) sim.ctl.at = null;     // the same shape again: back to the usual place
       stamp(b.dataset.shape, sim.ctl.aoa);
       showHint(false);
     }));
-    on("btn-clear", () => { wipe(); if (course) course.fresh(); showHint(true); });
+    on("btn-clear", () => { wipe(); showHint(true); });
 
     for (const k in sliders) sliders[k].in.addEventListener("input", () => sliders[k].use(sliders[k].read()));
     all("[data-expert]").forEach((b) => b.addEventListener("click", () => { setExpert(!expert); announce(t(expert ? "a_expert_on" : "a_expert_off")); }));
@@ -1803,7 +1803,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     toggle("btn-forces", () => forcesOn, (v) => { forcesOn = v; if (three) three.refresh(); });
     const restart = () => {
       if (space === "3d") { if (three) three.restart(); setPaused(false); announce(t("a_reset")); return; }
-      if (lesson()) course.restart(); else { sim.resetFlow(); sim.kick(); if (course) course.fresh(); }
+      if (lesson()) course.restart(); else { sim.resetFlow(); sim.kick(); }
       setPaused(false); announce(t("a_reset"));
     };
     on("btn-pause", () => setPaused(!paused));

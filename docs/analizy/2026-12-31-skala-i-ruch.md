@@ -112,7 +112,7 @@ Podziałka albo sylwetka człowieka na obrazie, moc silnika zamiast stałego wsp
 
 **Szprychy.** W każdym kole auta jedna z pięciu szprych była czarna. Kształt był dobry, błąd był w farbie: ciemny pas progu (`paint` w `shapes3d.js`) sięgał na koła,
 a odkąd koła się kręcą, plama jechała z nimi. Teraz próg jest w trzech kawałkach i omija koła, a `pieces()` w `move3d.js` daje kołu tylko farbę, która jest na nim
-wyśrodkowana. Druga zmiana naprawia też kopie auta przerobione wcześniej z gliny. Pilnuje tego test w `tools/verify-3d.js` (auto i ciężarówka: koło, cały kształt, kopia z gliny).
+wyśrodkowana. Druga zmiana naprawia też kopie auta przerobione wcześniej z gliny (w samym warsztacie, gdzie koła stoją, stara kopia ma nadal swoją starą farbę). Pilnuje tego test w `tools/verify-3d.js` (auto i ciężarówka: koło, cały kształt, kopia z gliny).
 
 **Wiatr.** Kacper poprosił o 1000 m/s albo o prędkość Boeingów, zaokrągloną. Jest 1000 km/h (278 m/s). Boeing 737-800 leci zwykle z liczbą Macha 0,785, czyli
 około 840 km/h. 1000 m/s to prawie trzykrotna prędkość dźwięku: tam powstają fale uderzeniowe, których ten model nie liczy, więc obraz byłby zmyślony.

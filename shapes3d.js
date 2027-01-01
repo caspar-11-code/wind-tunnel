@@ -454,6 +454,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         { k: "rope", at: [0.214, 0.296, 0], dir: [0.9, 0.35, 0], length: 0.185, points: 9, wide: [0.0125, 0.0075], tuft: [0.018, 0.3], stiff: 0.008, wind: 3.4, gust: 1.5, color: COAT, tip: "#40352f" },
         { k: "bag", at: [0.085, 0.146, 0], size: [0.052, 0.04, 0.046], color: PINK, tip: "#e08d88" },
         { k: "rope", at: [-0.322, 0.29, 0.016], dir: [-0.7, -0.25, 0.66], length: 0.112, points: 8, wide: [0.0165, 0.0145], flat: 0.24, thin: [-0.45, 0.6, 0.66], stiff: 0.03, wind: 4.6, gust: 1.7, color: "#e4607a", tip: "#ee7d92" },
+        // from 60 km/h on she puts on a pilot's goggles. Everything here is counted from `at`, so it moves with the head in the clay workshop
+        { k: "goggles", at: [-0.283, 0.352, 0], from: 60, eye: [0.0072, -0.0015, 0.0292], look: [-0.74, 0.34, 0.58], glass: 0.0205, strap: [[0.025, -0.012, 0.04], [0.041, -0.018, 0.041], [0.057, -0.022, 0.038], [0.073, -0.012, 0.039], [0.083, 0.002, 0.026], [0.086, 0.01, 0]] },
       ],
       paint: [
         // the eyes, from the glint down to the white; the nose

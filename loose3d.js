@@ -4,8 +4,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 */
 /* ============================================================
    Wind Tunnel 3D: things that dangle and flutter (the cow's tail,
-   udder and tongue). Only for the picture and for the fun of it:
-   the solver sees them standing still.
+   udder and tongue), and the goggles she puts on in a strong wind.
+   Only for the picture and for the fun of it: the solver sees the
+   dangling parts standing still and the goggles not at all.
 
    Verlet points: gravity pulls, the wind pushes with gusts, sticks
    keep their length, and the body of the shape is solid, read from
@@ -19,7 +20,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
 (function (root) {
   const STEP = 1 / 120, GRAVITY = 3.2;          // heights of the tunnel a second squared, chosen for the eye
-  const RING = 9, BAG = { rings: 9, sides: 14 };
+  const RING = 9, BAG = { rings: 9, sides: 14 }, WEAR = 0.6;       // WEAR: seconds to put the goggles on
   const COS = Array.from({ length: RING }, (_, j) => Math.cos(2 * Math.PI * j / RING)), SIN = Array.from({ length: RING }, (_, j) => Math.sin(2 * Math.PI * j / RING));
   const rgb = (hex) => { const v = parseInt(hex.slice(1), 16); return [(v >> 16) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255]; };
   const smooth = (a, b, v) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
@@ -28,15 +29,16 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
   // `spec`: the list `loose` of a shape. `clay`: the compiled body it hangs on.
   function create(spec, clay) {
-    let m = [1, 0, 0, 0, 1, 0, 0, 0, 1], at = [0, 0, 0], time = 0, rest = 0, fresh = true;
+    let m = [1, 0, 0, 0, 1, 0, 0, 0, 1], at = [0, 0, 0], time = 0, beat = 0, rest = 0, fresh = true;
     const out = (p) => [m[0] * p[0] + m[1] * p[1] + m[2] * p[2] + at[0], m[3] * p[0] + m[4] * p[1] + m[5] * p[2] + at[1], m[6] * p[0] + m[7] * p[1] + m[8] * p[2] + at[2]];
     const turned = (p) => [m[0] * p[0] + m[1] * p[1] + m[2] * p[2], m[3] * p[0] + m[4] * p[1] + m[5] * p[2], m[6] * p[0] + m[7] * p[1] + m[8] * p[2]];
     const into = (p) => { const x = p[0] - at[0], y = p[1] - at[1], z = p[2] - at[2]; return [m[0] * x + m[3] * y + m[6] * z, m[1] * x + m[4] * y + m[7] * z, m[2] * x + m[5] * y + m[8] * z]; };
 
-    const ropes = [], bags = [];
+    const ropes = [], bags = [], worn = [];
     const rope = (o) => { const n = o.points, r = { ...o, n, seg: o.length / (n - 1), p: [], q: [], seed: 1.7 * ropes.length, c0: rgb(o.color), c1: rgb(o.tip) }; ropes.push(r); return r; };
     for (const o of spec) {
       if (o.k === "rope") { rope(o); continue; }
+      if (o.k === "goggles") { worn.push({ o, home: o.at.slice(), t: 0, said: "", ...goggles(o, clay) }); continue; }
       const bag = { ...o, d: [0, 0, 0], v: [0, 0, 0], c0: rgb(o.color), teats: [] };      // d: how far it has swung out
       for (const x of [-0.4, 0.38]) for (const z of [-0.42, 0.42]) {
         const root_ = [x * o.size[0], -0.74 * o.size[1], z * o.size[2]];
@@ -54,16 +56,18 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       for (const b of bags) { b.d = [0, 0, 0]; b.v = [0, 0, 0]; }
       fresh = false;
     }
-    // gusts: a few waves that never repeat together and travel down the rope
+    // gusts: a few waves that never repeat together and travel down the rope. They run on their own clock (beat), which goes
+    // faster in a stronger wind: a calm swing becomes a flutter
     function gust(r, i) {
-      const a = time, s = r.seed, lag = 0.55 * i;
+      const a = beat, s = r.seed, lag = 0.55 * i;
       return [0.5 * Math.sin(9.1 * a + s - lag) + 0.3 * Math.sin(23.3 * a + 2 * s - lag),
         0.6 * Math.sin(12.7 * a + 1.3 + s - lag) + 0.4 * Math.sin(19.9 * a + 0.4 - 1.4 * lag),
         0.7 * Math.sin(10.9 * a + 2.1 * s - lag) + 0.45 * Math.sin(17.3 * a + 0.9 + s - 1.3 * lag)];
     }
     function step(wind) {
-      time += STEP;
-      const strength = 0.45 + 0.55 * wind;                       // it never hangs still, even in a light wind
+      const quick = 0.72 + 1.5 * wind, lash = 0.5 * quick * quick * (0.5 + 0.5 * wind), blow = wind * (0.75 + 1.25 * wind);      // how fast it beats, how hard it is thrown aside, how hard the wind carries it along
+      time += STEP; beat += STEP * quick;
+      const strength = 0.45 + 0.55 * Math.min(1, wind);                       // it never hangs still, even in a light wind
       for (const b of bags) {                                   // the udder: one heavy drop on springs
         const g = [0.8 * Math.sin(13.1 * time) + 0.6 * Math.sin(8.3 * time + 1), 1.0 * Math.sin(14.9 * time + 0.7), 1.0 * Math.sin(11.9 * time + 2) + 0.5 * Math.sin(16.1 * time)];
         for (let k = 0; k < 3; k++) { b.v[k] += (-190 * b.d[k] - 4.2 * b.v[k] + 1.15 * strength * g[k]) * STEP; b.d[k] += b.v[k] * STEP; }
@@ -72,7 +76,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         const first = held(r), d = turned(norm(r.dir)), { p, q, seg, n } = r;
         p[0] = first; q[0] = first.slice();
         for (let i = 1; i < n; i++) {
-          const g = gust(r, i), u = [wind * (1 + 0.6 * g[0]) , r.gust * strength * 0.5 * g[1], r.gust * strength * 0.5 * g[2]];
+          const g = gust(r, i), far = lash * r.gust * (0.3 + 0.9 * i / n), u = [blow * (1 + 0.5 * g[0]), far * g[1], far * g[2]];
           for (let k = 0; k < 3; k++) {
             const v = (p[i][k] - q[i][k]) * 0.995, a = r.wind * (u[k] - v / STEP) - (k === 1 ? GRAVITY : 0);
             q[i][k] = p[i][k]; p[i][k] += v + a * STEP * STEP;
@@ -108,7 +112,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
     /* ---------------- the skin around the points, in the coordinates of the shape ---------------- */
     const rows = (r) => 2 * (r.n - 1) + 1;                       // two rings for each piece, so the bends look round
-    const count = ropes.reduce((s, r) => s + rows(r) * RING + 2, 0) + bags.length * (BAG.rings * BAG.sides + 2);
+    const count = ropes.reduce((s, r) => s + rows(r) * RING + 2, 0) + bags.length * (BAG.rings * BAG.sides + 2) + worn.reduce((s, w) => s + w.pos.length / 3, 0);
     const data = new Float32Array(count * 9), index = [];
     function lace(from, rings, sides) {                         // rings of `sides` points, closed by a point at each end
       const a = from + rings * sides, b = a + 1;
@@ -119,7 +123,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       }
       return b + 1;
     }
-    { let from = 0; for (const r of ropes) from = lace(from, rows(r), RING); for (let k = 0; k < bags.length; k++) from = lace(from, BAG.rings, BAG.sides); }
+    { let from = 0; for (const r of ropes) from = lace(from, rows(r), RING); for (let k = 0; k < bags.length; k++) from = lace(from, BAG.rings, BAG.sides);
+      for (const w of worn) { w.first = from; for (const i of w.tri) index.push(from + i); from += w.pos.length / 3; } }
     let at_ = 0;
     const put = (p, n, c) => { data.set(p, at_); data.set(n, at_ + 3); data.set(c, at_ + 6); at_ += 9; };
 
@@ -165,16 +170,88 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         }
         put(spot(0, 1, 0), [0, 1, 0], b.c0); put(spot(0, -1, 0), [0, -1, 0], b.c0);
       }
+      for (const w of worn) {                                   // they drop onto the nose from above, growing out of nothing; still ones are not written again
+        const { o, home, t, pos, nor, col } = w, key = t + "," + o.at.join(); if (key === w.said) continue;
+        w.said = key;
+        const u = t - 1, high = 0.17 * (1 - (1 + 1.5 * u * u * u + 0.5 * u * u)), big = smooth(0, 0.3, t), to = [o.at[0], o.at[1] + high, o.at[2]];
+        for (let i = 0, k = 9 * w.first; i < pos.length; i += 3, k += 9) for (let a = 0; a < 3; a++) { data[k + a] = to[a] + (pos[i + a] - home[a]) * big; data[k + 3 + a] = nor[i + a]; data[k + 6 + a] = col[i + a]; }
+      }
       return data;
     }
 
     return {
-      data, index: Uint32Array.from(index), count, ropes, bags, skin, into,
+      data, index: Uint32Array.from(index), count, ropes, bags, worn, skin, into,
       place(pose, floor) { m = pose.m; at = [pose.at[0], pose.at[1] === null ? floor : pose.at[1], pose.at[2]]; if (fresh) settle(); },
-      // dt in seconds, wind: 0 (light) to 1 (the strongest on the slider)
-      move(dt, wind) { rest = Math.min(rest + dt, 0.05); let n = 0; while (rest >= STEP) { step(wind); rest -= STEP; n++; } return n; },
-      reset() { fresh = true; },
+      // dt in seconds, wind: 0 (light) to 1 (the strongest on the slider) and up to 1.8 in expert mode, kmh: the same wind as the page says it
+      move(dt, wind, kmh = 0) { for (const w of worn) w.t = Math.min(1, Math.max(0, w.t + (kmh >= w.o.from - 0.05 ? dt : -dt) / WEAR)); rest = Math.min(rest + dt, 0.05); let n = 0; while (rest >= STEP) { step(wind); rest -= STEP; n++; } return n; },
+      reset() { fresh = true; for (const w of worn) w.t = 0; },
     };
+  }
+
+  /* ---------------- a pilot's goggles ----------------
+     Two cups with brass rims, the eyes huge behind the glass, a bridge over the nose and a strap around the head. The cups
+     and the strap are laid on the clay, so they also fit a head that somebody has changed a little. */
+  const LEATHER = "#6b4223", STRAP = "#4b2d18", BRASS = "#dca53a", GLASS = "#d3edf7", PUPIL = "#1d1a18", GLINT = "#ffffff";
+  function goggles(o, clay) {
+    const pos = [], nor = [], col = [], tri = [], R = o.glass;
+    const add = (p, n, c) => { pos.push(...p); nor.push(...n); col.push(...c); return pos.length / 3 - 1; };
+    const face = (a, b, c) => {                                 // a triangle that looks where its points look
+      const p = (i, k) => pos[3 * i + k], u = [0, 1, 2].map((k) => p(b, k) - p(a, k)), w = [0, 1, 2].map((k) => p(c, k) - p(a, k)), n = cross(u, w);
+      if (Math.hypot(...n) < 1e-12) return;
+      tri.push(a, ...(n.reduce((s, v, k) => s + v * (nor[3 * a + k] + nor[3 * b + k] + nor[3 * c + k]), 0) < 0 ? [c, b] : [b, c]));
+    };
+    const plus = (p, ...more) => p.map((v, k) => more.reduce((s, [d, l]) => s + d[k] * l, v));
+    const dist = (p) => { const some = clay.pick(p[0], p[1], p[2], 0.06); return some.length ? clay.dist(p[0], p[1], p[2], some) : 1; };
+    const slope = (p) => { const h = 0.0015; return norm([0, 1, 2].map((k) => { const a = p.slice(), b = p.slice(); a[k] += h; b[k] -= h; return dist(a) - dist(b); })); };
+    // turned on a lathe: rows of [radius, height, colour]; a row that comes twice makes a sharp edge
+    function lathe(c, n, rows, sides) {
+      const u = norm(cross(n, Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0])), v = cross(u, n);
+      const side = rows.slice(1).map(([r, h], k) => { const a = r - rows[k][0], b = h - rows[k][1], l = Math.hypot(a, b); return l > 1e-9 ? [b / l, -a / l] : null; });
+      const first = rows.map(([r, h, hex], k) => {
+        const s = [side[k - 1], side[k]].filter(Boolean).reduce((x, y) => [x[0] + y[0], x[1] + y[1]], [0, 0]), from = pos.length / 3, paint = rgb(hex);
+        for (let j = 0; j < sides; j++) { const a = 2 * Math.PI * j / sides, d = plus([0, 0, 0], [u, Math.cos(a)], [v, Math.sin(a)]); add(plus(c, [d, r], [n, h]), norm(plus([0, 0, 0], [d, s[0]], [n, s[1]])), paint); }
+        return from;
+      });
+      for (let k = 0; k < side.length; k++) if (side[k]) for (let j = 0; j < sides; j++) { const i = (j + 1) % sides, a = first[k] + j, b = first[k] + i, d = first[k + 1] + j, e = first[k + 1] + i; face(a, b, d); face(b, e, d); }
+    }
+    // a band along a line: `up` is the thin way at each point, wide and thin are halves
+    function band(line, up, wide, thin, hex) {
+      const sides = 10, paint = rgb(hex), from = pos.length / 3;
+      line.forEach((p, i) => {
+        const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)], t = norm(b.map((v, k) => v - a[k])), s = norm(cross(up[i], t)), q = cross(t, s);
+        for (let j = 0; j < sides; j++) { const C = Math.cos(2 * Math.PI * j / sides), S = Math.sin(2 * Math.PI * j / sides); add(plus(p, [s, wide * C], [q, thin * S]), norm(plus([0, 0, 0], [s, C * thin], [q, S * wide])), paint); }
+      });
+      for (let i = 1; i < line.length; i++) for (let j = 0; j < sides; j++) { const k = (j + 1) % sides, a = from + (i - 1) * sides; face(a + j, a + k, a + sides + j); face(a + k, a + sides + k, a + sides + j); }
+    }
+    const cup = (s) => {
+      const n = norm([o.look[0], o.look[1], s * o.look[2]]); let c = [o.at[0] + o.eye[0], o.at[1] + o.eye[1], o.at[2] + s * o.eye[2]];
+      const d = dist(c); if (Math.abs(d) < 0.03) c = plus(c, [n, -d]);
+      const out = [0, 0, s], flat = norm(plus(out, [n, -out[2] * n[2]]));          // in the plane of the glass, away from the nose
+      return { c, n, flat };
+    };
+    const two = [cup(1), cup(-1)];
+    for (const { c, n, flat } of two) {
+      lathe(c, n, [[0.9 * R, -0.014, LEATHER], [1.05 * R, 0.002, LEATHER], [1.05 * R, 0.002, BRASS], [1.14 * R, 0.003, BRASS], [1.18 * R, 0.0055, BRASS], [1.12 * R, 0.008, BRASS], [1.0 * R, 0.0085, BRASS], [0.91 * R, 0.007, BRASS],
+        [0.91 * R, 0.007, GLASS], [0.75 * R, 0.0088, GLASS], [0.57 * R, 0.0101, GLASS], [0.57 * R, 0.0101, PUPIL], [0.3 * R, 0.0112, PUPIL], [0, 0.0116, PUPIL]], 32);
+      const up = norm(plus([0, 1, 0], [n, -n[1]]));
+      lathe(plus(c, [up, 0.24 * R], [flat, 0.2 * R * Math.sign(flat[2])], [n, 0.0098]), n, [[0.17 * R, 0, GLINT], [0.14 * R, 0.0018, GLINT], [0, 0.0024, GLINT]], 14);       // the glint stands on the same side in both
+    }
+    const [a, b] = two.map(({ c, n, flat }) => plus(c, [n, 0.004], [flat, -1.1 * R])), over = norm([-0.55, 0.84, 0]);
+    let mid = a.map((v, k) => (v + b[k]) / 2); for (let i = 0; i < 12 && dist(mid) < 0.005; i++) mid = plus(mid, [over, 0.0015]);
+    const arch = Array.from({ length: 11 }, (_, i) => { const t = i / 10, q = 4 * t * (1 - t); return a.map((v, k) => v + (b[k] - v) * t + (mid[k] - (a[k] + b[k]) / 2) * q); });
+    band(arch, arch.map(() => over), 0.0036, 0.0028, BRASS);
+    // the strap: from cup to cup behind the ears, laid on the clay
+    const ends = two.map(({ c, n, flat }) => plus(c, [n, -0.003], [flat, R])), half = o.strap.map((p) => p.map((v, k) => v + o.at[k]));
+    const knots = [ends[0], ...half, ...half.slice(0, -1).reverse().map((p) => [p[0], p[1], 2 * o.at[2] - p[2]]), ends[1]], line = [], up = [];
+    for (let i = 0; i + 1 < knots.length; i++) for (let j = 0; j < 6; j++) {
+      const t = j / 6, A = knots[Math.max(0, i - 1)], B = knots[i], C = knots[i + 1], D = knots[Math.min(knots.length - 1, i + 2)];
+      line.push(B.map((_, k) => 0.5 * (2 * B[k] + (C[k] - A[k]) * t + (2 * A[k] - 5 * B[k] + 4 * C[k] - D[k]) * t * t + (3 * B[k] - A[k] - 3 * C[k] + D[k]) * t * t * t)));
+    }
+    line.push(knots[knots.length - 1]);
+    line.forEach((p, i) => { let n = slope(p); if (i > 2 && i < line.length - 3) for (let k = 0; k < 3; k++) { const d = dist(p); if (Math.abs(d) < 0.03) p = plus(p, [n, 0.0012 - d]); n = slope(p); } line[i] = p; up.push(n); });
+    for (let k = 0; k < 2; k++) up.forEach((n, i) => { up[i] = norm(plus(n, [up[Math.max(0, i - 1)], 0.5], [up[Math.min(up.length - 1, i + 1)], 0.5])); });
+    band(line, up, 0.0066, 0.0017, STRAP);
+    return { pos, nor, col, tri };
   }
 
   /* ---------------- geese take turns in front ----------------

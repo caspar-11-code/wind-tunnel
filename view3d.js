@@ -850,7 +850,7 @@ fn air(p: vec3f) -> vec3f { return textureSampleLevel(airT, smooth_, p / vec3f(2
     function sway(now) {
       const dt = Math.min(0.05, Math.max(0, (now - lastSway) / 1000)); lastSway = now;
       if (!dangle) return;
-      if (!host.paused) dangle.body.move(dt, clamp((ctl.speed - 20) / 80, 0, 1));
+      if (!host.paused) dangle.body.move(dt, clamp((ctl.speed - 20) / 80, 0, 1.8), 3.6 * WIND.ms(ctl.speed));
       dev.queue.writeBuffer(dangle.v, 0, dangle.body.skin());
     }
     function draw(enc) {

@@ -22,6 +22,14 @@ Ostatnia zmiana: 2027-01-01. Repozytorium: `C:\Users\hkacp\dev\wind-tunnel` (kop
   - Plan: `docs/analizy/2027-01-01-kurs-plan.md`, budowa: `docs/kurs/projekt.md`, źródła: `docs/kurs/zrodla-1-3.md`, `zrodla-4-6.md`, `zrodla-7-9.md`, `zrodla-10-12.md`.
   - Testy z 2027-01-01: wszystko przechodzi. `verify-ui.js` w całości (685 sprawdzeń, 12 minut), `verify-course.js` (56 lekcji, z lekcji 3D tylko rachunki i kształty), `verify-3d.js`, `verify-clay.js`, `verify-loose.js`, `verify-model.js`, `verify-wide.js`, `verify-quiz.js`, a na karcie NVIDIA i Intel `tools/verify-3d.html#moves`, `#forces` i `#quiz` (na Intelu bez dwóch najdłuższych prób `#moves` na siatce 96, na NVIDII wszystkie). Lekcje 3D i projekty zagrane na siatkach 48, 64 i 96, po polsku i angielsku, na ekranie komputera i telefonu. Wszystkie 88 odnośników do źródeł się otwiera.
   - Nie sprawdzono: prawdziwego telefonu i iPada, dźwięku na słuch, wydruku dyplomu, zgodności z podstawą programową fizyki w liceum (dokumentu nie udało się otworzyć).
+- IN PROGRESS: wersja 4.1 na gałęzi `akademia-41`. Kacper kazał opublikować ją od razu po testach (2027-01-01).
+  - Akademia zaczyna się kartą startową: przełącznik „Prawdziwy egzamin” (bez pomijania zadań, egzamin po wszystkich lekcjach i testach), złoty dyplom z dopiskiem w nawiasie, kasowanie postępu z dwoma pytaniami. Zasady: rozdział o egzaminie w `docs/kurs/projekt.md`.
+  - Krowa zakłada lotnicze gogle od 60 km/h i zdejmuje je, gdy wiatr słabnie (`goggles` w `shapes3d.js`, `worn` w `loose3d.js`). Przy małym modelu, czyli w Akademii i „Zgadnij”, wiatr jest za słaby, więc gogli tam nie ma.
+  - Ogon i język: im mocniejszy wiatr, tym mocniej się odchylają, szybciej i szerzej trzepoczą (`quick`, `lash`, `blow` w `loose3d.js`). Przy 33 km/h zwisają, przy 100 km/h leżą prawie poziomo. W trybie ekspert rosną jeszcze do około 160 km/h.
+  - Na urządzeniu z WebGPU, ale bez karty, lekcje 3D są zamknięte od razu po wczytaniu (`host.gpu`).
+  - Testy z 2027-01-01: wszystko przechodzi. `verify-ui.js` w całości (708 sprawdzeń, 12 minut; dwa nowe lub stare sprawdzenia poprawione i powtórzone), `verify-course.js`, `verify-3d.js`, `verify-loose.js`, `verify-clay.js`, `verify-model.js`, `verify-wide.js`, `verify-quiz.js`. Nowa część `start` gra kartę startową, prawdziwy egzamin i kasowanie na komputerze i telefonie.
+  - Poprawiony test, nie strona: „the picture fills the tunnel” w 11.4 brał kolor z jednego piksela i w co piątej chwili trafiał w krąg dźwięku. Nieznana nazwa części w `verify-ui.js` kończy się teraz błędem, a nie napisem „All checks passed”.
+  - Nie sprawdzono: prawdziwego telefonu i iPada.
 - Przy okazji naprawiony tunel 2D w piaskownicy: po przesunięciu suwaka wiatru opór był do czasu restartu nawet o ćwierć za mały albo o połowę za duży, bo stary wiatr zostawał w tunelu. Teraz nowy wiatr obejmuje od razu całe powietrze (`scaleFlow()` w `sim.js`). W 3D ten ślad to 4-6%, zostawiony na później.
 - Tryb „Zgadnij” ma 42 pytania 2D i 12 pytań 3D, bez powtórek i z licznikiem poznanych, osobnym dla każdej talii. Akademia ma 68 pozycji w dwunastu rozdziałach (bez WebGPU 44).
 - Analiza, pomiary i lista zadań w transzach: `docs/analizy/2026-12-30-tunel-3d.md`.
@@ -105,7 +113,7 @@ Ostatnia zmiana: 2027-01-01. Repozytorium: `C:\Users\hkacp\dev\wind-tunnel` (kop
 - Odrzucone: „profil tyłem do wiatru”. Model przy małej liczbie Reynoldsa daje mniejszy opór tyłem, czyli odwrotnie niż prawdziwe skrzydło.
 - Poprawione: elipsa 75/8 miała wpisaną ścieżkę wirową, a jej ślad jest gładki. Usunięte: walec 85/12, bo na telefonie ledwo drgał.
 - Dwa walce różnej grubości muszą stać daleko od siebie (`off`), bo ślad grubego rozkołysuje cienki.
-- Fizyka ogona, wymion i języka to własny mały plik zamiast biblioteki (2026-12-30): około 40 punktów, ćwierć milisekundy na klatkę. Gotowe silniki są wielokrotnie większe, a strona obiecuje „bez zależności”.
+- Fizyka ogona, wymion i języka to własny mały plik zamiast biblioteki (2026-12-30): około 40 punktów, ćwierć milisekundy na klatkę. Od 4.1 to samo miejsce rysuje też gogle. Gotowe silniki są wielokrotnie większe, a strona obiecuje „bez zależności”.
 - Odległość od cienkiej elipsoidy (`ballDist()` w `sim3d.js`) jest za jej brzegiem nie mniejsza niż do pudełka wokół niej (2026-12-31). Inaczej cienkie części zlewały się z oddalonymi i skóra miała dziury.
 - Pytania i zadania zostają przy małym modelu, bo ich teksty podają m/s i mm (2026-12-31).
 - Samoloty mają na końcu suwaka prędkość wznoszenia, nie przelotu, bo przelotowa ściska powietrze (2026-12-31).

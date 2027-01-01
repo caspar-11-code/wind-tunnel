@@ -4,9 +4,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 */
 /* ============================================================
    Wind Tunnel: the Academy on the page.
-   The card of a lesson in five steps, its bench under the
-   tunnel (controls, numbers, chart), the probe, the tests, the
-   map of the course, the projects that are built in the clay
+   The card the course opens with (the switch of the real exam,
+   clearing the progress), the card of a lesson in five steps, its
+   bench under the tunnel (controls, numbers, chart), the probe,
+   the tests, the map of the course, the projects that are built in the clay
    workshop, the exam and its diploma.
 
    lab.js    the bench: tunnels, probe, measurements
@@ -55,7 +56,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const primary = (text, onclick, o) => h("button", { type: "button", className: "btn btn--primary", onclick, ...o }, h("span", {}, text), icon("i-next"));
 
     /* ---------------- the order, and what has been done ---------------- */
-    const gpu = !!navigator.gpu, ROW = [], shut = (id) => !gpu && !!C.lesson(id).d3;
+    const gpu = host.gpu, ROW = [], shut = (id) => !gpu && !!C.lesson(id).d3;
     for (const c of C.CHAPTERS) {
       for (const id of c.lessons) ROW.push({ id, ch: c.n, kind: "lesson", off: shut(id) });
       if (c.full) ROW.push({ id: c.n + ".T", ch: c.n, kind: "test", off: c.lessons.filter(shut).length * 2 > c.lessons.length });      // there is no point in a test when most of its chapter cannot be done here
@@ -64,14 +65,16 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const item = (id) => ROW.find((r) => r.id === id), able = ROW.filter((r) => !r.off), of = (ch, kind) => able.filter((r) => r.ch === ch && (!kind || r.kind === kind));
     // the right answer to a question from a test ("4.2") or from the exam ("E.7")
     const keyOf = (id) => { const [ch, k] = id.split("."); return (ch === "E" ? C.EXAM.keys : C.TESTS[ch] || [])[k]; };
-    const saved = { v: 1, done: {}, tests: {}, at: ROW[0].id, best: {}, again: {}, exam: null };     // again: "4.2" (chapter, question) or "E.7" (the exam) -> { d: the day it comes back, g: after how many days }; exam: the best result { n, d: its day }
+    const saved = { v: 1, done: {}, tests: {}, at: ROW[0].id, best: {}, again: {}, exam: null, real: false, top: null };     // again: "4.2" (chapter, question) or "E.7" (the exam) -> { d: the day it comes back, g: after how many days }; exam: the best result { n, d: its day }; real: the switch of the real exam; top: the best real exam passed { n, d, flat: without the lessons in the 3D tunnel }
     try {
       const s = JSON.parse(store.get(KEY) || "null");
       if (s && typeof s === "object") {
         for (const r of ROW) if (s.done && s.done[r.id]) saved.done[r.id] = 1;
         for (const n in C.TESTS) if (s.tests && s.tests[n] >= 0) saved.tests[n] = clamp(s.tests[n] | 0, 0, C.TESTS[n].length);
         for (const l of C.LESSONS) if (l.best && s.best && s.best[l.id] > 0) saved.best[l.id] = +s.best[l.id];
-        if (s.exam && Number.isInteger(s.exam.n) && s.exam.n > 0 && s.exam.n <= C.EXAM.n && /^\d{4}-\d\d-\d\d$/.test(s.exam.d)) saved.exam = { n: s.exam.n, d: s.exam.d };
+        const sat = (o, least) => (o && Number.isInteger(o.n) && o.n >= least && o.n <= C.EXAM.n && /^\d{4}-\d\d-\d\d$/.test(o.d) ? { n: o.n, d: o.d } : null);
+        saved.exam = sat(s.exam, 1); saved.top = sat(s.top, C.EXAM.pass); if (saved.top && s.top.flat) saved.top.flat = true;
+        saved.real = s.real === true;
         for (const k in s.again || {}) { const o = s.again[k]; if (keyOf(k) !== undefined && o && Number.isInteger(o.d) && LATER.includes(o.g)) saved.again[k] = { d: o.d, g: o.g }; }
         if (item(s.at) && !item(s.at).off) saved.at = s.at;
       } else {                                                // somebody who was here before the course
@@ -82,6 +85,47 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const save = () => store.set(KEY, JSON.stringify(saved));
     const count = () => able.filter((r) => saved.done[r.id]).length;
     function finish(id) { if (saved.done[id]) return; saved.done[id] = 1; save(); }
+
+    /* ---- the real exam: with its switch on no task can be skipped, and the exam waits for every lesson and test ---- */
+    const missing = () => able.filter((r) => r.kind !== "exam" && !saved.done[r.id]);
+    const bound = () => saved.real && !!L && !saved.done[now.id];       // this task has to be done before the lesson goes on
+    const hold = () => { if (bound()) { now.step = Math.min(now.step, 3); now.reach = Math.min(now.reach, 3); } };
+    function setReal(on) {
+      saved.real = on; save();
+      if (now) { hold(); render(); }
+      announce(ui(on ? "real_said_on" : "real_said_off"));
+    }
+    // the switch and what it changes; it stands on the first card, before the exam and on the map
+    function realBox(id) {
+      const say = h("p", { className: "real__say" }), b = h("button", { type: "button", className: "expert-btn real__btn", id, "aria-describedby": id + "-say", onclick: () => { setReal(!saved.real); paint(); (el(id) || el("ah-title") || el("test-q")).focus({ preventScroll: true }); } },
+        icon("i-medal"), h("span", {}, h("b", {}, ui("real")), h("small", {}, ui("real_sub"))), h("i", { className: "switch", "aria-hidden": "true" }));
+      const paint = () => { b.setAttribute("aria-pressed", String(saved.real)); say.textContent = ui(saved.real ? "real_on" : "real_off"); };
+      say.id = id + "-say"; paint();
+      return h("div", { className: "real" }, b, say);
+    }
+
+    /* ---- clearing the progress: asked twice, and the second time the buttons change places, so two quick taps do nothing ---- */
+    const begun = () => count() > 0 || [saved.done, saved.tests, saved.best, saved.again].some((o) => Object.keys(o).length > 0) || !!saved.exam;
+    const blank = () => ({ done: {}, tests: {}, best: {}, again: {}, exam: null, top: null, at: able[0].id });
+    function wipeBox() {
+      if (!begun()) return null;
+      const box = h("div", { className: "wipe" });
+      const ask = (n) => {
+        const keep = button("btn", ui("wipe_no"), () => { ask(0); box.firstChild.focus({ preventScroll: true }); }, null, { className: "btn wipe__no" });
+        const yes = button("btn", ui(n === 1 ? "wipe_yes" : "wipe_sure"), () => { if (n === 1) ask(2); else wipe(); }, null, { className: "btn wipe__yes" });
+        if (!n) { box.replaceChildren(button("linkish", ui("wipe"), () => ask(1), "trash", { className: "linkish wipe__ask" })); return; }
+        const head = ui(n === 1 ? "wipe_1" : "wipe_2"), text = n === 1 ? ui("wipe_1b", { n: count(), t: able.length }) : ui("wipe_2b");
+        box.replaceChildren(h("div", { className: "wipe__box", role: "group", "aria-label": head, "data-ask": n }, h("p", { className: "callout__t" }, head), h("p", { className: "callout__b" }, text), h("div", { className: "wipe__two" }, n === 1 ? [keep, yes] : [yes, keep])));
+        keep.focus({ preventScroll: true }); box.scrollIntoView({ block: "nearest" }); announce(head + " " + text);
+      };
+      ask(0);
+      return box;
+    }
+    function wipe() {
+      Object.assign(saved, blank()); save(); seen.clear(); project = null;
+      if (el("modal-course").open) el("modal-course").close();
+      start(true); lookAt("ah-title"); announce(ui("wiped"));
+    }
 
     /* ---- questions answered wrong come back: tomorrow, then after 3 days, then after 7 ---- */
     const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5);
@@ -103,6 +147,23 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const txt = () => words().lessons[now.id];
     const fresh = (r) => ({ ...r, step: 0, reach: 0, pick: null, parts: [], hold: [], vals: [], miss: [], say: [], calc: [], kept: [], skipped: false, q: 0, picks: [], set: null, over: false, passed: false, score: 0 });
 
+    // the card the course opens with; wiped: the progress has just been cleared
+    function start(wiped) {
+      now = { ...fresh({ id: "start", ch: 0, kind: "start" }), wiped };
+      el("stage").dataset.lesson = "test"; delete el("stage").dataset.step; desk.hidden = true;
+      host.setPaused(false); host.release(); L = null;
+      openLab(); render();
+    }
+    const named = (r) => (r.kind === "lesson" ? r.id + " " + words().lessons[r.id].title : ui(r.kind === "test" ? "test" : "exam_title", { c: r.ch }));
+    function startCard() {
+      const n = count(), first = !begun() && saved.at === able[0].id;
+      const bar = h("i", { className: "map__bar" }); bar.style.width = pct(n / able.length);
+      return [title(ui("start_title")), now.wiped && h("div", { className: "callout is-ok" }, icon("i-check"), h("div", {}, h("p", { className: "callout__t" }, ui("wiped")))),
+        h("p", { className: "mission__brief" }, ui("start_brief", { n: able.filter((r) => r.kind === "lesson").length })),
+        !first && h("div", { className: "map__all start__all" }, h("b", {}, ui("count", { n, t: able.length })), h("span", { className: "meter", "aria-hidden": "true" }, bar), h("span", {}, ui("start_last") + " " + named(item(saved.at)))),
+        realBox("ah-real"), primary(ui(first ? "start_go" : "start_on"), () => go(saved.at), { id: "ah-start" }), wipeBox()];
+    }
+
     // what came back for today: a short test made of old questions
     function again() {
       const list = due().slice(0, AT_ONCE); if (!list.length) return;
@@ -115,10 +176,11 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       const r = item(id) && !item(id).off ? item(id) : able[0];
       if (!seen.has(r.id) || o.anew) seen.set(r.id, fresh(r));
       now = seen.get(r.id);
-      saved.at = r.id; if (!o.quiet) save();
+      saved.at = r.id; save();
       el("stage").dataset.lesson = now.kind === "lesson" ? "lesson" : "test"; delete el("stage").dataset.step; desk.hidden = now.kind !== "lesson";
       host.setPaused(false); host.release();
       L = now.kind === "lesson" ? C.lesson(now.id) : null;
+      hold();
       openLab();
       render();
       if (o.focus !== false) lookAt("ah-title");
@@ -130,7 +192,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     }
 
     /* ---------------- the laboratory of a lesson ---------------- */
-    const SHOW = { 1: ["1.1"], 2: ["2.2", { wind: 100, visc: 5 }], 3: ["3.1", { shape: "ellipse" }], 4: ["4.1", { wind: 100, size: 12 }], 5: ["5.1", { angle: 10 }], 6: ["6.1", { angle: 12 }], 7: ["7.4"], 8: ["8.2", { pull: 1.5 }], 9: ["9.1"], 10: ["10.1", { angle: 13, bend: 12 }], 11: ["11.2"], 12: ["2.2", { wind: 100, visc: 5 }] };       // what the tunnel plays while a test is on
+    const SHOW = { 0: ["2.2", { wind: 100, visc: 5 }], 1: ["1.1"], 2: ["2.2", { wind: 100, visc: 5 }], 3: ["3.1", { shape: "ellipse" }], 4: ["4.1", { wind: 100, size: 12 }], 5: ["5.1", { angle: 10 }], 6: ["6.1", { angle: 12 }], 7: ["7.4"], 8: ["8.2", { pull: 1.5 }], 9: ["9.1"], 10: ["10.1", { angle: 13, bend: 12 }], 11: ["11.2"], 12: ["2.2", { wind: 100, visc: 5 }] };       // what the tunnel plays while a test is on
     function openLab() {
       const [id, set] = L ? [L.id] : SHOW[shut(SHOW[now.ch][0]) ? 1 : now.ch], l = L || C.lesson(id), v = { ...l.v };
       if (now.v) for (const k in v) if (k in now.v) v[k] = now.v[k];
@@ -173,7 +235,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     /* ---------------- the card ---------------- */
     function head() {
       const list = of(now.ch, now.kind === "test" ? "" : now.kind), at = list.findIndex((r) => r.id === now.id), n = due().length;
-      const where = now.kind === "again" ? ui("again_where") : ui(now.kind, { c: now.ch, n: at + 1, t: list.length });
+      const where = now.kind === "start" ? ui("start_where") : now.kind === "again" ? ui("again_where") : ui(now.kind, { c: now.ch, n: at + 1, t: list.length });
       return [h("div", { className: "mission__top" }, h("span", { className: "mission__lvl", id: "ah-level" }, where),
         h("button", { type: "button", className: "linkish", id: "ah-map", onclick: openMap }, icon("i-academy"), h("span", {}, ui("map")), h("b", { className: "course__n" }, count() + "/" + able.length))),
       n > 0 && now.kind !== "again" && dueButton("ah-due", again)];
@@ -181,8 +243,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     const dueButton = (id, onclick) => h("button", { type: "button", className: "due", id, onclick }, icon("i-redo"), h("span", {}, ui("again_n", { n: due().length })), icon("i-next"));
     function render() {
       live = { knobs: [], tiles: [], parts: [] };
-      const body = now.kind === "exam" ? exam() : now.over ? (now.kind === "again" ? againEnd() : chapterEnd()) : now.kind === "lesson" ? lesson() : test();
-      card.replaceChildren(...[...head(), body].flat().filter(Boolean));
+      const body = now.kind === "start" ? startCard() : now.kind === "exam" ? exam() : now.over ? (now.kind === "again" ? againEnd() : chapterEnd()) : now.kind === "lesson" ? lesson() : test();
+      card.replaceChildren(...[...head(), body].flat(2).filter(Boolean));
       if (L) renderDesk();
       host.still(!!L && now.step === 0);
       bench.loud = !!L && now.step > 0;
@@ -203,6 +265,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       return [row, title(x.title), h("div", { className: "lesson" }, part)];
     }
     function step(k) {
+      if (bound()) k = Math.min(k, 3);
       if (now.step === 0 && k > 0) bench.restart();           // the wind starts
       now.step = k; now.reach = Math.max(now.reach, k);
       render();
@@ -236,7 +299,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       const out = h("div", { className: "parts" }, L.parts.map((p, k) => (p.num ? sumPart(x, p, k) : seePart(x, k))));
       const all = L.parts.every((p, k) => now.parts[k]), after = [];
       if (all) after.push(h("div", { className: "callout is-ok" }, icon("i-check"), h("div", {}, h("p", { className: "callout__t" }, ui("all_done")), x.done && h("p", { className: "callout__b" }, put(x.done, doneWords())), L.tone && button("btn btn--hear", ui("listen", { x: L.parts.find((p) => p.num).num.v }), () => hear(L.parts.find((p) => p.num).num.v), "play", { id: "listen" }))));
-      after.push(all ? nav(back(), primary(ui("next"), () => step(4), { id: "ah-next" })) : nav(back(), button("linkish", ui("skip_task"), () => { now.skipped = true; step(4); })));
+      after.push(all ? nav(back(), primary(ui("next"), () => step(4), { id: "ah-next" })) : nav(back(), bound() ? h("span", { className: "no-skip" }, icon("i-medal"), h("span", {}, ui("no_skip"))) : button("linkish", ui(saved.real ? "had_it" : "skip_task"), () => { now.skipped = true; step(4); })));
       return [out, h("div", { id: "ah-done", "aria-live": "polite" }, after)];
     }
     function seePart(x, k) {
@@ -370,11 +433,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     }
     function exam() {
       if (now.over) return examEnd();
-      if (!now.set) {
-        const o = saved.exam;
-        return [title(ui("exam_title")), h("p", { className: "mission__brief" }, ui("exam_brief", { n: E.n, p: E.pass })),
-          o && h("div", { className: "callout " + (o.n >= E.pass ? "is-ok" : "is-plain") }, icon(o.n >= E.pass ? "i-medal" : "i-info"), h("div", {}, h("p", { className: "callout__t" }, ui("exam_best", { n: o.n, t: E.n })), o.n >= E.pass && button("linkish", ui("diploma_get"), openDiploma, null, { id: "ah-diploma" }))),
-          primary(ui(o ? "exam_more" : "exam_go"), () => { Object.assign(now, { set: draw(), picks: [], q: 0 }); render(); el("test-q").focus({ preventScroll: true }); }, { id: "ah-next" })];
+      const lacks = saved.real ? missing() : [];
+      if (!now.set || lacks.length) {
+        const o = saved.top || saved.exam;
+        return [title(ui(saved.real ? "real" : "exam_title")), h("p", { className: "mission__brief" }, ui("exam_brief", { n: E.n, p: E.pass }) + (saved.real ? "" : " " + ui("exam_free"))),
+          o && h("div", { className: "callout " + (o.n >= E.pass ? "is-ok" : "is-plain") }, icon(o.n >= E.pass ? "i-medal" : "i-info"), h("div", {}, h("p", { className: "callout__t" }, ui(saved.top ? "real_best" : "exam_best", { n: o.n, t: E.n })), o.n >= E.pass && button("linkish", ui("diploma_get"), openDiploma, null, { id: "ah-diploma" }))),
+          realBox("ah-real"),
+          lacks.length > 0 ? [h("p", { className: "cert__sub", id: "ah-lacks" }, ui("real_lacks", { n: lacks.length, t: able.length - 1 })), h("div", { className: "cert__again" }, lacks.slice(0, 3).map((r) => button("btn", named(r), () => go(r.id)))), primary(ui("real_finish"), () => go(lacks[0].id), { id: "ah-next" })] : primary(ui(o ? "exam_more" : "exam_go"), () => { Object.assign(now, { set: draw(), picks: [], q: 0 }); render(); el("test-q").focus({ preventScroll: true }); }, { id: "ah-next" })];
       }
       const set = asked(), { q } = set[now.q], mix = now.set[now.q].mix, left = set.filter((x, k) => now.picks[k] === undefined).length, last = now.q === set.length - 1;
       const to = (k) => { now.q = k; render(); el("test-q").focus({ preventScroll: true }); };
@@ -387,17 +452,19 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     }
     function endExam() {
       const set = asked(), n = set.filter((x, k) => x.key === now.picks[k]).length, d = new Date(), two = (v) => String(v).padStart(2, "0");
-      Object.assign(now, { over: true, score: n, passed: n >= E.pass });
+      Object.assign(now, { over: true, score: n, passed: n >= E.pass, real: saved.real });       // with the switch on the exam opens only when nothing is missing
       set.forEach((x, k) => { if (x.key !== now.picks[k]) later(x.id, false); });
-      if (!saved.exam || n > saved.exam.n) saved.exam = { n, d: d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()) };
+      const sat = { n, d: d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()) }, was = saved.top;
+      if (!saved.exam || n > saved.exam.n) saved.exam = sat;
+      if (now.real && now.passed && (!was || (was.flat && gpu) || (n > was.n && (gpu || was.flat)))) saved.top = gpu ? { ...sat } : { ...sat, flat: true };       // one with the lessons in the 3D tunnel is worth more than one without them
       if (now.passed) finish(now.id);
-      save(); render(); lookAt("ah-title"); announce(ui(now.passed ? "exam_ok" : "failed") + ". " + ui("score", { n, t: E.n }));
+      save(); render(); lookAt("ah-title"); announce(ui(now.passed ? (now.real ? "real_ok" : "exam_ok") : "failed") + ". " + ui("score", { n, t: E.n }));
     }
     function examEnd() {
       const ok = now.passed, bad = asked().map((x, k) => ({ ...x, mine: now.picks[k] })).filter((x) => x.key !== x.mine);
-      return h("div", { className: "mission__cert", id: "ah-cert" }, icon(ok ? "i-medal" : "i-quiz", "ic cert__ic" + (ok ? "" : " is-dim")), h("h2", { className: "cert__title", id: "ah-title", tabIndex: -1 }, ui(ok ? "exam_ok" : "failed")),
+      return h("div", { className: "mission__cert", id: "ah-cert" }, icon(ok ? "i-medal" : "i-quiz", "ic cert__ic" + (ok ? "" : " is-dim")), h("h2", { className: "cert__title", id: "ah-title", tabIndex: -1 }, ui(ok ? (now.real ? "real_ok" : "exam_ok") : "failed")),
         h("p", { className: "cert__sub" }, ui("score", { n: now.score, t: E.n }) + " " + (ok ? ui("final_sub", { n: count(), t: able.length }) : ui("need", { n: E.pass }))),
-        ok && primary(ui("diploma_get"), openDiploma, { id: "ah-diploma" }),
+        ok && primary(ui("diploma_get"), openDiploma, { id: "ah-diploma" }), ok && !saved.top && h("p", { className: "cert__sub", id: "ah-better" }, ui("real_better")),
         bad.length > 0 && [h("details", { className: "more more--bad", open: !ok }, h("summary", {}, ui("exam_bad", { n: bad.length })), bad.map(({ q, key, mine }) => h("div", { className: "missed" }, h("p", { className: "missed__q" }, q.q), h("p", {}, h("b", {}, ui("yours") + ": "), q.a[mine]), h("p", {}, h("b", {}, ui("right_is") + " "), q.a[key]), h("p", {}, q.why)))),
           h("p", { className: "cert__sub" }, ui("review") + ":"), toLessons([...new Set(bad.map((x) => x.q.from))].slice(0, 5)), h("p", { className: "cert__sub" }, ui("again_later"))],
         button("btn" + (ok ? "" : " btn--primary"), ui("again"), () => go(now.id, { anew: true }), "redo", { id: "ah-again" }), button("btn", ui("to_map"), openMap, "academy"));
@@ -405,14 +472,14 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
     /* ---- the diploma: made in this browser, sent nowhere, the name is not kept ---- */
     function openDiploma() {
-      const o = saved.exam; if (!o || o.n < E.pass) return;
+      const o = saved.top || saved.exam, real = !!saved.top; if (!o || o.n < E.pass) return;
       const cv = h("canvas", { className: "diploma", width: window.WindTunnelDiploma.W, height: window.WindTunnelDiploma.H, role: "img", "aria-label": ui("diploma_alt") }), name = h("input", { type: "text", id: "diploma-name", maxLength: 40, autocomplete: "off", spellcheck: false, enterKeyHint: "done", oninput: () => paint() });
       const day = new Date(o.d + "T12:00:00").toLocaleDateString(host.lang === "pl" ? "pl-PL" : "en-GB", { day: "numeric", month: "long", year: "numeric" });
-      const say = { top: ui("dip_top"), title: ui("dip_title"), of: ui("dip_for"), what: ui("dip_what"), score: [ui("exam_title"), ui("count_of", { n: o.n, t: E.n })], done: [ui("dip_done"), ui("count_of", { n: count(), t: able.length })], day: [ui("dip_day"), day], note: ui("dip_note"), topics: ui("dip_topics"), site: "tunnel.gamestheory.org", font: host.font };
+      const say = { top: ui("dip_top"), title: ui("dip_title"), of: ui("dip_for"), what: ui("dip_what"), score: [ui("exam_title"), ui("count_of", { n: o.n, t: E.n })], done: [ui("dip_done"), ui("count_of", { n: count(), t: able.length })], day: [ui("dip_day"), day], note: ui("dip_note"), topics: ui("dip_topics"), real: real ? ui(o.flat ? "dip_real_flat" : "dip_real") : "", site: "tunnel.gamestheory.org", font: host.font };
       const paint = () => window.WindTunnelDiploma.draw(cv, name.value.replace(/\s+/g, " ").trim(), say);
-      const get = button("btn btn--primary", ui("diploma_save"), () => cv.toBlob((b) => { if (!b) return; const url = URL.createObjectURL(b), a = h("a", { href: url, download: ui("diploma_file") }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); announce(ui("diploma_saved")); }, "image/png"), "file-out", { id: "diploma-get" });
+      const get = button("btn btn--primary", ui("diploma_save"), () => cv.toBlob((b) => { if (!b) return; const url = URL.createObjectURL(b), a = h("a", { href: url, download: ui(real ? "diploma_file_real" : "diploma_file") }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); announce(ui("diploma_saved")); }, "image/png"), "file-out", { id: "diploma-get" });
       el("diploma-title").textContent = ui("diploma_get");
-      el("diploma-body").replaceChildren(h("form", { className: "named", onsubmit: (e) => { e.preventDefault(); get.click(); } }, h("label", { htmlFor: "diploma-name" }, ui("diploma_name")), name), h("p", {}, ui("diploma_why")), cv, h("div", { className: "modal__actions" }, get));
+      el("diploma-body").replaceChildren(h("form", { className: "named", onsubmit: (e) => { e.preventDefault(); get.click(); } }, h("label", { htmlFor: "diploma-name" }, ui("diploma_name")), name), h("p", { id: "diploma-kind" }, ui(real ? "diploma_real" : "real_better")), h("p", {}, ui("diploma_why")), cv, h("div", { className: "modal__actions" }, get));
       paint();
       host.openDialog("modal-diploma"); name.focus({ preventScroll: true });
     }
@@ -779,15 +846,15 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
     /* ---------------- the map ---------------- */
     function openMap() {
-      const box = el("course-body"), n = count();
+      const box = el("course-body"), n = count(), at = now.kind === "start" ? saved.at : now.id;
       const row = (r) => {
-        const done = !!saved.done[r.id], name = r.kind === "test" ? ui("test_row") : r.kind === "exam" ? ui("exam_title") : words().lessons[r.id].title, best = r.kind === "test" && saved.tests[r.ch] !== undefined ? ui("best_score", { n: saved.tests[r.ch], t: C.TESTS[r.ch].length }) : r.kind === "exam" && saved.exam ? ui("best_score", { n: saved.exam.n, t: E.n }) : "";
-        return h("li", {}, h("button", { type: "button", className: "map__row" + (done ? " is-done" : "") + (r.id === now.id ? " is-now" : ""), disabled: r.off, "aria-current": r.id === now.id ? "true" : null, "data-go": r.id, onclick: () => { el("modal-course").close(); go(r.id); } },
-          h("i", {}, done ? icon("i-check") : r.kind === "test" ? icon("i-quiz") : r.kind === "exam" ? icon("i-medal") : r.id), h("span", {}, name, best && h("small", {}, best)), h("span", { className: "sr-only" }, (done ? ", " + ui("done") : "") + (r.id === now.id ? ", " + ui("here") : ""))));
+        const done = !!saved.done[r.id], name = r.kind === "test" ? ui("test_row") : r.kind === "exam" ? ui("exam_title") : words().lessons[r.id].title, best = r.kind === "test" && saved.tests[r.ch] !== undefined ? ui("best_score", { n: saved.tests[r.ch], t: C.TESTS[r.ch].length }) : r.kind === "exam" && saved.top ? ui("real_row", { n: saved.top.n, t: E.n }) : r.kind === "exam" && saved.exam ? ui("best_score", { n: saved.exam.n, t: E.n }) : "";
+        return h("li", {}, h("button", { type: "button", className: "map__row" + (done ? " is-done" : "") + (r.id === at ? " is-now" : ""), disabled: r.off, "aria-current": r.id === at ? "true" : null, "data-go": r.id, onclick: () => { el("modal-course").close(); go(r.id); } },
+          h("i", {}, done ? icon("i-check") : r.kind === "test" ? icon("i-quiz") : r.kind === "exam" ? icon("i-medal") : r.id), h("span", {}, name, best && h("small", {}, best)), h("span", { className: "sr-only" }, (done ? ", " + ui("done") : "") + (r.id === at ? ", " + ui("here") : ""))));
       };
       box.replaceChildren(...[h("p", {}, ui("map_sub")), h("div", { className: "map__all" }, h("b", {}, ui("count", { n, t: able.length })), h("span", { className: "meter", "aria-hidden": "true" }, h("i", { className: "map__bar" }))),
-        due().length > 0 && dueButton("map-due", () => { el("modal-course").close(); again(); }),
-        ...C.CHAPTERS.flatMap((c) => { const list = ROW.filter((r) => r.ch === c.n); return [h("section", { className: "map__ch" }, h("h3", {}, h("span", {}, c.n + ". " + words().chapters[c.n].name), h("small", {}, list.filter((r) => saved.done[r.id]).length + "/" + list.length)), list.some((r) => r.off) && h("p", {}, ui(list.every((r) => r.off) ? "no3d" : "some3d")), h("ol", {}, list.map(row)))]; })].filter(Boolean));
+        due().length > 0 && dueButton("map-due", () => { el("modal-course").close(); again(); }), realBox("map-real"),
+        ...C.CHAPTERS.flatMap((c) => { const list = ROW.filter((r) => r.ch === c.n); return [h("section", { className: "map__ch" }, h("h3", {}, h("span", {}, c.n + ". " + words().chapters[c.n].name), h("small", {}, list.filter((r) => saved.done[r.id]).length + "/" + list.length)), list.some((r) => r.off) && h("p", {}, ui(list.every((r) => r.off) ? "no3d" : "some3d")), h("ol", {}, list.map(row)))]; }), wipeBox()].filter(Boolean));
       box.querySelector(".map__bar").style.width = pct(n / able.length);
       el("course-title").textContent = ui("map");
       host.openDialog("modal-course"); box.scrollTop = 0;
@@ -864,11 +931,11 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
     return {
       get full() { return !!now; }, get project() { return project; }, paintProject, get at() { return now; }, get lesson() { return L; }, get progress() { return saved; }, get bench() { return bench; }, go, step, frame, down, drag, up, key, openMap,
-      enter() { project = null; go(saved.at, { focus: false }); }, leave() { if (now) closeLab(); el("stage").dataset.lesson = ""; delete el("stage").dataset.step; desk.hidden = true; }, render() { if (host.open()) { if (now) render(); } else paintProject(); }, again, due,
+      enter() { project = null; if (seen.size) go(saved.at, { focus: false }); else start(); }, leave() { if (now) closeLab(); el("stage").dataset.lesson = ""; delete el("stage").dataset.step; desk.hidden = true; }, render() { if (host.open()) { if (now) render(); } else paintProject(); }, again, due,
       // when the 3D tunnel does not work after all: the first lesson of the flat one that is still to be done
       flat() { go((able.find((r) => r.kind === "lesson" && !C.lesson(r.id).d3 && !saved.done[r.id]) || able[0]).id); },
       // after "delete the local data": nothing is remembered, and the course begins anew
-      forget() { Object.assign(saved, { done: {}, tests: {}, best: {}, again: {}, exam: null, at: able[0].id }); seen.clear(); project = null; if (now) { now = null; if (host.open()) go(saved.at, { focus: false, quiet: true }); } },
+      forget() { Object.assign(saved, blank(), { real: false }); seen.clear(); project = null; if (now) { now = null; if (host.open()) start(); } },
       restart() { bench.restart(); }, wind: () => (L && L.wind) || 0, drawn() { if (bench.deep) return; bench.guard(bench.main); bench.touched(bench.main); },
     };
   }

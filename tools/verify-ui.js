@@ -10,7 +10,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
    course1, course2, course4, course5, course6: every lesson of the Academy, on a computer and on a phone (1: up to 2.3,
    2: up to chapter 3, then a chapter each). course7 to course11: the same with the lessons in the 3D tunnel, with
    their probe, their tests and the way to the workshop and back; the phone plays them on the coarsest grid. course12: the
-   projects, the exam and the diploma. course0: the other tests, the questions that come back, map, saved progress. tasks: the questions in the 3D tunnel. clay: building own shapes, the list, links.
+   projects, the exam and the diploma. start: the first card of the Academy, the real exam, clearing the progress. course0: the other tests, the questions that come back, map, saved progress. tasks: the questions in the 3D tunnel. clay: building own shapes, the list, links.
    draw: boxes and other bodies, drawings pulled out or turned around, files. own: names, the road or the air, drawings
    from three sides, lines of smoke, the same flow in ordinary air. rims: single edges made round. models: files with
    3D models, from the button to the browser's memory. scale: real sizes and speeds, and what turns. No packages needed, Node 22 or newer. */
@@ -112,6 +112,13 @@ const layout = (lang) => async ({ before, run, size, open, enter3d, academy, err
     }
     const asks = await run(`const c = __wt.course, W = WindTunnelLessons[document.documentElement.lang], from = (id) => { const [n, k] = id.split("."); return (n === "E" ? W.exam[k] : W.tests[n][k]).from; }, bad = []; for (let k = 0; k < 30; k++) { c.go("12.E", { anew: true }); document.getElementById("ah-next").click(); const ids = c.at.set.map((x) => x.id); if (new Set(ids).size !== 20 || ids.some((id) => WindTunnelCourse.lesson(from(id)).d3)) bad.push(ids); } return bad.length`);
     check(`${lang}: without WebGPU the exam asks only about lessons that open here`, asks === 0, asks);
+    // the first card with both questions before the progress is cleared, the exam that waits for the lessons, and the diploma of somebody without the 3D tunnel
+    await run(`const c = __wt.course; c.progress.done["4.5"] = 1; c.progress.at = "4.5"; localStorage.setItem("gt.tunnel.course", JSON.stringify(c.progress))`); await open(lang); await academy(); await look("academy, the first card");
+    for (const k of [1, 2]) { await run(`document.querySelector("${k === 1 ? ".wipe__ask" : ".wipe__yes"}").click()`); await look("academy, clearing, question " + k); }
+    await run(`document.getElementById("ah-real").click(); __wt.course.go("1.3"); for (let k = 1; k < 4; k++) __wt.course.step(k)`); await look("a lesson that cannot be skipped"); await run(`__wt.course.go("12.E")`); await look("the exam that waits");
+    const flat = await run(`const g = (x) => document.getElementById(x), c = __wt.course, C = WindTunnelCourse, out = [], left = () => +/\\d+/.exec(g("ah-lacks").textContent)[0]; out.push(left()); for (const l of C.LESSONS) if (!l.d3) c.progress.done[l.id] = 1; c.go("1.1"); c.openMap(); for (const r of document.querySelectorAll(".map__row:not(:disabled)")) if (/T$/.test(r.dataset.go)) c.progress.done[r.dataset.go] = 1; g("modal-course").close(); c.go("12.E"); out.push(!!g("ah-lacks")); g("ah-next").click();
+      for (let q = 0; q < 20; q++) { const it = c.at.set[q], [n, k] = it.id.split("."), key = n === "E" ? C.EXAM.keys[k] : C.TESTS[n][k]; document.querySelectorAll(".q-opt")[it.mix.indexOf(key)].click(); g("ah-next").click(); } const say = WindTunnelLessons[document.documentElement.lang].ui, draw = WindTunnelDiploma.draw; let got; WindTunnelDiploma.draw = (cv, name, x) => { got = x; draw(cv, name, x); }; g("ah-diploma").click(); WindTunnelDiploma.draw = draw; out.push(c.progress.top.flat, got.real.replace(/\\u00a0/g, " ") === say.dip_real_flat, /^44\\D+44$/.test(got.done[1])); g("modal-diploma").close(); g("ah-again").click(); return out.join()`);
+    check(`${lang}: without WebGPU the real exam waits for what can be done here, and its diploma says so`, flat === "42,false,true,true,true", flat);
     await run(`const c = __wt.course; c.progress.again["1.0"] = { d: 0, g: 1 }; c.go("1.2"); c.openMap(); return 1`); await look("map, with a question to repeat"); await run(`document.getElementById("modal-course").close()`);
     await run(`document.getElementById("mode-sandbox").click()`); await look("sandbox");
     check(`${lang}: expert mode, quiz, academy and sandbox fit too`, !worse.length, worse);
@@ -687,8 +694,8 @@ const course = (phone, from, to) => async ({ send, run, size, open, academy, err
   await run(`localStorage.setItem("gt.tunnel.academy", '{"progress":12}'); localStorage.removeItem("gt.tunnel.course")`); await open(phone ? "en" : "pl"); await academy();
   let a;
   if (!from) {
-  a = await run("return [Object.keys(__wt.course.progress.done).sort().join(' '), __wt.course.at.id, document.getElementById('ah-level').textContent]");
-  ok("progress of the old Academy is taken over, and the course starts with lesson 1", a[0] === "1.4 2.2 3.1 3.3 5.1 5.5 5.6 6.1 6.2 6.4 10.1".split(" ").sort().join(" ") && a[1] === "1.1", a);
+  a = await run("const c = __wt.course, was = Object.keys(c.progress.done).sort().join(' '), first = c.at.id; document.getElementById('ah-start').click(); return [was, first, c.at.id]");
+  ok("progress of the old Academy is taken over, and the course starts with lesson 1", a[0] === "1.4 2.2 3.1 3.3 5.1 5.5 5.6 6.1 6.2 6.4 10.1".split(" ").sort().join(" ") && a[1] === "start" && a[2] === "1.1", a);
   }
   await run(`localStorage.removeItem("gt.tunnel.academy"); localStorage.removeItem("gt.tunnel.course")`); await open(phone ? "en" : "pl"); await academy();
   await run(`
@@ -708,9 +715,9 @@ const course = (phone, from, to) => async ({ send, run, size, open, academy, err
     };`);
   const ids = await run("return WindTunnelCourse.LESSONS.filter((l) => !l.d3).map((l) => l.id)");
   for (const id of ids.filter((id) => from && place(id) >= place(from) && place(id) < place(to))) {
-    // the picture covers the whole tunnel: in an even wind, without smoke, all its corners have one colour
+    // the picture covers the whole tunnel: in an even wind, without smoke, all its corners have one colour (the middle one of a small square, so a thin ring of sound that passes there in 11.4 does not count)
     const even = await run(`const c = __wt.course, g = (x) => document.getElementById(x), v = g("view"), smoke = document.querySelector("#btn-smoke"); c.go("${id}", { anew: true }); document.querySelector(".lesson__skip").click(); document.querySelector("[data-field=speed]").click(); await hand.nap(250);
-      smoke.click(); g("btn-pause").click(); c.bench.restart(); for (const S of c.bench.sims) S.resetFlow(); c.frame(16, performance.now(), 0); const x = v.getContext("2d"), at = [[0.03, 0.04], [0.97, 0.04], [0.97, 0.46], [0.75, 0.55], [0.03, 0.96], [0.72, 0.97], [0.97, 0.96]].map(([a, b]) => [...x.getImageData(Math.round(a * v.width), Math.round(b * v.height), 1, 1).data].slice(0, 3));
+      smoke.click(); g("btn-pause").click(); c.bench.restart(); for (const S of c.bench.sims) S.resetFlow(); c.frame(16, performance.now(), 0); const x = v.getContext("2d"), at = [[0.03, 0.04], [0.97, 0.04], [0.97, 0.46], [0.75, 0.55], [0.03, 0.96], [0.72, 0.97], [0.97, 0.96]].map(([a, b]) => { const d = x.getImageData(Math.round(a * v.width) - 5, Math.round(b * v.height) - 5, 11, 11).data; return [0, 1, 2].map((k) => d.filter((_, i) => i % 4 === k).sort()[60]); });
       smoke.click(); g("btn-pause").click(); c.go("${id}", { anew: true }); return at.every((p) => p.every((q, k) => Math.abs(q - at[0][k]) < 12)) ? "" : JSON.stringify(at);`);
     ok(`lesson ${id}: the picture fills the tunnel`, !even, even);
     const r = await run(`
@@ -768,7 +775,7 @@ const course = (phone, from, to) => async ({ send, run, size, open, academy, err
   a = await run(`const c = __wt.course, g = (x) => document.getElementById(x); c.go("2.1", { anew: true }); document.querySelector(".lesson__skip").click(); hand.bench.set("visc", 20); await hand.nap(80); g("mode-sandbox").click(); await hand.nap(150); const sandbox = [__wt.sim.bbox !== null, g("bench").hidden, !!g("gauges").offsetParent, g("strip-a").hidden, g("probe-tag").hidden].join();
     g("mode-academy").click(); await hand.nap(150); return [sandbox, c.at.id, c.at.step, c.bench.v.visc, g("knob-visc").value].join()`);
   ok("leaving and coming back keeps the step and the slider", a === "true,true,true,true,true,2.1,1,20,20", a);
-  await open(phone ? "en" : "pl"); await academy(); ok("after a reload the course opens where it was", (await run("return [__wt.course.at.id, Object.keys(__wt.course.progress.done).length].join()")) === "2.1,8", await run("return [__wt.course.at.id, Object.keys(__wt.course.progress.done).length].join()"));
+  await open(phone ? "en" : "pl"); await academy(); await run("document.getElementById('ah-start').click()"); ok("after a reload the course goes on where it was", (await run("return [__wt.course.at.id, Object.keys(__wt.course.progress.done).length].join()")) === "2.1,8", await run("return [__wt.course.at.id, Object.keys(__wt.course.progress.done).length].join()"));
   a = await run(`const g = (x) => document.getElementById(x), nap = (ms) => new Promise((r) => setTimeout(r, ms)), c = __wt.course, out = []; c.go("3.5"); document.querySelector(".lesson__skip").click(); const was = g("ah-title").textContent; g("btn-lang").click(); await nap(80); out.push(c.at.step === 1, g("ah-title").textContent !== was); g("btn-lang").click(); await nap(80); out.push(g("ah-title").textContent === was); g("btn-theme").click(); await nap(80); g("btn-theme").click();
     g("btn-pause").click(); await nap(80); const s = c.bench.main.steps || 0, k = c.bench.main.ux.slice(4000, 4200).join(); await nap(150); out.push(c.bench.main.ux.slice(4000, 4200).join() === k); g("btn-pause").click(); await nap(200); out.push(c.bench.main.ux.slice(4000, 4200).join() !== k); g("btn-reset").click(); return out.join()`);
   ok("both languages, both colours, pause and restart work inside a lesson", a === "true,true,true,true,true", a);
@@ -781,11 +788,44 @@ const course = (phone, from, to) => async ({ send, run, size, open, academy, err
   await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true }); await send("Network.setBlockedURLs", { urls: ["*lessons.js*"] }); await open(phone ? "en" : "pl");
   a = await run(`const g = (x) => document.getElementById(x), nap = (ms) => new Promise((r) => setTimeout(r, ms)); g("mode-academy").click(); for (let i = 0; i < 80 && !g("ah-retry"); i++) await nap(60); return [!!g("ah-retry"), !__wt.course, !/ac_/.test(g("academy-hud").textContent), g("academy-hud").textContent.length > 30].join()`);
   await send("Network.setBlockedURLs", { urls: [] });
-  a += "," + await run(`const g = (x) => document.getElementById(x); g("ah-retry").click(); for (let i = 0; i < 80 && !__wt.course; i++) await new Promise((r) => setTimeout(r, 60)); return [!!__wt.course, __wt.course && __wt.course.at.id].join()`);
+  a += "," + await run(`const g = (x) => document.getElementById(x); g("ah-retry").click(); for (let i = 0; i < 80 && !__wt.course; i++) await new Promise((r) => setTimeout(r, 60)); return [!!__wt.course, __wt.course && __wt.course.progress.at].join()`);
   ok("without the network: a message, and trying again helps", a === "true,true,true,true,true,3.2", a);
   a = await run(`const c = __wt.course; c.progress.done["1.1"] = 1; document.getElementById("privacy-clear").click(); await new Promise((r) => setTimeout(r, 200)); return [localStorage.getItem("gt.tunnel.course"), Object.keys(c.progress.done).length, c.at.id, c.at.step].join()`);
-  ok("deleting the local data deletes the progress too, and the course begins anew", a === ",0,1.1,0", a);
+  ok("deleting the local data deletes the progress too, and the course begins anew", a === ",0,start,0", a);
   check(`course on a ${at}: no errors on the page`, !errors.length, errors);
+};
+
+// The first card of the Academy: the switch of the real exam and what it changes, the better diploma, clearing the progress.
+const starts = (phone) => async ({ run, size, open, academy, errors }) => {
+  const at = phone ? "phone" : "computer", lang = phone ? "en" : "pl", ok = (what, good, more) => check(`first card on a ${at}: ${what}`, good, more), G = "const g = (x) => document.getElementById(x), c = __wt.course, nap = (ms) => new Promise((r) => setTimeout(r, ms)), kept = () => JSON.parse(localStorage.getItem('gt.tunnel.course')); ";
+  await size(phone ? 375 : 1280, phone ? 812 : 900, phone); await open(lang); await run("localStorage.removeItem('gt.tunnel.course')"); await open(lang); await academy();
+  let a = await run(G + `await nap(400); const out = [c.at.id, g("ah-real").getAttribute("aria-pressed"), !document.querySelector(".wipe"), !!g("view").offsetParent, c.bench.main.steps > 0 || __wt.fps !== 0, g("bench").hidden]; g("ah-start").click(); out.push(c.at.id, c.at.step); g("mode-sandbox").click(); await nap(150); g("mode-academy").click(); await nap(150); out.push(c.at.id); return out.join()`);
+  ok("a newcomer starts with lesson 1.1, and later comes back right to the lesson", a === "start,false,true,true,true,true,1.1,0,1.1", a);
+  // ---- the switch
+  a = await run(G + `const skip = () => document.querySelector(".lesson__nav .linkish"), out = []; c.go("1.2"); c.at.pick = 0; for (let k = 1; k < 4; k++) c.step(k); out.push(!!skip()); skip().click(); out.push(c.at.step); c.openMap(); g("map-real").click(); await nap(50); out.push(g("map-real").getAttribute("aria-pressed"), document.activeElement.id, c.at.step, c.at.reach, !skip(), !!document.querySelector(".no-skip")); g("modal-course").close(); c.step(4); out.push(c.at.step, document.querySelectorAll(".steps button")[4].disabled, kept().real); return out.join()`);
+  ok("switched on from the map it takes back a skipped task, and no task can be skipped any more", a === "true,4,true,map-real,3,3,true,true,3,true,true", a);
+  await open(lang); await academy();
+  a = await run(G + `const out = [g("ah-real").getAttribute("aria-pressed")]; g("ah-real").click(); out.push(document.activeElement.id, kept().real); g("ah-real").click(); out.push(kept().real); const words = g("ah-real-say").textContent; g("btn-lang").click(); await nap(80); out.push(g("ah-real-say").textContent !== words, c.at.id); g("btn-lang").click(); await nap(80); c.progress.done["1.1"] = 1; c.go("1.1", { anew: true }); c.at.pick = 0; for (let k = 1; k < 4; k++) c.step(k); document.querySelector(".lesson__nav .linkish").click(); out.push(c.at.step); return out.join()`);
+  ok("it is remembered, can be switched both ways, and a task that is done does not stop anybody", a === "true,ah-real,false,true,true,start,4", a);
+  // ---- the exam
+  await run(`window.exam = (wrong) => { const g = (x) => document.getElementById(x), c = __wt.course; c.go("12.E", { anew: true }); g("ah-next").click(); for (let q = 0; q < 20; q++) { const it = c.at.set[q], [n, k] = it.id.split("."), key = n === "E" ? WindTunnelCourse.EXAM.keys[k] : WindTunnelCourse.TESTS[n][k]; document.querySelectorAll(".q-opt")[it.mix.indexOf(q < wrong ? (key + 1) % 3 : key)].click(); g("ah-next").click(); } return [c.at.score, c.at.passed, c.progress.top ? c.progress.top.n : 0, c.progress.exam.n].join(" "); }`);
+  a = await run(G + `const out = []; c.go("12.E"); out.push(/66/.test(g("ah-lacks").textContent), document.querySelectorAll(".cert__again .btn").length); g("ah-next").click(); out.push(c.at.id); c.go("12.E"); g("ah-real").click(); g("ah-next").click(); document.querySelectorAll(".q-opt")[0].click(); c.openMap(); g("map-real").click(); g("modal-course").close(); out.push(!!g("ah-lacks"), !document.querySelector(".q-opt")); g("ah-real").click(); out.push(document.querySelectorAll(".q-opt").length); return out.join()`);
+  ok("the real exam waits for every lesson and test and shows the first ones missing, the ordinary one goes on where it was", a === "true,3,1.2,true,true,3", a);
+  a = await run(G + `const out = [exam(1), !!g("ah-better")]; for (const l of WindTunnelCourse.LESSONS) c.progress.done[l.id] = 1; for (const n in WindTunnelCourse.TESTS) c.progress.done[n + ".T"] = 1; c.go("12.E", { anew: true }); g("ah-real").click(); out.push(!g("ah-lacks"), exam(5), exam(4), !g("ah-better"), exam(2)); g("ah-again").click(); g("ah-real").click(); out.push(exam(0)); return out.join()`);
+  ok("only a real exam that is passed earns the better diploma, and its best result stays", a === "19 true 0 19,true,true,15 false 0 19,16 true 16 19,true,18 true 18 19,20 true 18 20", a);
+  await open(lang); await academy();
+  a = await run(G + `const out = []; c.go("12.E"); g("ah-diploma").click(); await nap(200); const say = WindTunnelLessons[document.documentElement.lang].ui, cv = document.querySelector("canvas.diploma"), px = (x, y) => [...cv.getContext("2d").getImageData(x, y, 1, 1).data.slice(0, 3)].join(" "), plain = (s) => s.replace(/\u00a0/g, " "); out.push(px(cv.width / 2, 36), px(1546, 566) !== "255 255 255", plain(g("diploma-kind").textContent) === say.diploma_real, say.dip_real[0] + say.dip_real.slice(-1));
+    const name = g("diploma-name"); name.value = "W".repeat(40); name.dispatchEvent(new Event("input", { bubbles: true })); out.push([...cv.getContext("2d").getImageData(1400, 600, 30, 140).data].every((v) => v === 255)); let got = ""; const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { got = this.download; }; g("diploma-get").click(); for (let i = 0; i < 60 && !got; i++) await nap(50); HTMLAnchorElement.prototype.click = click; out.push(got === say.diploma_file_real); g("modal-diploma").close(); c.openMap(); out.push(/18.*20/.test(document.querySelector('[data-go="12.E"]').textContent)); g("modal-course").close(); return out.join()`);
+  ok("the better diploma has a gold frame, a seal and a note in brackets, also after a reload", a === "199 138 26,true,true,(),true,true,true", a);
+  // ---- clearing the progress
+  a = await run(G + `localStorage.setItem("gt.tunnel.academy", '{"progress":12}'); localStorage.setItem("gt.tunnel.own.test", "1"); c.progress.real = true; c.openMap(); const q = (s) => document.querySelector("#course-body " + s), out = [], mid = (e) => { const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }; q(".wipe__ask").click(); await nap(60); out.push(q(".wipe__box").dataset.ask, document.activeElement.className.includes("wipe__no"), c.progress.exam.n); q(".wipe__no").click(); out.push(!q(".wipe__box"), c.progress.exam.n);
+    q(".wipe__ask").click(); await nap(400); const spot = mid(q(".wipe__yes")), hit = document.elementFromPoint(...spot).closest("button"); out.push(hit === q(".wipe__yes")); hit.click(); await nap(400); out.push(q(".wipe__box").dataset.ask, c.progress.exam.n, document.activeElement.className.includes("wipe__no")); const box = q(".wipe__two").getBoundingClientRect(), two = [q(".wipe__yes"), q(".wipe__no")].map((e) => e.getBoundingClientRect().left < box.left + box.width / 2); out.push(two.join(" ")); q(".wipe__yes").click(); await nap(100); const s = kept(); out.push(g("modal-course").open, c.at.id, Object.keys(s.done).length, Object.keys(s.tests).length, Object.keys(s.again).length, s.exam, s.top, s.at, s.real, !document.querySelector("#academy-hud .wipe"), !!document.querySelector("#academy-hud .callout.is-ok"), localStorage.getItem("gt.tunnel.own.test")); return out.join()`);
+  ok("the progress goes only after two questions, whose buttons change places, and nothing else goes with it", a === "1,true,20,true,20,true,2,20,true,true false,false,start,0,0,0,,,1.1,true,true,true,1", a);
+  await open(lang); await academy(); a = await run(G + `return [Object.keys(c.progress.done).length, c.progress.real, !document.querySelector(".wipe"), !!document.querySelector("#academy-hud .callout")].join()`);
+  ok("and it is still gone after a reload", a === "0,true,true,false", a);
+  await run(G + `localStorage.setItem("gt.tunnel.course", '{"v":1,"done":{"1.1":1},"exam":{"n":99,"d":"x"},"top":{"n":3,"d":"2027-01-01"},"real":"yes","at":"1.2"}')`); await open(lang); await academy();
+  a = await run(G + `return [c.progress.exam, c.progress.top, c.progress.real, c.at.id, !!document.querySelector(".wipe__ask")].join()`); ok("a damaged record gives no diploma", a === ",,false,start,true", a);
+  ok("no errors on the page", !errors.length, errors);
 };
 
 // what a visitor does in the 3D tunnel of a lesson: the sliders, the tiles, a click on the slice
@@ -925,7 +965,7 @@ const finals = (phone) => async ({ before, send, run, size, open, academy, error
     out.push(!JSON.stringify(localStorage).includes("WWWW"), cv.getBoundingClientRect().right <= box.getBoundingClientRect().right, box.scrollWidth <= box.clientWidth); box.close(); return out.join()`);
   ok("the diploma is drawn here, takes any name, is saved as a picture, and the name is not kept", new RegExp("^16,true,true,1754,1240,true,true,true,[a-z-]+\\.png,image/png,1754,1240,true,true,true,true$").test(dip), dip);
   const end = await run(`const g = (x) => document.getElementById(x), c = __wt.course; c.openMap(); const rows = [...document.querySelectorAll(".map__row")], out = [rows.length, rows.filter((r) => r.disabled).length, rows.at(-1).dataset.go, /16/.test(rows.at(-1).textContent)]; g("modal-course").close(); g("privacy-clear").click(); await hand.nap(200); return [...out, c.progress.exam, c.at.id].join()`);
-  ok("the map has every lesson and the result of the exam, and clearing the data takes it away", end === "68,0,12.E,true,,1.1", end);
+  ok("the map has every lesson and the result of the exam, and clearing the data takes it away", end === "68,0,12.E,true,,start", end);
   check(`course on a ${at}: no errors on the page`, !errors.length, errors);
 };
 // Around the lessons in the 3D tunnel: the ring in the hand, the keys, going away and coming back, the workshop.
@@ -982,6 +1022,9 @@ async function tasks({ before, run, size, open, academy, errors }) {
   const tail = () => run("return __wt.three.debug.loose.ropes.map((r) => r.p[r.n - 1]).flat()"), far = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
   await sleep(600); const t0 = await tail(); await sleep(300); const t1 = await tail(); check("the cow's tail, udder and tongue swing", far(t0, t1) > 0.003, far(t0, t1));
   await click("#btn-pause"); await sleep(300); const t2 = await tail(); await sleep(300); check("and rest while the tunnel is paused", far(t2, await tail()) === 0); await click("#btn-pause");
+  const wear = async (v) => { await slide("in3-speed", v); await sleep(1100); return [await run("return document.getElementById('like-in3-speed').textContent + document.getElementById('out3-speed').parentNode.textContent"), await run("return __wt.three.debug.loose.worn[0].t")]; };
+  const g3 = await wear(100); await click('[data-swap="scale"]'); const g1 = await wear(51), g2 = await wear(52), g4 = await wear(100); await click('[data-swap="scale"]');      // the checks begin with the small model
+  check("the cow puts her goggles on at 60 km/h, not before, and never in the small model", g1[1] === 0 && g2[1] === 1 && g3[1] === 0 && g4[1] === 1, [g1, g2, g3, g4]);
   await slide("in3-yaw", 60); await slide("in3-visc", 40); await sleep(300);
   // ---- a round of questions
   await click("#mode-quiz"); await click('[data-deck="3d"]'); check("3D questions open", await until('__wt.quiz.phase === "question" && __wt.quiz.scenario.scene && __wt.three && !__wt.three.state().busy', 9000));
@@ -1004,7 +1047,7 @@ async function tasks({ before, run, size, open, academy, errors }) {
   await click('[data-deck="2d"]'); await sleep(300); check("back to the flat questions", (await run("return [__wt.space, __wt.quiz.phase, document.getElementById('view').hidden, document.getElementById('view3d').hidden].join()")) === "2d,question,false,true");
   await click("#mode-3d"); await sleep(500); const own = await run("const c = __wt.three.debug.ctl; return [c.shape, c.yaw, c.visc].join()"); check("the 3D tab is as the visitor left it", own === "cow,60,40", own);
   // ---- somebody who stopped at one of the three old tasks finds a lesson there
-  await academy(); await until('__wt.space === "3d" && __wt.course.at.id === "7.1" && __wt.three.state().shape === "cow"', 9000);
+  await academy(); await click("#ah-start"); await until('__wt.space === "3d" && __wt.course.at.id === "7.1" && __wt.three.state().shape === "cow"', 9000);
   check("an old task is a lesson now, and what was done before is still done", (await run("return [__wt.course.at.kind, __wt.course.at.step, Object.keys(__wt.course.progress.done)].join()")) === "lesson,0,6.1");
   await run("__wt.course.go('1.1')"); await sleep(300); check("and the first lesson is flat again", (await run("return [__wt.space, document.getElementById('bench').hidden, document.getElementById('controls-3d').hidden, document.getElementById('view3d').hidden].join()")) === "2d,true,true,true");
   // ---- the card is taken away in the middle of a question
@@ -1101,9 +1144,10 @@ async function models({ before, run, size, open, enter3d, errors }) {
   // The layout needs no graphics card, so both languages run beside the rest. The other parts go two at a time, or the pictures get too slow to measure
   // (tried with six browsers: some flat lessons did not gather their samples in time).
   const queue = pick({ "course1 computer": course(false, "1", "2.4"), "course1 phone": course(true, "1", "2.4"), "course2 computer": course(false, "2.4", "4"), "course2 phone": course(true, "2.4", "4"), "course4 computer": course(false, "4", "5"), "course4 phone": course(true, "4", "5"),
-    "course5 computer": course(false, "5", "6"), "course5 phone": course(true, "5", "6"), "course6 computer": course(false, "6", "7"), "course6 phone": course(true, "6", "7"), "course0 computer": course(false), "course0 phone": course(true), "course7 computer": deep(false, 7), "course7 phone": deep(true, 7), "course8 computer": deep(false, 8), "course8 phone": deep(true, 8), "course9 computer": deep(false, 9), "course9 phone": deep(true, 9),
-    "course10 computer": course(false, "10", "11"), "course10 phone": course(true, "10", "11"), "course10 computer 3d": deep(false, 10), "course10 phone 3d": deep(true, 10), "course11 computer": course(false, "11", "12"), "course11 phone": course(true, "11", "12"), "course11 computer 3d": deep(false, 11), "course11 phone 3d": deep(true, 11), "course12 computer": finals(false), "course12 phone": finals(true), tasks, life, clay, draw, own, rims, models, gestures, expert, scale }), worker = async () => { while (queue.length) await one(queue.shift()); };
-  await Promise.all([...pick({ "layout pl": layout("pl"), "layout en": layout("en") }).map(one), worker(), worker()]);
+    "course5 computer": course(false, "5", "6"), "course5 phone": course(true, "5", "6"), "course6 computer": course(false, "6", "7"), "course6 phone": course(true, "6", "7"), "course0 computer": course(false), "course0 phone": course(true), "start computer": starts(false), "start phone": starts(true), "course7 computer": deep(false, 7), "course7 phone": deep(true, 7), "course8 computer": deep(false, 8), "course8 phone": deep(true, 8), "course9 computer": deep(false, 9), "course9 phone": deep(true, 9),
+    "course10 computer": course(false, "10", "11"), "course10 phone": course(true, "10", "11"), "course10 computer 3d": deep(false, 10), "course10 phone 3d": deep(true, 10), "course11 computer": course(false, "11", "12"), "course11 phone": course(true, "11", "12"), "course11 computer 3d": deep(false, 11), "course11 phone 3d": deep(true, 11), "course12 computer": finals(false), "course12 phone": finals(true), tasks, life, clay, draw, own, rims, models, gestures, expert, scale }), flat = pick({ "layout pl": layout("pl"), "layout en": layout("en") }), worker = async () => { while (queue.length) await one(queue.shift()); };
+  if (!queue.length && !flat.length) { console.log("There is no part called " + wanted.join(" or ") + ". Nothing was checked."); process.exit(1); }
+  await Promise.all([...flat.map(one), worker(), worker()]);
   server.close();
   console.log((failed ? failed + " checks failed, " : "All checks passed, ") + Math.round((Date.now() - t0) / 1000) + " s");
   process.exit(failed ? 1 : 0);

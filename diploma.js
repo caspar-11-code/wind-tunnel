@@ -11,12 +11,15 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
    The picture at the top is not an ornament: these are the lines
    of the air around a wing, computed from Joukowski's formula,
    the colour is the speed.
+
+   The diploma of the real exam (say.real) has a gold frame, a gold
+   seal and a note in brackets under the title.
    ============================================================ */
 "use strict";
 
 (function (root) {
   const W = 1754, H = 1240, EDGE = 84, BAND = 500;
-  const INK = "#101b2d", DIM = "#45556d", FAINT = "#5d6d85", LINE = "#c3cede", ACCENT = "#1d5fe0", PAPER = "#ffffff";
+  const INK = "#101b2d", DIM = "#45556d", FAINT = "#5d6d85", LINE = "#c3cede", ACCENT = "#1d5fe0", PAPER = "#ffffff", GOLD = "#c78a1a", DEEP = "#8a5a0b";
 
   /* ---- the air around a wing: a circle with the wind and a whirl around it, bent into a wing by z + 1/z ---- */
   const ANGLE = 9 * Math.PI / 180, CX = -0.09, CY = 0.1, R = Math.hypot(1 - CX, CY), WHIRL = 2 * R * Math.sin(ANGLE + Math.asin(CY / R));       // so strong that the air leaves the sharp end smoothly
@@ -69,7 +72,20 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     ctx.restore();
   }
 
-  // say: { top, title, of, what, score, done, day, topics, note, site, font }, all in the visitor's language
+  // the gold seal: two ribbons, a scalloped disc, a ring and a tick
+  function seal(ctx, x, y, r) {
+    ctx.save(); ctx.translate(x, y); ctx.lineJoin = ctx.lineCap = "round";
+    for (const s of [-1, 1]) { ctx.fillStyle = s < 0 ? "#a86f10" : DEEP; ctx.beginPath(); [[0.12, 0.5], [0.72, 0.5], [0.86, 1.52], [0.55, 1.34], [0.3, 1.58]].forEach(([a, b], k) => ctx[k ? "lineTo" : "moveTo"](s * a * r, b * r)); ctx.closePath(); ctx.fill(); }
+    const g = ctx.createLinearGradient(-r, -r, r, r); g.addColorStop(0, "#f6d57c"); g.addColorStop(0.5, "#dda32f"); g.addColorStop(1, "#b87a14");
+    ctx.fillStyle = g; ctx.beginPath();
+    for (let n = 0; n <= 288; n++) { const a = 2 * Math.PI * n / 288, q = r * (0.965 + 0.035 * Math.cos(24 * a)); ctx[n ? "lineTo" : "moveTo"](q * Math.cos(a), q * Math.sin(a)); }
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = PAPER; ctx.lineWidth = r * 0.035; ctx.beginPath(); ctx.arc(0, 0, r * 0.78, 0, 2 * Math.PI); ctx.stroke();
+    ctx.lineWidth = r * 0.15; ctx.beginPath(); ctx.moveTo(-r * 0.36, r * 0.03); ctx.lineTo(-r * 0.09, r * 0.3); ctx.lineTo(r * 0.4, -r * 0.27); ctx.stroke();
+    ctx.restore();
+  }
+
+  // say: { top, title, of, what, score, done, day, topics, note, site, real, font }, all in the visitor's language; real: the note in brackets, or nothing
   function draw(canvas, name, say) {
     const ctx = canvas.getContext("2d"), font = (weight, size) => { ctx.font = weight + " " + size + "px " + say.font; };
     const fit = (text, weight, size, wide) => { do { font(weight, size); size -= 2; } while (ctx.measureText(text).width > wide && size > 20); };
@@ -84,15 +100,18 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     ctx.fillStyle = PAPER; ctx.fillRect(0, 0, W, H);
     picture(ctx);
     ctx.strokeStyle = LINE; ctx.lineWidth = 2; ctx.strokeRect(EDGE - 34, EDGE - 34, W - 2 * EDGE + 68, H - 2 * EDGE + 68);
+    if (say.real) { ctx.strokeStyle = GOLD; ctx.lineWidth = 6; ctx.strokeRect(EDGE - 48, EDGE - 48, W - 2 * EDGE + 96, H - 2 * EDGE + 96); }
 
-    const x = EDGE + 26, wide = W - 2 * x;
+    const x = EDGE + 26, wide = W - 2 * x, room = say.real ? 250 : 0;       // room: what the seal takes from the name
     font(700, 30); write(say.top, x, EDGE + 62, ACCENT);
     font(700, 118); write(say.title, x - 5, EDGE + 190, INK);
-    font(500, 31); block(say.what, x, EDGE + 260, wide * 0.37, 43, DIM);
+    if (say.real) { fit(say.real, 650, 32, wide * 0.46); write(say.real, x, EDGE + 256, DEEP); }
+    font(500, 31); block(say.what, x, EDGE + (say.real ? 314 : 260), wide * 0.37, 43, DIM);
 
     font(600, 28); write(say.of, x, 620, FAINT);
-    if (name) { fit(name, 700, 84, wide); write(name, x - 3, 716, INK); }
-    ctx.fillStyle = LINE; ctx.fillRect(x, 744, wide, 2);
+    if (name) { fit(name, 700, 84, wide - room); write(name, x - 3, 716, INK); }
+    ctx.fillStyle = LINE; ctx.fillRect(x, 744, wide - room, 2);
+    if (say.real) seal(ctx, W - x - 98, 634, 92);
 
     const col = wide / 3;
     [say.score, say.done, [say.day[0], say.day[1]]].forEach(([small, large], k) => { font(600, 26); write(small, x + k * col, 810, FAINT); fit(large, 700, 42, col - 40); write(large, x + k * col, 862, INK); });

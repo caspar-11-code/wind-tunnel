@@ -641,6 +641,15 @@ input[type="range"]:active::-webkit-slider-thumb { border-width: 5.5px; }
 [data-lesson="lesson"] .controls, [data-lesson="test"] .controls, [data-lesson="lesson"] .gauges, [data-lesson="test"] .gauges, [data-lesson="lesson"] #btn-forces, [data-lesson="test"] #btn-forces, [data-mode="academy"] #btn-move { display: none; }
 [data-lesson="test"] .view { cursor: default; }
 
+/* ---------- The first card of the course: the switch of the real exam, clearing the progress ---------- */
+.real { margin: 14px 0 0; } .real__btn { border: 1px solid var(--line-2); border-radius: 11px; background: var(--inset); font: inherit; cursor: pointer; } .real__btn:hover { border-color: var(--accent); }
+.real__say { margin-top: 7px; font-size: 0.84rem; line-height: 1.45; color: var(--dim); } .real + .btn, .real + .cert__sub { margin-top: 14px; }
+.start__all { margin-top: 12px; font-size: 0.88rem; color: var(--dim); } .start__all .meter { margin: 0; }
+.no-skip { display: inline-flex; align-items: center; gap: 6px; font-size: 0.82rem; line-height: 1.3; color: var(--dim); } .no-skip .ic { flex: none; width: 17px; height: 17px; color: var(--accent); }
+.wipe { margin-top: 12px; } .wipe__ask { margin: 0 0 0 -8px; color: var(--faint); }
+.wipe__box { padding: 12px 14px; border: 1px solid var(--bad); border-radius: 11px; background: var(--bad-soft); } .wipe__box .callout__t { color: var(--bad); }
+.wipe__two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; } .wipe__two .btn { width: 100%; min-height: 42px; padding-inline: 8px; } .wipe__yes { border-color: var(--bad); color: var(--bad); }
+
 /* ---------- The map of the course ---------- */
 .map__all { display: grid; gap: 6px; margin: 4px 0 4px; } .map__all b { color: var(--text); font-weight: 650; }
 .map__bar { background: var(--good); } .map__soon { margin: 18px 0 0; font-size: 0.86rem; color: var(--dim); }

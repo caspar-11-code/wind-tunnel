@@ -47,6 +47,8 @@ theme. Part of [gamestheory.org](https://gamestheory.org).
   a propeller, a jet engine, rolling wheels, side wind, a racing car and its rear wing. In the last chapter you build
   three things of your own in the clay workshop (a vehicle that saves energy, a glider, a racing car) and the tunnel
   compares them with where you started. Then there is an exam of 20 questions and a diploma you can save as a picture.
+  A switch on the first card turns on the real exam: no task can be skipped, the exam waits for every lesson and test, and the
+  diploma gets a gold frame, a seal and a note in brackets. The progress can be cleared there too, after two questions.
 - **3D** (beta): a ball, a cube, a wing, a car, a racing car, a truck, a skein of geese, a small
   plane, an airliner or a cow (a crazy one) in a whole tunnel of air. Look around with a finger or the mouse, slide a coloured slice
   through the air, turn the shape to the wind, set how many lines of smoke there are. The geese take turns in front, because the leader gets
@@ -167,8 +169,9 @@ once, picks a grid and drops to a coarser one when the picture is not smooth.
 - The force is the mean of the last two steps. In thin air it swings from step to step, on
   the coarsest grid by up to 44%.
 - Several bodies at once (the geese, the pairs in the quiz) are measured one by one.
-- The cow's tail, udder and tongue swing in the picture only. The air sees a cow that
-  stands still, so they change neither the flow nor the readings.
+- The cow's tail, udder and tongue swing in the picture only, harder and quicker in a stronger wind, and from
+  60 km/h on she wears goggles. The air sees a cow that stands still and without them, so they change neither
+  the flow nor the readings.
 
 A coarse grid reads too much drag, and the error shrinks as the grid gets finer.
 Ball at Reynolds number 100, textbook value about 1.09:
@@ -199,7 +202,7 @@ compares shapes and does not predict the drag of a real car.
 | `scale.js` | real sizes and speeds of the ready shapes, in 2D and 3D, and the sums from the units of the solver and back |
 | `mesh3d.js` | a web worker that makes the fine picture of a shape |
 | `view3d.js` | the 3D picture, camera, controls and choice of the grid; loaded with the other 3D files when the tab is opened |
-| `loose3d.js` | what moves by itself: the cow's tail, udder and tongue (about 40 points on strings, a quarter of a millisecond per frame) and the geese taking turns |
+| `loose3d.js` | what moves by itself: the cow's tail, udder and tongue (about 40 points on strings, a quarter of a millisecond per frame), her goggles and the geese taking turns |
 | `clay3d.js` | clay as numbers: parts, limits, mirror, the text of a shape, the skin that is made again piece by piece. No page needed, so Node tests it |
 | `build3d.js` | the clay workshop: gestures, knobs, keys, bodies, single edges, the list of your own shapes, links and files |
 | `model3d.js` | models from files: reads STL, OBJ and GLB, tells inside from outside, prepares the shape for every grid. The same file is a web worker, a script of the page and a Node module |
@@ -252,7 +255,7 @@ node tools/verify-ui.js
 
 `verify-ui.js` also checks the layout of the whole page, so it is worth running after
 any change of the look. It needs Node 22 and Chrome. One part alone:
-`node tools/verify-ui.js tasks` (or `course0`, `course1`, `course2`, `course4`, `course5`, `course6`, `course7`, `course8`, `course9`, `course10`, `course11`, `course12`, `layout`, `gestures`, `life`, `expert`, `clay`, `draw`, `own`, `rims`, `models`, `scale`).
+`node tools/verify-ui.js tasks` (or `start`, `course0`, `course1`, `course2`, `course4`, `course5`, `course6`, `course7`, `course8`, `course9`, `course10`, `course11`, `course12`, `layout`, `gestures`, `life`, `expert`, `clay`, `draw`, `own`, `rims`, `models`, `scale`).
 `node tools/verify-clay.js 7` runs another random series.
 
 ## License

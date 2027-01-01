@@ -1551,7 +1551,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   /* ---------------- academy: the course (lab.js, lab3.js, course.js, lessons.js, diploma.js, academy.js, loaded when first opened) ---------------- */
   let course = null, loadingCourse = null;
   const lesson = () => mode === "academy" && !!course && course.full;
-  const FILESA = [["WindTunnelLab", "lab.js?v=2"], ["WindTunnelLab3", "lab3.js?v=2"], ["WindTunnelCourse", "course.js?v=2"], ["WindTunnelLessons", "lessons.js?v=2"], ["WindTunnelDiploma", "diploma.js?v=2"], ["WindTunnelAcademy", "academy.js?v=2"]];
+  const FILESA = [["WindTunnelLab", "lab.js?v=2"], ["WindTunnelLab3", "lab3.js?v=2"], ["WindTunnelCourse", "course.js?v=2"], ["WindTunnelLessons", "lessons.js?v=3"], ["WindTunnelDiploma", "diploma.js?v=3"], ["WindTunnelAcademy", "academy.js?v=3"]];
   // what stands on the card while the files are on their way, or when they did not come
   function courseNote(failed) {
     const p = document.createElement("p"), b = document.createElement("button");
@@ -1565,7 +1565,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       try {
         loadingCourse = loadingCourse || (async () => {
           for (const [name] of FILESA) delete window[name];   // what is left of an attempt that failed half-way
+          // a browser may know WebGPU and still have no card for it: then the lessons in the 3D tunnel are closed from the start
+          const card = navigator.gpu ? Promise.race([navigator.gpu.requestAdapter({ powerPreference: "high-performance" }).then((a) => !!a, () => false), new Promise((r) => setTimeout(r, 4000, true))]) : false;
           await Promise.all(FILESA.map(([, src]) => load(src)));
+          hostA.gpu = await card;
           return window.WindTunnelAcademy.create(hostA);
         })();
         course = await loadingCourse;
@@ -1698,7 +1701,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     touched() { el("hint3").classList.add("is-hidden"); store.set("gt.tunnel.3d.seen", "1"); },
     fail(why) { three = null; loading3d = null; opening++; clear3d(); tell3d(why); },
   };
-  const FILES3 = [["WindTunnelShapes", "shapes3d.js?v=10"], ["WindTunnel3D", "sim3d.js?v=14"], ["WindTunnelMove", "move3d.js?v=6"], ["WindTunnelLoose", "loose3d.js?v=4"], ["WindTunnelClay", "clay3d.js?v=10"], ["WindTunnelPad", "pad3d.js?v=6"], ["WindTunnelModel", "model3d.js?v=2"], ["WindTunnelLoad", "load3d.js?v=6"], ["WindTunnelBuild", "build3d.js?v=12"], ["WindTunnel3DView", "view3d.js?v=20"]];
+  const FILES3 = [["WindTunnelShapes", "shapes3d.js?v=11"], ["WindTunnel3D", "sim3d.js?v=14"], ["WindTunnelMove", "move3d.js?v=6"], ["WindTunnelLoose", "loose3d.js?v=5"], ["WindTunnelClay", "clay3d.js?v=11"], ["WindTunnelPad", "pad3d.js?v=6"], ["WindTunnelModel", "model3d.js?v=2"], ["WindTunnelLoad", "load3d.js?v=6"], ["WindTunnelBuild", "build3d.js?v=12"], ["WindTunnel3DView", "view3d.js?v=21"]];
   host3d.mesher = { file: "mesh3d.js?v=4", needs: FILES3.slice(0, 2).map(([, src]) => src) };       // the worker that makes the fine pictures
   host3d.sums = FILES3.find(([name]) => name === "WindTunnelModel")[1];                             // and the one that reads models, in the same file as the sums
   function load(src) {

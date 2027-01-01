@@ -14,7 +14,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
              other side; skin: too thin for the wind, which sees a stand-in
      air     those stand-ins and the ones for the cow's tail; twin: when
              its part has a twin, so has it
-     marks   paint; loose: tail, udder, tongue
+     marks   paint; loose: tail, udder, tongue, goggles
              all three are held by a part and go and turn where it goes
 
    A lump also fits into a line of text, for the browser's memory

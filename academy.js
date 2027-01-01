@@ -88,7 +88,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       now = seen.get(r.id);
       saved.at = r.id; save();
       const full = now.kind !== "task";
-      el("stage").dataset.lesson = full ? now.kind : ""; desk.hidden = now.kind !== "lesson";
+      el("stage").dataset.lesson = full ? now.kind : ""; delete el("stage").dataset.step; desk.hidden = now.kind !== "lesson";
       host.setPaused(false); host.release();
       L = now.kind === "lesson" ? C.lesson(now.id) : null;
       if (full) openLab(); else { closeLab(); openTask(); }
@@ -298,7 +298,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     };
     function renderDesk() {
       const on = now.step > 0, left = [], right = [], x = ui;
-      desk.hidden = !on; desk.dataset.step = now.step;
+      desk.hidden = !on; el("stage").dataset.step = now.step;
       for (const k in L.knobs) {
         const o = L.knobs[k], out = h("output", {}), bar = h("input", { type: "range", id: "knob-" + k, min: o.from, max: o.to, step: o.step, value: bench.v[k], oninput: () => setKnob(k, +bar.value) });
         left.push(h("label", { className: "slider" }, h("span", { className: "slider__top" }, h("span", {}, x(KNOB[now.id][k])), out), bar));
@@ -351,7 +351,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         values.motion = out ? [dash, ui("r_inside")] : [pct(s.v * s.v), "(" + host.speedText(s.v * L.wind) + ")"];
         values.press = out ? [dash, ""] : [sign(s.p, pct(s.p)), "(" + sign(s.p * q, num(s.p * q, 0).replace("-", "−")) + "\u00a0Pa)"];
         values.sum = out ? [dash, ""] : [pct(s.sum), ""];
-        if (L.most && !out && s.n > 8 && now.step > 0) { now.most = Math.max(now.most ?? -9, s[L.most]); now.least = Math.min(now.least ?? 9, s[L.most]); }
+        if (L.most && !out && s.n > 8 && now.step > 0 && bench.main.lab.k > 120) { now.most = Math.max(now.most ?? -9, s[L.most]); now.least = Math.min(now.least ?? 9, s[L.most]); }
         for (const k of L.most ? ["most", "least"] : []) values[k] = now[k] === undefined ? [dash, ""] : L.most === "v" ? [put(ui("r_times"), { x: num(now[k], 2) }), "(" + host.speedText(now[k] * L.wind) + ")"] : [sign(now[k], pct(now[k])), "(" + sign(now[k], num(now[k] * q, 0).replace("-", "−")) + "\u00a0Pa)"];
         if (L.comb) values.half = [num((s.y - L.comb.y) * bench.main.ny * host.cellMm, 1) + "\u00a0mm", ""];
       }
@@ -616,7 +616,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
     return {
       get full() { return !!now && now.kind !== "task"; }, get at() { return now; }, get lesson() { return L; }, get progress() { return saved; }, bench, go, step, frame, down, drag, up, key, openMap,
-      enter() { go(saved.at, { focus: false }); }, leave() { if (now && now.kind !== "task") closeLab(); el("stage").dataset.lesson = ""; desk.hidden = true; }, render() { if (now) render(); },
+      enter() { go(saved.at, { focus: false }); }, leave() { if (now && now.kind !== "task") closeLab(); el("stage").dataset.lesson = ""; delete el("stage").dataset.step; desk.hidden = true; }, render() { if (now) render(); },
       tick: (dt) => { if (now && now.kind === "task") shorts.tick(dt); }, fresh: () => shorts.clear(), wobble: () => shorts.wobble(),
       // Restart on the toolbar
       restart() { bench.restart(); }, wind: () => (L && L.wind) || 0, drawn() { bench.guard(bench.main); bench.touched(bench.main); },

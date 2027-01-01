@@ -703,6 +703,11 @@ const course = (phone, half) => async ({ send, run, size, open, academy, errors 
     };`);
   const ids = await run("return WindTunnelCourse.LESSONS.map((l) => l.id)");
   for (const id of ids.filter((id) => (half === 1 ? id < "2.4" : half === 2 && id >= "2.4"))) {
+    // the picture covers the whole tunnel: in an even wind, without smoke, all its corners have one colour
+    const even = await run(`const c = __wt.course, g = (x) => document.getElementById(x), v = g("view"), smoke = document.querySelector("#btn-smoke"); c.go("${id}", { anew: true }); document.querySelector(".lesson__skip").click(); document.querySelector("[data-field=speed]").click(); await hand.nap(250);
+      smoke.click(); g("btn-pause").click(); c.bench.restart(); for (const S of c.bench.sims) S.resetFlow(); c.frame(16, performance.now(), 0); const x = v.getContext("2d"), at = [[0.03, 0.04], [0.97, 0.04], [0.97, 0.46], [0.75, 0.55], [0.03, 0.96], [0.72, 0.97], [0.97, 0.96]].map(([a, b]) => [...x.getImageData(Math.round(a * v.width), Math.round(b * v.height), 1, 1).data].slice(0, 3));
+      smoke.click(); g("btn-pause").click(); c.go("${id}", { anew: true }); return at.every((p) => p.every((q, k) => Math.abs(q - at[0][k]) < 12)) ? "" : JSON.stringify(at);`);
+    ok(`lesson ${id}: the picture fills the tunnel`, !even, even);
     const r = await run(`
       const c = __wt.course, L = WindTunnelCourse.lesson("${id}"), g = (x) => document.getElementById(x), bad = [], need = (what, yes) => { if (!yes) bad.push(what); };
       if (c.at.id !== "${id}") c.go("${id}");

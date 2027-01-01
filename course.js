@@ -19,7 +19,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   const disc = (d, o) => ["disc", { d, cx: 0.66, ...o }], shape = (name, aoa = 0) => ["preset", { shape: name, aoa }];
   const THIN = 0.0015;                                        // air so thin that the force follows the square of the wind
   const one = (body, wind, nu, pace) => ({ tunnels: [{ body, wind, nu }], pace });
-  const two = (a, b) => ({ tunnels: [a, b] });
+  const two = (a, b, o) => ({ tunnels: [a, b], ...o });
   const near = (x, to, by) => Math.abs(x - to) <= by + 1e-9;
   const shown = (x, d = 2) => Math.round(x * 10 ** d) / 10 ** d;       // as the page writes it: what reads "60%" has to count as 60%
 
@@ -75,7 +75,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     { id: "2.3", look: "curl", guess: [3, 0],
       knobs: { times: { from: 50, to: 200, step: 5, v: 100, say: "times" }, visc: { from: 60, to: 150, step: 5, v: 100, say: "times" } },
       // both tunnels in the same wind and the same air at first; the small one is half as large, with its cylinder
-      scene: (v) => two({ body: disc(0.25), wind: 0.045, re: 70 }, { body: disc(0.25), wind: 0.045 * v.times / 100, nu: (all) => all[0].nu * v.visc / 100, half: true }),
+      scene: (v) => two({ body: disc(0.25), wind: 0.045, re: 70 }, { body: disc(0.25), wind: 0.045 * v.times / 100, nu: (all) => all[0].nu * v.visc / 100, half: true }, { light: false }),
       re: (v) => [70, 35 * v.times / v.visc],
       parts: [{ see: (b) => near(b.v.times / b.v.visc, 2, 0.1) && b.gauge().swing.count > 300 && b.gauge().swing.size() > 0.5, now: "res" }],
       solve: [(b) => b.set("times", 200)] },

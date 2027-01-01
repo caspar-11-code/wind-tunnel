@@ -1615,13 +1615,17 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       drawBody();
       over(k, { ctx, w: dispW, h: dispH, dpr, pal: PAL[theme] });
     };
-    if (sims.length === 1) { strips = null; one(0); return; }
+    const layer = (k, h) => { const S = sims[k], l = layers[k]; return l && l.S === S && l.w === dispW && l.cv.height === h ? l : (layers[k] = layerFor(S, dispW, h)); };
+    if (sims.length === 1) {
+      strips = null;
+      if (sim.nx === sandboxSim.nx) { one(0); return; }       // the colours are kept for the grid of the sandbox
+      const l = layer(0, dispH); within(l, () => one(0)); ctx.drawImage(l.cv, 0, 0); return;
+    }
     const whole = Math.round(dispW / 2), tall = Math.min(whole, Math.floor((dispH - GAP * dpr) / 2)), cut = Math.round((whole - tall) / 2);
     strips = { top: dispH - tall, tall, cut, whole };
     sims.forEach((S, k) => {
-      if (!layers[k] || layers[k].S !== S || layers[k].w !== dispW) layers[k] = layerFor(S, dispW, whole);
-      within(layers[k], () => one(k));
-      ctx.drawImage(layers[k].cv, 0, cut, dispW, tall, 0, k ? strips.top : 0, dispW, tall);
+      const l = layer(k, whole); within(l, () => one(k));
+      ctx.drawImage(l.cv, 0, cut, dispW, tall, 0, k ? strips.top : 0, dispW, tall);
     });
     ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--line-2");
     ctx.fillRect(0, tall, dispW, dispH - 2 * tall);

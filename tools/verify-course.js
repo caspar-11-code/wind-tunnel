@@ -54,7 +54,7 @@ function play(id, ny) {
 if (!isMainThread) parentPort.postMessage(play(...workerData));
 else {
   const only = process.argv.slice(2), ids = C.LESSONS.map((l) => l.id).filter((id) => !only.length || only.includes(id)), t = Date.now();
-  const small = (id) => { const L = C.lesson(id), v = { ...L.v }; for (const k in L.knobs) v[k] = L.knobs[k].v; const s = L.scene(v); return s.light || s.tunnels.length > 1; };       // these stand on the small grid everywhere
+  const small = (id) => { const L = C.lesson(id), v = { ...L.v }; for (const k in L.knobs) v[k] = L.knobs[k].v; const s = L.scene(v); return s.light ?? s.tunnels.length > 1; };       // these stand on the small grid everywhere
   const queue = ids.flatMap((id) => (small(id) ? [[id, 82]] : [[id, 116], [id, 82]])), done = []; let left = queue.length, failed = 0;
   const check = (ok, what) => { if (!ok) { failed++; console.log("FAIL  " + what); } };
   const finish = () => {

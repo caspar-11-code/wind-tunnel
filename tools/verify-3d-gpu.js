@@ -3,7 +3,7 @@ Required Notice: Copyright 2026 Kacper (KWH), https://tunnel.gamestheory.org/
 License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tunnel/blob/main/LICENSE
 */
 /* Checks the 3D solver on this device's graphics card (open tools/verify-3d.html over http://localhost).
-   #auto starts at once. #quiz checks the 3D questions and tasks instead, #quiz,48,64,96 on these grids.
+   #auto starts at once. #quiz checks the 3D questions instead, #quiz,48,64,96 on these grids.
    #limits checks the wide ranges of expert mode, from honey to 1000 km/h in water, #limits,48 on this grid.
    #moves checks what turns and blows: wheels, propeller, jet engines, #moves,48,96 on these grids, #moves,96,jet only this part (wheels, plane, jet). */
 "use strict";
@@ -117,7 +117,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     say((failed ? failed + " FAILED" : "All checks passed") + ", " + ((performance.now() - t0) / 1000).toFixed(0) + " s, speed at n = 64: " + info.speed + " million cells a second");
     return failed;
   }
-  /* ---------------- the questions and the tasks in the 3D tunnel ---------------- */
+  /* ---------------- the questions in the 3D tunnel, and what two lessons stand on ---------------- */
   // The bank is read from app.js, so the page and the check can never disagree. Each question gets as much wind as in
   // the game (see WAIT3 there): two heights to settle, then the measurement.
   const u0Of = (s) => 0.03 + (s - 20) / 80 * 0.06, nuOf = (v) => 1e-5 * Math.pow(100, v / 100);
@@ -182,11 +182,11 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     say("Card: " + D.name + ", " + cases.length + " questions, grids " + grids.join(", "));
     for (const n of grids) {
       for (const sc of cases) { const [ok, what] = await judge(D, sc, n, wait); test(ok, n + "  " + sc.type + " " + sc.scene + (sc.pitch ? " " + sc.pitch + "°" : "") + ": " + sc.answer, what); }
-      // the tasks of chapter 6: reachable, and not met at the start
+      // what lessons 7.1 and 7.2 stand on: reachable, and not met at the start
       const nose = (await scene(D, { scene: "cow", speed: 88, visc: 22 }, n, wait)).push / 0.065, side = (await scene(D, { scene: "cow", yaw: 90, speed: 88, visc: 22 }, n, wait)).push / 0.065;
-      test(nose < 1.3 && side > 2.1, n + "  task 16: the cow, nose and side", { nose: f3(nose), side: f3(side) });
+      test(nose < 1.3 && side > 2.1, n + "  lesson 7.1: the cow, nose and side", { nose: f3(nose), side: f3(side) });
       const flat = (await scene(D, { scene: "wing", pitch: 0, speed: 88, visc: 60 }, n, wait)).cl, up = (await scene(D, { scene: "wing", pitch: 10, speed: 88, visc: 60 }, n, wait)).cl;
-      test(flat < 0.2 && up > 0.4, n + "  task 17: the wing lifts once it is tilted", { flat: f3(flat), at10: f3(up) });
+      test(flat < 0.2 && up > 0.4, n + "  lesson 7.2: the wing lifts once it is tilted", { flat: f3(flat), at10: f3(up) });
     }
     say((failed ? failed + " FAILED" : "All checks passed") + ", " + ((performance.now() - t0) / 1000).toFixed(0) + " s");
   }

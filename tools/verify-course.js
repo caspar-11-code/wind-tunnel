@@ -6,14 +6,56 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
      node tools/verify-course.js            (all lessons on both grids)
      node tools/verify-course.js 2.3 3.4    (only these)
    For each: nothing is done at the start, the sample solution does the task, and the numbers the texts speak of are
-   the ones that come out. Then the texts: both languages have the same parts, and the tests the right number of answers. */
+   the ones that come out. Then the texts: both languages have the same parts, and the tests the right number of answers.
+   The lessons of chapters 7 to 9 need a graphics card: verify-ui.js plays them (course7, course8, course9). Here only
+   their sums are worked out again and their shapes are built. */
 "use strict";
 const { Worker, isMainThread, parentPort, workerData } = require("worker_threads"), os = require("os"), path = require("path");
 const ROOT = path.join(__dirname, ".."), { createSim } = require(path.join(ROOT, "sim.js")), LAB = require(path.join(ROOT, "lab.js")), C = require(path.join(ROOT, "course.js"));
 const f = (v, d = 2) => +(+v).toFixed(d);
 
+// The sums of the lessons in the 3D tunnel, worked out here from the numbers in their texts, not with the code of the page.
+const sums = {
+  "7.1": (say) => say(165 * (20 / 10) ** 2 === 660, "twice the wind, four times the force"),
+  "7.2": (say) => say(Math.abs(250 / 60 * 2 - 8.3) < 0.05, "two minutes at 250 km/h"),
+  "7.3": (say) => say(Math.abs(330 * 9.81 / 108 - 30) < 0.05, "weight through drag"),
+  "7.4": (say) => say(Math.abs(6 * 8 * 0.05 - 2.4) < 1e-9, "five per cent of eight hours"),
+  "8.1": (say, note) => {
+    say(Math.abs((1650 - 900) * 40 / 10000 - 3) < 1e-9, "the climb of the other aeroplane");
+    const at = (thrust, kmh) => C.flight({ thrust, kmh }), glide = []; for (let v = 90; v <= 220; v += 5) glide.push([v, at(0, v)]);
+    const best = Math.max(...glide.map(([, o]) => o.lift / o.drag)), slow = glide.reduce((a, b) => (b[1].climb > a[1].climb ? b : a)); note.ld = f(best, 1); note.sinks = [slow[0], f(slow[1].climb, 1)];
+    say(Math.abs(best - 11.6) < 0.15, "it glides 11.6 m for each metre of height, as a Skyhawk does"); say(slow[1].climb > -3.5 && slow[1].climb < -2, "there is a speed at which it sinks slowly enough");
+    say(Math.abs(at(0, 130).weight - 10791) < 1, "the weight in the text"); const up = at(2000, 140); note.up = [f(up.lift), f(up.weight), f(up.climb, 1)]; say(up.lift < up.weight && up.lift > 0.98 * up.weight, "in a climb the lift is a little less than the weight");
+    say([180, 200, 220].some((v) => { const d = at(Math.round(at(0, v).drag / 50) * 50, v); return Math.abs(Math.round(d.drag / 50) * 50 - d.drag) <= 35; }), "level flight can be set with steps of 50 N");
+  },
+  "8.2": (say) => say(160 * (53 - 38) === 2400, "the thrust of the propeller"),
+  "8.3": (say, note) => { say(350 * (360 - 80) === 98000, "the thrust of the engine"); const j = C.jetOf(2.2); note.jet = [f(j.mass, 0), f(j.thrust / 1000, 1)]; say(Math.abs(j.mass - 1.2 * 1.3 * 176) < 1 && Math.abs(j.thrust - j.mass * 96) < 1, "thrust is mass a second times the gain of speed"); },
+  "8.4": (say) => { say(Math.abs(500 * 9.81 / 50 - 98) < 0.2, "the drag of the glider"); say(60 * 9.81 / 16 > 36.05 && 60 * 9.81 / 17 < 36.05, "60 tonnes on 36 kN need an L/D of 17"); },
+  "9.1": (say) => { say(Math.abs(0.5 * 1.2 * (130 / 3.6) ** 2 - 780) < 20, "the full push at 130 km/h"); say(780 * 0.4 * 2 === 624, "the roof"); },
+  "9.2": (say) => { const L = C.lesson("9.2").parts[2].num; say(Math.abs(L.v - 13) < 0.01, "the van"); },
+  "9.3": (say) => say(Math.abs(520 / 4 * 36.1 / 1000 - 4.7) < 0.05, "the power of the wheels"),
+  "9.4": (say) => say(Math.abs(0.6 * 15 * 15 * 28 * 1.2 / 1000 - 4.5) < 0.05, "the push on the side of the truck"),
+  "9.5": (say, note) => {
+    const per = (v, cd) => 0.5 * 1.2 * (v / 3.6) ** 2 * cd * 2.2 / 36; note.per100 = [100, 130, 140].map((v) => f(C.carCost(v, 0.3).per100, 1));
+    say([100, 130, 140].every((v) => Math.abs(C.carCost(v, 0.3).per100 / per(v, 0.3) - 1) < 0.03), "newtons through 36 are kWh on 100 km"); say(Math.abs(C.carCost(100, 0.3).per100 - 8.5) < 0.06 && Math.abs(C.carCost(130, 0.3).per100 - 14.3) < 0.06, "the numbers in the text");
+    say(Math.abs(60 / 21.3 * 100 - 282) < 1, "how far the car goes"); say(Math.abs(C.carCost(140, 0.3).power / C.carCost(100, 0.3).power - 2.74) < 0.02, "the power grows almost 3 times");
+  },
+};
+function shapes(L, say, note) {
+  const T = require(path.join(ROOT, "sim3d.js")), { shape } = require(path.join(ROOT, "lab3.js")), keys = new Set(), v0 = { ...L.v }; for (const k in L.knobs) v0[k] = L.knobs[k].v;
+  const all = (ks, v) => { if (!ks.length) { const sc = { ...L.d3, ...(L.scene ? L.scene(v) : {}) }; keys.add(sc.shape || v.shape); return; } const o = L.knobs[ks[0]]; for (let x = o.from; x <= o.to + 1e-9; x += Math.max(o.step, (o.to - o.from) / 8)) all(ks.slice(1), { ...v, [ks[0]]: x }); };
+  for (const s of L.shapes || [undefined]) all(Object.keys(L.knobs || {}), s ? { ...v0, shape: s } : v0);
+  note.shapes = [...keys].length; const g = T.grid(48), bad = [...keys].filter((k) => { const s = /^c_/.test(k) ? shape(T, k) : T.SHAPES[k]; if (!s) return true; const o = T.voxelize(g, T.compile(s), T.pose(s, s.pitch || 0, 0)); return !o || !o.some((v) => v); });
+  say(!bad.length, "every shape of the lesson exists and fills some cells: " + bad);
+  if (L.clay) { const K = require(path.join(ROOT, "clay3d.js")), lost = [...keys].filter((k) => { const l = K.fromShape(k); K.seat(l); return !K.decode(K.encode(l)); }); say(!lost.length, "every shape can be opened in the workshop and written down: " + lost); }
+}
+
 function play(id, ny) {
   const L = C.lesson(id), out = [], note = {}, say = (ok, what) => out.push([ok, what]);
+  if (L.d3) {
+    L.parts.forEach((p, k) => { if (!p.num) return; const { v, by, traps } = p.num; say(Math.abs(L.solve[k] - v) <= by, `part ${k + 1}: the sample answer is right`); say(traps.every(([w]) => Math.abs(w - v) > by), `part ${k + 1}: the known mistakes are not`); });
+    sums[id](say, note); shapes(L, say, note); return { id, ny, out, note };
+  }
   const b = LAB.createBench((n) => createSim(2 * n, n), ny), run = (n) => { for (let k = 0; k < n; k += 10) b.step(10); };
   const start = () => { const v = { ...L.v }; for (const k in L.knobs) v[k] = L.knobs[k].v; b.load(L.scene, v); if (L.probe) b.look(L.probe.x, L.probe.y); };
   const see = L.parts.map((p, k) => [p, k]).filter(([p]) => p.see), nums = L.parts.map((p, k) => [p, k]).filter(([p]) => p.num);
@@ -70,7 +112,7 @@ function play(id, ny) {
 if (!isMainThread) parentPort.postMessage(play(...workerData));
 else {
   const only = process.argv.slice(2), ids = C.LESSONS.map((l) => l.id).filter((id) => !only.length || only.includes(id)), t = Date.now();
-  const small = (id) => { const L = C.lesson(id), v = { ...L.v }; for (const k in L.knobs) v[k] = L.knobs[k].v; const s = L.scene(v); return s.light ?? s.tunnels.length > 1; };       // these stand on the small grid everywhere
+  const small = (id) => { const L = C.lesson(id); if (L.d3) return true; const v = { ...L.v }; for (const k in L.knobs) v[k] = L.knobs[k].v; const s = L.scene(v); return s.light ?? s.tunnels.length > 1; };       // these stand on the small grid everywhere
   const queue = ids.flatMap((id) => (small(id) ? [[id, 82]] : [[id, 116], [id, 82]])), done = []; let left = queue.length, failed = 0;
   const check = (ok, what) => { if (!ok) { failed++; console.log("FAIL  " + what); } };
   const finish = () => {
@@ -86,7 +128,7 @@ else {
 
 function texts(check) {
   // a chart says everything the page needs to draw it
-  for (const l of C.LESSONS) if (l.chart) { const o = l.chart; check(!!(o.x && o.y && o.max && o.ticks && o.ticks.length > 2 && o.ticks.every((x) => x >= (o.min || 0) && x <= o.max) && l.measure), l.id + ": the chart is not complete"); }
+  for (const l of C.LESSONS) if (l.chart) { const o = l.chart; check(!!(o.x && o.y && o.max && o.ticks && o.ticks.length > 2 && o.ticks.every((x) => x >= (o.min || 0) && x <= o.max) && (l.measure || l.take)), l.id + ": the chart is not complete"); }
   let T; try { T = require(path.join(ROOT, "lessons.js")); } catch (e) { if (e.code === "MODULE_NOT_FOUND") { console.log("(no texts yet)"); return; } throw e; }
   const keys = (o, at = "") => Object.entries(o).flatMap(([k, v]) => (v && typeof v === "object" ? keys(v, at + k + ".") : [at + k])).sort();
   const pl = keys(T.pl), en = keys(T.en), odd = [...pl.filter((k) => !en.includes(k)), ...en.filter((k) => !pl.includes(k))];

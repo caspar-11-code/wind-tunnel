@@ -7,7 +7,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
      node tools/verify-ui.js life tasks (only these parts)
    Up to four browsers at once. layout: many widths in both languages, without WebGPU. gestures: the 3D tab
    with mouse, touch and keyboard. life: the 3D tab from start to stop. expert: real units and typing by hand.
-   tasks: the questions and the chapter in the 3D tunnel. clay: building own shapes, the list, links.
+   course1, course2: every lesson of the Academy, on a computer and on a phone. course3: its tests, flat tasks, map,
+   saved progress. tasks: the questions and the
+   last chapter in the 3D tunnel. clay: building own shapes, the list, links.
    draw: boxes and other bodies, drawings pulled out or turned around, files. own: names, the road or the air, drawings
    from three sides, lines of smoke, the same flow in ordinary air. rims: single edges made round. models: files with
    3D models, from the button to the browser's memory. scale: real sizes and speeds, and what turns. No packages needed, Node 22 or newer. */
@@ -67,9 +69,10 @@ async function browser(job) {
     const enter3d = () => run(`document.getElementById("mode-3d").click();
       for (let i = 0; i < 250 && !__wt.three && document.getElementById("msg3-back").hidden; i++) await new Promise((r) => setTimeout(r, 100));
       return !!__wt.three;`);
+    const academy = () => run(`document.getElementById("mode-academy").click(); for (let i = 0; i < 100 && !__wt.course; i++) await new Promise((r) => setTimeout(r, 60)); return !!__wt.course;`);
     await send("Runtime.enable"); await send("Page.enable");
     await before(`try { localStorage.setItem("gt.tunnel.seen", "1"); localStorage.setItem("gt.tunnel.privacyAck", "1"); } catch {}`);
-    await job({ send, before, run, size, open, enter3d, errors });
+    await job({ send, before, run, size, open, enter3d, academy, errors });
   } finally {
     proc.kill(); await sleep(500);
     try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5 }); } catch { /* the system clears its temporary folder */ }
@@ -86,7 +89,7 @@ const LAYOUT = `
   const clash = tabs.top < R(brand).bottom - 4 && edge > tabs.left + 0.5, wide = R(document.querySelector(".tabs").lastElementChild).right > tabs.right + 0.5;
   return out.length || cut.length || clash || wide || document.documentElement.scrollWidth > W ? { out: out.slice(0, 3), cut, clash, wide } : null;`;
 
-const layout = (lang) => async ({ before, run, size, open, enter3d, errors }) => {
+const layout = (lang) => async ({ before, run, size, open, enter3d, academy, errors }) => {
   await before(`Object.defineProperty(Navigator.prototype, "gpu", { get() { return undefined; }, configurable: true })`);
   {
     await size(375, 812, true); await open(lang);
@@ -101,13 +104,18 @@ const layout = (lang) => async ({ before, run, size, open, enter3d, errors }) =>
     await run(`document.querySelector("#controls [data-expert]").click()`); await look("sandbox, expert");
     await run(`document.getElementById("mode-3d").click()`); await sleep(200); await look("3D, expert");
     await run(`document.querySelector("#controls [data-expert]").click(); document.getElementById("mode-quiz").click()`); await look("quiz");
-    await run(`document.getElementById("mode-academy").click()`); await look("academy");
+    check(`${lang}: the course loads`, await academy());
+    // the steps of lessons with the most on the card and on the bench, a test, a short task
+    for (const [id, step] of [["1.1", 0], ["1.5", 3], ["2.1", 1], ["2.2", 3], ["2.3", 3], ["2.4", 3], ["3.2", 3], ["3.5", 4], ["3.6", 3], ["3.T", 0], ["6.1", 0]]) {
+      await run(`const c = __wt.course; c.go("${id}"); c.bench.points = [[30, 0.01], [70, 0.7]]; if (${step}) { c.at.pick = 0; for (let k = 1; k <= ${step}; k++) c.step(k); } else if (c.at.kind === "test") document.querySelector(".q-opt").click(); return 1`); await look("academy " + id);
+    }
+    await run(`__wt.course.openMap()`); await look("map"); await run(`document.getElementById("modal-course").close()`);
     await run(`document.getElementById("mode-sandbox").click()`); await look("sandbox");
     check(`${lang}: expert mode, quiz, academy and sandbox fit too`, !worse.length, worse);
     const q = await run(`const id = (x) => document.getElementById(x), nap = (ms) => new Promise((r) => setTimeout(r, ms)), out = []; id("mode-quiz").click(); document.querySelector('[data-deck="3d"]').click(); await nap(300);
       out.push(!id("msg3").hidden, id("quiz").inert); id("msg3-back").click(); await nap(300);
-      out.push(id("msg3").hidden, id("quiz").inert, __wt.mode, __wt.space, __wt.quiz.phase, !id("view").hidden); id("mode-academy").click(); await nap(200); out.push(document.querySelectorAll("#ah-map button").length); id("mode-sandbox").click(); return out.join()`);
-    check(`${lang}: without WebGPU the 3D questions lead back to the flat ones and the course has 15 tasks`, q === "true,true,true,false,quiz,2d,question,true,15", q);
+      out.push(id("msg3").hidden, id("quiz").inert, __wt.mode, __wt.space, __wt.quiz.phase, !id("view").hidden); id("mode-academy").click(); await nap(200); id("ah-map").click(); out.push(document.querySelectorAll(".map__row:disabled").length, document.querySelectorAll(".map__row").length); id("modal-course").close(); id("mode-sandbox").click(); return out.join()`);
+    check(`${lang}: without WebGPU the 3D questions lead back to the flat ones and three tasks of the course are closed`, q === "true,true,true,false,quiz,2d,question,true,3,31", q);
     check(`${lang}: the message explains it and leads back to a working 2D tunnel`, r === "true,true,sandbox,false,true,true", r);
   }
   // the language switch has to work after leaving any quiz question
@@ -245,7 +253,7 @@ async function clay({ before, send, run, size, open, enter3d, errors }) {
   check("twelve own shapes, then a word that the list is full", a.tiles === 12 && a.saved.length === 12 && /12/.test(a.note), [a.tiles, a.note]);
   await run(`document.querySelector("#mine3 [data-shape3]").click()`); await click("clay-drop"); a = await now(); await click("clay-drop"); await sleep(200); b = await now();
   check("deleting asks once more, then the car comes back", a.tiles === 12 && b.tiles === 11 && b.shape === "car" && b.saved.length === 11, [a.tiles, b.tiles, b.shape]);
-  check("in the academy there is no clay", await run(`document.getElementById("mode-academy").click(); __wt.startLevel(15); await new Promise((r) => setTimeout(r, 400)); const seen = !!document.getElementById("clay-new").offsetParent, deep = __wt.space; document.getElementById("mode-3d").click(); await new Promise((r) => setTimeout(r, 200)); return !seen && deep === "3d" && !!document.getElementById("clay-new").offsetParent`));
+  check("in the academy there is no clay", await run(`document.getElementById("mode-academy").click(); for (let i = 0; i < 100 && !__wt.course; i++) await new Promise((r) => setTimeout(r, 60)); __wt.course.go("7.1"); await new Promise((r) => setTimeout(r, 400)); const seen = !!document.getElementById("clay-new").offsetParent, deep = __wt.space; document.getElementById("mode-3d").click(); await new Promise((r) => setTimeout(r, 200)); return !seen && deep === "3d" && !!document.getElementById("clay-new").offsetParent`));
 
   // ---- fingers, and the workshop at every width
   await size(375, 812, true); await run("scrollTo(0, 0)"); await run(`document.querySelector("[data-shape3=ball]").click()`); await click("clay-edit"); await run("scrollTo(0, 0)"); await sleep(700);
@@ -530,7 +538,7 @@ async function life({ before, run, size, open, enter3d, errors }) {
 }
 
 // Real sizes and speeds: what the buttons say, that the flow stays the same, and that own shapes keep their size.
-async function scale({ run, size, open, enter3d, click, errors }) {
+async function scale({ run, size, open, enter3d, click, errors, academy }) {
   const say = (id) => run(`const e = document.getElementById("${id}"); return (e.closest("[hidden]") ? "" : e.innerText || "").replace(/\\u00a0/g, " ").replace(/\\n/g, " | ")`), wind = () => run('return [...document.querySelectorAll(".swap--unit")].find((b) => b.offsetParent).innerText.replace(/[\\u00a0\\s]+/g, " ").trim()');
   const swap = () => run('[...document.querySelectorAll(".swap--unit")].find((b) => b.offsetParent).click()');
   const push = (q) => run(`document.querySelector('${q}').click()`), slide = (id, v) => run(`const i = document.getElementById("${id}"); i.value = ${v}; i.dispatchEvent(new Event("input", { bubbles: true }))`);
@@ -549,7 +557,7 @@ async function scale({ run, size, open, enter3d, click, errors }) {
   await run('const s = __wt.sim; s.clearShape(); s.ctl.preset = null; s.parts = null; for (let y = 50; y < 60; y++) for (let x = 60; x < 100; x++) s.setCell(x + y * s.nx, true); s.dirty = true; __wt.tick(1)');
   a = await say("size2"); await slide("in-long", 50); await run("__wt.tick(1)"); const b = await say("size2");
   check("scale: what is drawn in 2D has a length, and it can be set", /^Długość [\d,]+ \w+, wysokość/.test(a) && /^Długość 2,2 m, wysokość 5[56] cm/.test(b), [a, b]);
-  await push("#mode-quiz"); check("scale: questions keep the small model", !/prawdziw/i.test(await say("q-info")), await say("q-info")); await push("#mode-academy"); await sleep(200); check("scale: and so do the tasks", (await say("size2")) === "", await say("size2")); await push("#mode-sandbox");
+  await push("#mode-quiz"); check("scale: questions keep the small model", !/prawdziw/i.test(await say("q-info")), await say("q-info")); await academy(); await run(`__wt.course.go("5.1")`); await sleep(200); check("scale: and so do the tasks", (await say("size2")) === "", await say("size2")); await push("#mode-sandbox");
 
   // ---- 3D
   await enter3d(); await sleep(600); was = await flow3(); a = await say("size3");
@@ -588,7 +596,7 @@ async function scale({ run, size, open, enter3d, click, errors }) {
   check("scale: no errors on the page", !errors.length, errors);
 }
 
-async function expert({ before, send, run, size, open, enter3d, errors }) {
+async function expert({ before, send, run, size, open, enter3d, errors, academy }) {
   await before(SMALL);
   await size(1280, 900, false); await open("pl");
   const type = async (id, text) => {                          // a real click, real keys
@@ -638,7 +646,7 @@ async function expert({ before, send, run, size, open, enter3d, errors }) {
     document.querySelector('[data-shape="airfoil"]').click(); return { seen: [...seen], wrong: wrong.slice(0, 5) }`);
   check("2D: the word and the number never disagree", c.seen.length > 1 && !c.wrong.length, c);
   a = await type("ty-in-visc", "10 000"); check("2D: honey, ten thousand typed with a space", /^10.000$/.test(a.v) && !a.bad && (await run("return __wt.sim.nu")) < 0.6001, a);
-  await run(`document.getElementById("mode-academy").click()`); a = await type("ty-in-speed", "99"); check("the academy keeps the range its tasks were checked in", a.v === "1,00" && a.bad && (await run("return document.getElementById('wide-note').hidden")), a);
+  await academy(); await run(`__wt.course.go("5.1")`); a = await type("ty-in-speed", "99"); check("the academy keeps the range its tasks were checked in", a.v === "1,00" && a.bad && (await run("return document.getElementById('wide-note').hidden")), a);
   await run(`document.getElementById("mode-quiz").click()`); check("a question does not show the wind on the colour scale", !(await text("lg-mid") + await text("lg-hi")).includes("m/s"), await text("lg-mid"));
   await run(`document.getElementById("mode-sandbox").click()`); c = await run("return [document.getElementById('ty-in-speed').value, document.getElementById('ty-in-visc').value]"); check("back in the sandbox everything is as it was typed", c[0] === "100" && /^10.000$/.test(c[1]), c);
   await run(`document.querySelector("#controls [data-expert]").click()`); c = await run("return { ...__wt.sim.ctl, u: __wt.sim.u0, out: document.getElementById('out-speed').textContent.replace(/\\u00a0/g, ' ') }"); check("without expert mode the sliders tell the truth again, and are short", (await run("const s = document.getElementById('in-speed'); return [s.min, s.max, s.value, s.step].join()")) === "20,100,100,1" && c.speed === 100 && c.visc === 100 && c.u === 0.09 && c.out === "100%", c);
@@ -666,9 +674,107 @@ async function expert({ before, send, run, size, open, enter3d, errors }) {
   check("expert: no errors on the page", !errors.length, errors);
 }
 
-async function tasks({ before, run, size, open, errors }) {
+// The course, lesson after lesson, with the controls a visitor has. The tunnel may hurry (longer frames), nothing else is different.
+const course = (phone, half) => async ({ send, run, size, open, academy, errors }) => {
+  const at = phone ? "phone" : "computer", ok = (what, good, more) => check(`course on a ${at}: ${what}`, good, more);
+  await size(phone ? 375 : 1280, phone ? 812 : 900, phone); await open(phone ? "en" : "pl");
+  // somebody who had done twelve of the old tasks
+  await run(`localStorage.setItem("gt.tunnel.academy", '{"progress":12}'); localStorage.removeItem("gt.tunnel.course")`); await open(phone ? "en" : "pl"); await academy();
+  let a;
+  if (!half) {
+  a = await run("return [Object.keys(__wt.course.progress.done).sort().join(' '), __wt.course.at.id, document.getElementById('ah-level').textContent]");
+  ok("progress of the old Academy is taken over, and the course starts with lesson 1", a[0] === "1.4 2.2 3.1 3.3 5.1 5.5 5.6 6.1 6.2 6.4 10.1".split(" ").sort().join(" ") && a[1] === "1.1", a);
+  }
+  await run(`localStorage.removeItem("gt.tunnel.academy"); localStorage.removeItem("gt.tunnel.course")`); await open(phone ? "en" : "pl"); await academy();
+  await run(`
+    const id = (x) => document.getElementById(x), view = id("view"), nap = (ms) => new Promise((r) => setTimeout(r, ms));
+    const finger = (type, x, y) => view.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: "${phone ? "touch" : "mouse"}", button: type === "pointermove" ? -1 : 0, buttons: type === "pointerup" ? 0 : 1, clientX: x, clientY: y }));
+    // where a place of the visitor's tunnel (x and y from 0 to 1) is on the screen
+    const spot = (x, y) => { const r = view.getBoundingClientRect(), two = __wt.course.bench.sims.length > 1, n = id("canvas-wrap").clientHeight / id("canvas-wrap").clientWidth;
+      if (!two) return [r.left + x * r.width, r.top + (1 - y) * r.height];
+      const h = r.width / 2 / r.height; return [r.left + x * r.width, r.top + r.height * (0.75 + (0.5 - y) * Math.min(1, h))]; };
+    window.hand = {
+      nap,
+      tap(x, y) { finger("pointerdown", ...spot(x, y)); finger("pointerup", ...spot(x, y)); },
+      line(list) { finger("pointerdown", ...spot(...list[0])); for (const p of list.slice(1)) finger("pointermove", ...spot(...p)); finger("pointerup", ...spot(...list.at(-1))); },
+      // the sample solutions of course.js, done with the controls on the page
+      bench: new Proxy({}, { get: (o, k) => (k === "set" ? (key, v) => { if (key === "shape") document.querySelector('[data-lab="' + v + '"]').click(); else { const i = id("knob-" + key); i.value = v; i.dispatchEvent(new Event("input", { bubbles: true })); } } : k === "look" ? (x, y) => hand.tap(x, y) : Reflect.get(__wt.course.bench, k)) }),
+      async until(what, ms) { const t = performance.now(); while (performance.now() - t < ms) { if (what()) return true; if (__wt.course.full) __wt.course.frame(40, performance.now(), 40); await nap(0); } return !!what(); },
+    };`);
+  const ids = await run("return WindTunnelCourse.LESSONS.map((l) => l.id)");
+  for (const id of ids.filter((id) => (half === 1 ? id < "2.4" : half === 2 && id >= "2.4"))) {
+    const r = await run(`
+      const c = __wt.course, L = WindTunnelCourse.lesson("${id}"), g = (x) => document.getElementById(x), bad = [], need = (what, yes) => { if (!yes) bad.push(what); };
+      if (c.at.id !== "${id}") c.go("${id}");
+      need("starts with the guess", c.at.step === 0 && g("bench").hidden && document.querySelectorAll(".q-opt").length === L.guess[0]);
+      document.querySelectorAll(".q-opt")[L.guess[1]].click(); need("the guess opens the tunnel", c.at.step === 1 && !g("bench").hidden);
+      await hand.nap(60); need("the probe has its number", !L.probe || (!g("probe-tag").hidden && /\\d/.test(g("probe-tag").textContent)));
+      g("ah-next").click(); need("a good guess is praised", c.at.step === 2 && !!document.querySelector(".callout.is-ok")); g("ah-next").click(); need("the task", c.at.step === 3 && !c.at.parts.some(Boolean) && !g("ah-next"));
+      for (let k = 0; k < L.parts.length; k++) {
+        const p = L.parts[k];
+        if (p.num) {
+          const say = (v) => { const i = g("sum-" + k); i.value = v; i.dispatchEvent(new Event("input", { bubbles: true })); i.form.requestSubmit(); return document.querySelector(".sum__say").textContent; };
+          need("no number", say("abc").length > 4); const trap = say(String(p.num.traps[0][0])); need("a known mistake gets a hint", trap.length > 12 && !c.at.parts[k]);
+          say(String(L.solve[k]).replace(".", ",")); need("the right number", !!c.at.parts[k]); continue;
+        }
+        if (L.measure) { for (const x of L.solve[0](c.bench)) { hand.bench.set(Object.keys(L.knobs)[0], x); g("measure").click(); await hand.until(() => !c.bench.job, 20000); } await hand.until(() => document.querySelectorAll(".ch-dot").length === c.bench.points.length, 1500);
+          need("the points are on the chart", document.querySelectorAll(".ch-dot").length === c.bench.points.length && c.bench.points.length >= 2); }
+        if (L.draw) {                                         // a cover drawn by hand: a round nose, a long tail, and the inside filled
+          const cells = (X, Y) => [X / 2, 0.5 + Y], top = [], low = []; for (let q = 0; q <= 26; q++) { const X = 0.48 + q * 0.026, Y = X < 0.58 ? 0.11 * Math.sqrt(Math.max(0, 1 - ((0.58 - X) / 0.1) ** 2)) : X < 0.74 ? 0.11 : Math.max(0, 0.11 * (1 - ((X - 0.74) / 0.4) ** 1.6)); top.push(cells(X, Y)); low.push(cells(X, -Y)); }
+          hand.line(top); hand.line(low); for (let f = 0.75; f > 0; f -= 0.25) { hand.line(top.map(([x, y]) => [x, 0.5 + (y - 0.5) * f])); hand.line(low.map(([x, y]) => [x, 0.5 + (y - 0.5) * f])); } hand.line(top.map(([x]) => [x, 0.5]));
+        }
+        else if (!L.measure) { const act = L.solve[k], seek = act(hand.bench); if (seek) for (let t = 0; t < 24 && !c.at.parts[k]; t++) { await hand.until(() => c.at.parts[k], 500); if (!c.at.parts[k]) seek(hand.bench); } }
+        if (!(await hand.until(() => c.at.parts[k], 15000))) need("part " + (k + 1) + " is done: " + document.querySelector(".goal__now").textContent, false);
+      }
+      const all = c.at.parts.length === L.parts.length && c.at.parts.every(Boolean);
+      if (!all) return { bad, at: JSON.stringify(c.bench.v) };
+      const words = document.querySelector("#ah-done .callout").textContent; need("the words after the task have their numbers: " + words, !/[{}]|NaN|undefined/.test(words)); need("remembered", JSON.parse(localStorage.getItem("gt.tunnel.course")).done["${id}"] === 1);
+      g("ah-next").click(); need("what to take home", c.at.step === 4 && !!document.querySelector(".keep") && document.querySelectorAll(".more a").length >= 1 && !/[{}]/.test(g("academy-hud").textContent));
+      const ratio = c.bench.sims.length > 1 ? c.bench.ratio() : undefined; g("ah-next").click(); return { bad, ratio, next: c.at.id };`).catch((e) => ({ bad: [String(e)] }));
+    ok(`lesson ${id}`, !r.bad.length, r);
+  }
+  if (half) { check(`course on a ${at}: no errors on the page`, !errors.length, errors); return; }
+  // ---- tests: too few right answers, then enough
+  a = await run(`const c = __wt.course, g = (x) => document.getElementById(x), out = [];
+    const take = (n, miss) => { c.go(n + ".T", { anew: true }); const keys = WindTunnelCourse.TESTS[n]; keys.forEach((k, q) => { document.querySelectorAll(".q-opt")[q < miss ? (k + 1) % 3 : k].click(); g("ah-next").click(); }); };
+    for (const n of [1, 2, 3]) { take(n, 2); const again = document.querySelectorAll(".cert__again .btn").length; out.push([c.at.passed, c.at.score, again >= 1, !!c.progress.done[n + ".T"]].join()); g("ah-again").click(); out.push(c.at.q); take(n, 1); out.push([c.at.passed, c.at.score, !!c.progress.done[n + ".T"], c.progress.tests[n]].join()); }
+    take(1, 5); out.push(c.at.passed, c.progress.tests[1]); return out.join(" ")`);
+  ok("tests need four of five, name the lessons to go over, and keep the best score", a === ["false,3,true,false 0 true,4,true,4", "false,3,true,false 0 true,4,true,4", "false,3,true,false 0 true,4,true,4", "false 4"].join(" "), a);
+  // ---- the short tasks of the flat tunnel
+  const shorts = { "4.1": "", "4.3": "pick('ellipse'); knob('in-visc', 40)", "4.6": "draw(0.5, 0.3)", "5.1": "knob('in-aoa', 10)", "5.5": "bow()", "5.6": "knob('in-aoa', -10)", "6.1": "knob('in-aoa', 12)", "6.2": "knob('in-aoa', 25)", "6.4": "knob('in-aoa', 14)", "10.1": "knob('in-aoa', -15)" };
+  for (const id in shorts) {
+    const r = await run(`const c = __wt.course, g = (x) => document.getElementById(x), knob = (i, v) => { const s = g(i); s.value = v; s.dispatchEvent(new Event("input", { bubbles: true })); }, pick = (s) => document.querySelector('[data-shape="' + s + '"]').click();
+      const S = () => __wt.sim, cells = (inside) => { const s = S(); for (let y = 2; y < s.ny - 2; y++) for (let x = 2; x < s.nx - 2; x++) if (inside((x + 0.5) / s.ny, (y + 0.5) / s.ny - 0.5)) s.setCell(x + y * s.nx, true); s.dirty = true; __wt.tick(1); s.kick(); c.fresh(); };
+      const draw = (x, h) => cells((X, Y) => X > x && X < x + 0.08 && Math.abs(Y) < h / 2), bow = () => cells((X, Y) => { const q = (X - 0.5) / 0.8; if (q < 0 || q > 1) return false; const up = 0.08 * (0.5 - q); return Y > up - 0.015 && Y < up + 0.26 * Math.sqrt(q) * (1 - q); });       // as the task says: long and low, a thin tail, the front a little up
+      c.go("${id}"); ${shorts[id]}; const t = performance.now(); while (performance.now() - t < 20000 && !c.at.passed) { for (let q = 0; q < 12; q++) { __wt.tick(1); c.tick(16); } await hand.nap(0); }
+      const now = g("ah-now").textContent; if (!c.at.passed) return now; return [!!g("ah-next"), !/_/.test(g("academy-hud").textContent), c.progress.done["${id}"], g("bench").hidden].join()`);
+    ok(`short task ${id}`, r === "true,true,1,true", r);
+  }
+  // ---- coming back, languages, colours, the keyboard, the toolbar
+  a = await run(`const c = __wt.course, g = (x) => document.getElementById(x); c.go("2.1", { anew: true }); document.querySelector(".lesson__skip").click(); hand.bench.set("visc", 20); await hand.nap(80); g("mode-sandbox").click(); await hand.nap(150); const sandbox = [__wt.sim.bbox !== null, g("bench").hidden, !!g("gauges").offsetParent, g("strip-a").hidden, g("probe-tag").hidden].join();
+    g("mode-academy").click(); await hand.nap(150); return [sandbox, c.at.id, c.at.step, c.bench.v.visc, g("knob-visc").value].join()`);
+  ok("leaving and coming back keeps the step and the slider", a === "true,true,true,true,true,2.1,1,20,20", a);
+  await open(phone ? "en" : "pl"); await academy(); ok("after a reload the course opens where it was", (await run("return [__wt.course.at.id, Object.keys(__wt.course.progress.done).length].join()")) === "2.1,13", await run("return [__wt.course.at.id, Object.keys(__wt.course.progress.done).length].join()"));
+  a = await run(`const g = (x) => document.getElementById(x), nap = (ms) => new Promise((r) => setTimeout(r, ms)), c = __wt.course, out = []; c.go("3.5"); document.querySelector(".lesson__skip").click(); const was = g("ah-title").textContent; g("btn-lang").click(); await nap(80); out.push(c.at.step === 1, g("ah-title").textContent !== was); g("btn-lang").click(); await nap(80); out.push(g("ah-title").textContent === was); g("btn-theme").click(); await nap(80); g("btn-theme").click();
+    g("btn-pause").click(); await nap(80); const s = c.bench.main.steps || 0, k = c.bench.main.ux.slice(4000, 4200).join(); await nap(150); out.push(c.bench.main.ux.slice(4000, 4200).join() === k); g("btn-pause").click(); await nap(200); out.push(c.bench.main.ux.slice(4000, 4200).join() !== k); g("btn-reset").click(); return out.join()`);
+  ok("both languages, both colours, pause and restart work inside a lesson", a === "true,true,true,true,true", a);
+  await run(`const c = __wt.course; c.go("1.4", { anew: true }); document.querySelector(".lesson__skip").click(); document.activeElement.blur()`); const was = await run("return [__wt.course.bench.spot.x, __wt.course.bench.spot.y]");
+  for (const k of ["ArrowRight", "ArrowDown"]) for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: k, code: k });
+  a = await run("return [__wt.course.bench.spot.x, __wt.course.bench.spot.y]"); ok("the arrows move the probe", a[0] > was[0] && a[1] < was[1], [was, a]);
+  await run(`document.getElementById("ah-map").click()`); await sleep(150); a = await run(`const r = document.querySelector(".map__row.is-now"), m = document.getElementById("modal-course"), b = r.getBoundingClientRect(), v = document.getElementById("course-body").getBoundingClientRect(); const good = [m.open, r.dataset.go, m.scrollTop, b.top >= v.top && b.bottom <= v.bottom + 1]; document.querySelector('[data-go="3.2"]').click(); return [...good, m.open, __wt.course.at.id].join()`);
+  ok("the map shows where you are and takes you elsewhere", a === "true,1.4,0,true,false,3.2", a);
+  // ---- a file of the course does not come: a word about it, and a button that helps
+  await send("Network.enable"); await send("Network.setCacheDisabled", { cacheDisabled: true }); await send("Network.setBlockedURLs", { urls: ["*lessons.js*"] }); await open(phone ? "en" : "pl");
+  a = await run(`const g = (x) => document.getElementById(x), nap = (ms) => new Promise((r) => setTimeout(r, ms)); g("mode-academy").click(); for (let i = 0; i < 80 && !g("ah-retry"); i++) await nap(60); return [!!g("ah-retry"), !__wt.course, !/ac_/.test(g("academy-hud").textContent), g("academy-hud").textContent.length > 30].join()`);
+  await send("Network.setBlockedURLs", { urls: [] });
+  a += "," + await run(`const g = (x) => document.getElementById(x); g("ah-retry").click(); for (let i = 0; i < 80 && !__wt.course; i++) await new Promise((r) => setTimeout(r, 60)); return [!!__wt.course, __wt.course && __wt.course.at.id].join()`);
+  ok("without the network: a message, and trying again helps", a === "true,true,true,true,true,3.2", a);
+  check(`course on a ${at}: no errors on the page`, !errors.length, errors);
+};
+
+async function tasks({ before, run, size, open, academy, errors }) {
   await before(SMALL);
-  await size(1280, 900, false); await open("en"); await run(`localStorage.setItem("gt.tunnel.academy", '{"progress":15}')`); await open("en");
+  await size(1280, 900, false); await open("en"); await run(`localStorage.setItem("gt.tunnel.course", '{"v":1,"done":{"6.1":1},"at":"7.1"}')`); await open("en");
   const click = (sel) => run(`document.querySelector('${sel}').click()`), slide = (id, v) => run(`const s = document.getElementById("${id}"); s.value = ${v}; s.dispatchEvent(new Event("input", { bubbles: true }))`);
   const until = (what, ms) => run(`const t0 = performance.now(); while (performance.now() - t0 < ${ms}) { if (${what}) return true; await new Promise((r) => setTimeout(r, 60)); } return false`);
   // ---- the cow dangles, and rests while paused
@@ -699,15 +805,15 @@ async function tasks({ before, run, size, open, errors }) {
   await click('[data-deck="2d"]'); await sleep(300); check("back to the flat questions", (await run("return [__wt.space, __wt.quiz.phase, document.getElementById('view').hidden, document.getElementById('view3d').hidden].join()")) === "2d,question,false,true");
   await click("#mode-3d"); await sleep(500); const own = await run("const c = __wt.three.debug.ctl; return [c.shape, c.yaw, c.visc].join()"); check("the 3D tab is as the visitor left it", own === "cow,60,40", own);
   // ---- chapter 6
-  const passed = () => until("__wt.academy.passed", 20000), now = () => run("return document.getElementById('ah-now').textContent");
-  await click("#mode-academy"); await until('__wt.space === "3d" && /×/.test(document.getElementById("ah-now").textContent)', 9000);
+  const passed = () => until("__wt.course.at.passed", 20000), now = () => run("return document.getElementById('ah-now').textContent");
+  await academy(); await until('__wt.space === "3d" && /×/.test(document.getElementById("ah-now").textContent)', 9000);
   check("task 16: the cow starts below the goal, the wind is locked", parseFloat(await now()) < 1.4 && (await run("return document.getElementById('in3-speed').disabled")), await now());
   await slide("in3-yaw", 90); check("task 16: turned side on, it is passed", await passed());
-  await click("#ah-next"); await click("[data-field=curl]"); await click("[data-cut3=front]"); await slide("in3-at", 47); await sleep(300); check("task 17: a wing that does not lift is not enough", !(await run("return __wt.academy.passed")));
+  await click("#ah-next"); await click("[data-field=curl]"); await click("[data-cut3=front]"); await slide("in3-at", 47); await sleep(300); check("task 17: a wing that does not lift is not enough", !(await run("return __wt.course.at.passed")));
   await slide("in3-pitch", 12); check("task 17: tilted, it is passed", await passed());
   await click("#ah-next"); await click("[data-field=curl]"); await click("[data-cut3=front]"); await slide("in3-at", 26); check("task 18: the slice behind the leading goose passes it", await passed());
-  await click("#ah-next"); check("the course ends with the certificate", (await run("return !document.getElementById('ah-cert').hidden && JSON.parse(localStorage.getItem('gt.tunnel.academy')).progress")) === 18);
-  await run("__wt.startLevel(0)"); await sleep(300); check("and the first task is flat again", (await run("return [__wt.space, document.getElementById('controls').hidden, document.getElementById('controls-3d').hidden].join()")) === "2d,false,true");
+  await click("#ah-next"); check("the last chapter ends with a word of praise and its tasks are remembered", (await run("return [!!document.getElementById('ah-cert'), Object.keys(JSON.parse(localStorage.getItem('gt.tunnel.course')).done)].join()")) === "true,6.1,7.1,7.2,7.4");
+  await run("__wt.course.go('1.1')"); await sleep(300); check("and the first lesson is flat again", (await run("return [__wt.space, document.getElementById('bench').hidden, document.getElementById('controls-3d').hidden, document.getElementById('view3d').hidden].join()")) === "2d,true,true,true");
   // ---- the card is taken away in the middle of a question
   await click("#mode-quiz"); await click('[data-deck="3d"]'); await until('__wt.quiz.phase === "question"', 5000); await run("__wt.three.debug.dev.destroy()"); await sleep(700);
   check("a lost card: the message, and a way back to the flat questions", (await run("const m = !document.getElementById('msg3').hidden; document.getElementById('msg3-back').click(); await new Promise((r) => setTimeout(r, 300)); return [m, __wt.space, __wt.quiz.phase, document.getElementById('quiz').inert].join()")) === "true,2d,question,false");
@@ -798,7 +904,7 @@ async function models({ before, run, size, open, enter3d, errors }) {
   const wanted = process.argv.slice(2), pick = (parts) => Object.entries(parts).filter(([k]) => !wanted.length || wanted.includes(k.split(" ")[0]));
   const one = ([name, job]) => browser(job).catch((e) => check(name + " ran to the end", false, String(e)));
   // The layout needs no graphics card, so both languages run beside the rest. The 3D parts go two at a time, or the pictures get too slow to measure.
-  const queue = pick({ tasks, life, clay, draw, own, rims, models, gestures, expert, scale }), worker = async () => { while (queue.length) await one(queue.shift()); };
+  const queue = pick({ "course1 computer": course(false, 1), "course1 phone": course(true, 1), "course2 computer": course(false, 2), "course2 phone": course(true, 2), "course3 computer": course(false), "course3 phone": course(true), tasks, life, clay, draw, own, rims, models, gestures, expert, scale }), worker = async () => { while (queue.length) await one(queue.shift()); };
   await Promise.all([...pick({ "layout pl": layout("pl"), "layout en": layout("en") }).map(one), worker(), worker()]);
   server.close();
   console.log((failed ? failed + " checks failed, " : "All checks passed, ") + Math.round((Date.now() - t0) / 1000) + " s");

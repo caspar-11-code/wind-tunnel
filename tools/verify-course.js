@@ -54,7 +54,8 @@ function play(id, ny) {
 if (!isMainThread) parentPort.postMessage(play(...workerData));
 else {
   const only = process.argv.slice(2), ids = C.LESSONS.map((l) => l.id).filter((id) => !only.length || only.includes(id)), t = Date.now();
-  const queue = ids.flatMap((id) => [[id, 116], [id, 82]]), done = []; let left = queue.length, failed = 0;
+  const small = (id) => { const L = C.lesson(id), v = { ...L.v }; for (const k in L.knobs) v[k] = L.knobs[k].v; const s = L.scene(v); return s.light || s.tunnels.length > 1; };       // these stand on the small grid everywhere
+  const queue = ids.flatMap((id) => (small(id) ? [[id, 82]] : [[id, 116], [id, 82]])), done = []; let left = queue.length, failed = 0;
   const check = (ok, what) => { if (!ok) { failed++; console.log("FAIL  " + what); } };
   const finish = () => {
     done.sort((a, b) => a.id.localeCompare(b.id) || b.ny - a.ny);
@@ -64,7 +65,7 @@ else {
     process.exitCode = failed ? 1 : 0;
   };
   const next = () => { const job = queue.shift(); if (!job) return; const w = new Worker(__filename, { workerData: job }); w.on("message", (r) => { done.push(r); if (!--left) finish(); next(); }); w.on("error", (e) => { failed++; console.log("FAIL  " + job + " " + e.stack); if (!--left) finish(); next(); }); };
-  for (let k = 0; k < Math.min(16, Math.max(2, os.cpus().length - 2)); k++) next();
+  for (let k = 0; k < Math.min(8, Math.max(2, os.cpus().length - 2)); k++) next();
 }
 
 function texts(check) {
@@ -74,13 +75,14 @@ function texts(check) {
   check(!odd.length, "the two languages differ in " + odd.slice(0, 8).join(", "));
   for (const lang of ["pl", "en"]) {
     for (const L of C.LESSONS) {
+      check(L.parts.every((p) => p.num || p.now), L.id + ": a number beside every condition");
       const x = T[lang].lessons[L.id], at = `${lang} ${L.id}: `;
       if (!x) { check(false, at + "no text"); continue; }
       check(x.answers.length === L.guess[0] && L.guess[1] < L.guess[0], at + "answers of the guess"); check(x.parts.length === L.parts.length, at + "parts of the task");
       for (const p of L.parts) if (p.num) for (const [, k] of p.num.traps) check(!!x[k], at + "hint " + k);
       for (const k of ["title", "guess", "look", "why", "use", "keep"]) check(!!x[k], at + k);
     }
-    for (const n in C.TESTS) { const q = T[lang].tests[n]; check(q && q.length === C.TESTS[n].length && q.every((o, k) => o.a.length === 3 && C.TESTS[n][k] < 3 && o.why), `${lang}: test ${n}`); }
+    for (const n in C.TESTS) { const q = T[lang].tests[n]; check(q && q.length === C.TESTS[n].length && q.every((o, k) => o.a.length === 3 && C.TESTS[n][k] < 3 && o.why && C.lesson(o.from)), `${lang}: test ${n}`); }
     const all = JSON.stringify(T[lang]); check(!/[–—]/.test(all), lang + ": long dashes"); check(!/[\u{1F300}-\u{1FAFF}]/u.test(all), lang + ": emoji");
   }
 }

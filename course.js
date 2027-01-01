@@ -20,7 +20,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   const THIN = 0.0015;                                        // air so thin that the force follows the square of the wind
   const one = (body, wind, nu, pace) => ({ tunnels: [{ body, wind, nu }], pace });
   const two = (a, b) => ({ tunnels: [a, b] });
-  const near = (x, to, by) => Math.abs(x - to) <= by;
+  const near = (x, to, by) => Math.abs(x - to) <= by + 1e-9;
+  const shown = (x, d = 2) => Math.round(x * 10 ** d) / 10 ** d;       // as the page writes it: what reads "60%" has to count as 60%
 
   // A car on the road: what the air costs. v in km/h; a car with Cd 0.3 and a front of 2.2 m².
   const CAR = { cd: 0.3, area: 2.2 };
@@ -32,28 +33,29 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
      look: the colour of the picture; wind: the real wind in m/s that the numbers in brackets stand for.
      guess: how many answers, and the right one. parts: what has to be done, in any order:
        see: hold a condition for a moment; num: type a number { v, by, unit, traps: [[wrong, hint], ...] }.
-     live: numbers shown beside the controls. solve: for the test only. */
+       now: which number to show beside the condition; keep: what to remember for the words after the task.
+     live: numbers shown beside the controls (a fourth word: not while the task is being done). solve: for the test only. */
   const LESSONS = [
     /* ---------- 1. Air in motion ---------- */
-    { id: "1.1", look: "speed", wind: 10, guess: [3, 1], probe: { x: 0.2, y: 0.8 }, show: ["v"],
+    { id: "1.1", look: "speed", wind: 10, guess: [3, 1], probe: { x: 0.2, y: 0.8 }, show: ["v"], most: "v",
       scene: () => one(disc(0.24), 0.07, 0.02),
-      parts: [{ see: (b) => b.spot.v >= 1.3 }, { see: (b) => !b.spot.solid && b.spot.v <= 0.2 }],
+      parts: [{ see: (b) => shown(b.spot.v) >= 1.3, now: "v" }, { see: (b) => !b.spot.solid && shown(b.spot.v) <= 0.2, now: "v" }],
       solve: [(b) => b.look(0.35, 0.72), (b) => b.look(0.43, 0.5)] },
     { id: "1.2", look: "speed", guess: [3, 2], gate: true,
       knobs: { wind: { from: 1, to: 15, step: 0.5, v: 5, say: "ms" }, area: { from: 0.5, to: 3, step: 0.5, v: 2, say: "m2" } },
       scene: (v) => one(null, v.wind / 15 * 0.09, 0.02),
-      live: (b) => [["volume", b.v.wind * b.v.area, "m3s"], ["mass", b.v.wind * b.v.area * AIR, "kgs"]],
+      live: (b) => [["volume", b.v.wind * b.v.area, "m3s"], ["mass", b.v.wind * b.v.area * AIR, "kgs", "not in the task"]],
       parts: [{ num: { v: 14.4, by: 0.5, unit: "kg/s", traps: [[12, "t1"], [1.8, "t2"], [9.6, "t3"]] } }], solve: [14.4] },
     { id: "1.3", look: "speed", wind: 5, guess: [3, 0], probe: { x: 0.425, y: 0.5, lock: "xy" }, show: ["v"],
-      knobs: { gap: { from: 35, to: 100, step: 1, v: 100, say: "pct" } },
+      knobs: { gap: { from: 35, to: 100, step: 1, v: 85, say: "pct" } },
       scene: (v) => one(["channel", { gap: v.gap / 100 }], 0.05, 0.03),
-      parts: [{ see: (b) => b.ready() && near(b.spot.v, 1.8, 0.06) }], solve: [(b) => b.set("gap", 60)] },
-    { id: "1.4", look: "pressure", wind: 100 / 3.6, guess: [3, 0], probe: { x: 0.2, y: 0.8 }, show: ["p"],
+      parts: [{ see: (b) => b.ready() && near(shown(b.spot.v), 1.8, 0.06), now: "v" }], solve: [(b) => b.set("gap", 60)] },
+    { id: "1.4", look: "pressure", wind: 100 / 3.6, guess: [3, 0], probe: { x: 0.2, y: 0.8 }, show: ["p"], most: "p",
       scene: () => one(disc(0.24), 0.09, 0.014),
-      parts: [{ see: (b) => b.spot.p >= 0.9 }], solve: [(b) => b.look(0.262, 0.5)] },
+      parts: [{ see: (b) => shown(b.spot.p) >= 0.9, now: "p" }], solve: [(b) => b.look(0.262, 0.5)] },
     { id: "1.5", look: "pressure", wind: 100 / 3.6, guess: [3, 1], probe: { x: 0.15, y: 0.5 }, show: ["v", "p", "sum"],
       scene: () => ({ tunnels: [{ body: disc(0.24), wind: 0.08, re: 45 }] }),
-      parts: [{ see: (b) => b.spot.v >= 1.25 && near(b.spot.sum, 1, 0.1) }, { see: (b) => !b.spot.solid && b.spot.v <= 0.75 && near(b.spot.sum, 1, 0.1) }, { see: (b) => b.spot.sum <= 0.5 }],
+      parts: [{ see: (b) => shown(b.spot.v) >= 1.25 && near(shown(b.spot.sum), 1, 0.1), now: "both" }, { see: (b) => !b.spot.solid && shown(b.spot.v) <= 0.75 && near(shown(b.spot.sum), 1, 0.1), now: "both" }, { see: (b) => !b.spot.solid && shown(b.spot.sum) <= 0.5, now: "sum" }],
       solve: [(b) => b.look(0.28, 0.26), (b) => b.look(0.25, 0.5), (b) => b.look(0.43, 0.5)] },
 
     /* ---------- 2. Viscosity and the Reynolds number ---------- */
@@ -61,46 +63,46 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       knobs: { visc: { from: 0, to: 100, step: 1, v: 50, say: "visc" } },
       scene: (v) => one(["plate", {}], 0.07, nuOf(v.visc)),
       // how far from the wall the air has half of the speed of the wind; thick above 80, thin below 15
-      parts: [{ see: (b) => b.v.visc >= 80 && b.ready() && near(b.spot.v, 0.5, 0.05) && b.spot.y > 0.51, keep: (b) => b.spot.y - 0.51 },
-        { see: (b) => b.v.visc <= 15 && b.ready() && near(b.spot.v, 0.5, 0.05) && b.spot.y > 0.51, keep: (b) => b.spot.y - 0.51 }],
+      parts: [{ see: (b) => b.v.visc >= 80 && b.ready() && near(shown(b.spot.v), 0.5, 0.05) && b.spot.y > 0.51, now: "half", keep: (b) => b.spot.y - 0.51 },
+        { see: (b) => b.v.visc <= 15 && b.ready() && near(shown(b.spot.v), 0.5, 0.05) && b.spot.y > 0.51, now: "half", keep: (b) => b.spot.y - 0.51 }],
       solve: [(b) => { b.set("visc", 100); return halfway; }, (b) => { b.set("visc", 0); return halfway; }] },
     { id: "2.2", look: "curl", guess: [3, 0],
       knobs: { wind: { from: 20, to: 100, step: 1, v: 45, say: "wind" }, visc: { from: 0, to: 100, step: 1, v: 70, say: "visc" } },
       scene: (v) => one(shape("circle"), 0.03 + (v.wind - 20) / 80 * 0.06, nuOf(v.visc)),
       live: (b) => [["re", b.re(), "int"]],
-      parts: [{ see: (b) => b.re() >= 70 }, { num: { v: 4.6 * (100 / 3.6) / NU / 1e6, by: 0.5, unit: "mln", traps: [[30.7, "t1"], [0.0085, "t2"], [8518518, "t3"]] } }],
+      parts: [{ see: (b) => shown(b.re(), 0) >= 70, now: "re" }, { num: { v: 4.6 * (100 / 3.6) / NU / 1e6, by: 0.5, unit: "mln", traps: [[30.7, "t1"], [127.8, "t2"], [8518518, "t3"]] } }],
       solve: [(b) => { b.set("wind", 100); b.set("visc", 5); }, 8.5] },
     { id: "2.3", look: "curl", guess: [3, 0],
       knobs: { times: { from: 50, to: 200, step: 5, v: 100, say: "times" }, visc: { from: 60, to: 150, step: 5, v: 100, say: "times" } },
       // both tunnels in the same wind and the same air at first; the small one is half as large, with its cylinder
       scene: (v) => two({ body: disc(0.25), wind: 0.045, re: 70 }, { body: disc(0.25), wind: 0.045 * v.times / 100, nu: (all) => all[0].nu * v.visc / 100, half: true }),
       re: (v) => [70, 35 * v.times / v.visc],
-      parts: [{ see: (b) => near(b.v.times / b.v.visc, 2, 0.1) && b.gauge().swing.count > 300 && b.gauge().swing.size() > 0.5 }],
+      parts: [{ see: (b) => near(b.v.times / b.v.visc, 2, 0.1) && b.gauge().swing.count > 300 && b.gauge().swing.size() > 0.5, now: "res" }],
       solve: [(b) => b.set("times", 200)] },
-    { id: "2.4", look: "curl", guess: [3, 1], chart: { x: "re", y: "swing", max: [90, 1.4] },
+    { id: "2.4", look: "curl", guess: [3, 1], chart: { x: "re", y: "swing", max: 90 },
       knobs: { re: { from: 20, to: 90, step: 1, v: 30, say: "int" } },
-      scene: (v) => ({ tunnels: [{ body: disc(0.11), wind: 0.09, re: v.re }] }),
+      scene: (v) => ({ tunnels: [{ body: disc(0.11), wind: 0.09, re: v.re }], light: true }),
       measure: { steps: 11000, clean: true, take: (b) => [b.v.re, b.gauge().swing.size(0.35)] },
       // a calm wake and a swinging one, not more than ten apart
-      parts: [{ see: (b) => bracket(b.points) !== null }], calm: 0.1, swings: 0.2,
+      parts: [{ see: (b) => bracket(b.points) !== null, now: "points" }], calm: 0.1, swings: 0.2,
       solve: [(b) => [42, 50]] },
 
     /* ---------- 3. Drag ---------- */
     { id: "3.1", look: "speed", guess: [3, 2], shapes: ["square", "circle", "ellipse", "airfoil"], v: { shape: "square" }, tags: ["plate", "yours"],
       scene: (v) => two({ body: shape("square"), wind: 0.06, nu: THIN }, { body: shape(v.shape), wind: 0.06, nu: THIN }),
-      parts: [{ see: (b) => b.ready() && b.ratio() <= 0.25 }], solve: [(b) => b.set("shape", "ellipse")] },
+      parts: [{ see: (b) => b.ready() && shown(b.ratio()) <= 0.25, now: "ratio" }], solve: [(b) => b.set("shape", "ellipse")] },
     { id: "3.2", look: "speed", guess: [3, 1], shapes: ["circle", "ellipse", "airfoil", "strip"], v: { shape: "circle" }, split: true,
       scene: (v) => one(v.shape === "strip" ? ["plate", { from: 0.4, long: 0.8, thick: 0.03 }] : shape(v.shape), 0.0675, 0.02),
-      parts: [{ see: (b) => b.ready() && b.gauge().rub / b.gauge().whole >= 0.65 }], solve: [(b) => b.set("shape", "airfoil")] },
+      parts: [{ see: (b) => b.ready() && shown(b.gauge().rub / b.gauge().whole) >= 0.65, now: "rub" }], solve: [(b) => b.set("shape", "airfoil")] },
     { id: "3.3", look: "speed", guess: [3, 2], tags: ["edge", "yours"], knobs: { angle: { from: 0, to: 90, step: 5, v: 0, say: "deg" } },
       scene: (v) => two({ body: shape("square", 90), wind: 0.06, nu: THIN }, { body: shape("square", 90 - v.angle), wind: 0.06, nu: THIN }),
-      parts: [{ see: (b) => b.ready() && b.ratio() >= 8 }], solve: [(b) => b.set("angle", 80)] },
-    { id: "3.4", look: "speed", guess: [3, 1], chart: { x: "kmh", y: "newton", square: true, max: [100, 0] },
+      parts: [{ see: (b) => b.ready() && shown(b.ratio(), 1) >= 8, now: "times" }], solve: [(b) => b.set("angle", 80)] },
+    { id: "3.4", look: "speed", guess: [3, 1], chart: { x: "kmh", y: "newton", square: true, max: 100 },
       knobs: { kmh: { from: 30, to: 90, step: 5, v: 30, say: "kmh" } },
       // the same flow at the same pace of the grid; only the air gets thinner, and the film runs faster
-      scene: (v) => one(["box", { cx: 0.6, w: 0.045, h: PLATE }], 0.06, 0.0004 * 90 / v.kmh, v.kmh / 60),
+      scene: (v) => ({ ...one(["box", { cx: 0.6, w: 0.045, h: PLATE }], 0.06, 0.0004 * 90 / v.kmh, v.kmh / 60), light: true }),
       measure: { steps: 6500, skip: 1500, take: (b, mean) => [b.v.kmh, 0.5 * AIR * (b.v.kmh / 3.6) ** 2 * mean.whole] },
-      parts: [{ see: (b) => b.points.length >= 3 && doubled(b.points) !== null }, { num: { v: 4, by: 0.6, unit: "×", traps: [[2, "t1"], [8, "t2"]] } }],
+      parts: [{ see: (b) => b.points.length >= 3 && doubled(b.points) !== null, now: "points" }, { num: { v: 4, by: 0.6, unit: "×", traps: [[2, "t1"], [8, "t2"]] } }],
       solve: [() => [30, 60, 90], 4] },
     { id: "3.5", look: "speed", guess: [3, 2], knobs: { kmh: { from: 50, to: 160, step: 5, v: 100, say: "kmh" } },
       scene: (v) => one(["car", {}], 0.06, 0.003, v.kmh / 100),
@@ -108,17 +110,18 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       parts: [{ num: { v: 40, by: 3, unit: "%", traps: [[18, "t1"], [65, "t2"], [140, "t3"]] } }], solve: [40] },
     { id: "3.6", look: "speed", guess: [3, 1], draw: true, tags: ["box", "yours"], best: true,
       scene: () => two({ body: ["box", { cx: 0.66, w: 0.16, h: 0.26 }], wind: 0.06, nu: THIN }, { body: ["box", { cx: 0.66, w: 0.16, h: 0.26 }], wind: 0.06, nu: THIN, own: true }),
-      parts: [{ see: (b) => b.drawn(b.main) > 20 && b.ready() && b.ratio() <= 0.6 }],
+      parts: [{ see: (b) => b.drawn(b.main) > 20 && b.ready() && shown(b.ratio()) <= 0.6, now: "ratio" }],
       solve: [(b) => house(b, 0.12, 0.4)] },
   ];
   // two measured points with the calm and the swinging wake next to each other, or null
   function bracket(points) {
-    const calm = points.filter((p) => p[1] <= 0.1).map((p) => p[0]), wild = points.filter((p) => p[1] >= 0.2).map((p) => p[0]);
+    const calm = points.filter((p) => shown(p[1]) <= 0.1).map((p) => p[0]), wild = points.filter((p) => shown(p[1]) >= 0.2).map((p) => p[0]);
     for (const a of calm) for (const c of wild) if (c > a && c - a <= 10) return [a, c];
     return null;
   }
   // how many times the force grew when the wind doubled, or null while no two points are twice apart
-  function doubled(points) { for (const a of points) for (const c of points) if (near(c[0] / a[0], 2, 0.02)) return c[1] / a[1]; return null; }
+  function doubled(points) { const p = pairOf(points); return p && p[1] / p[0]; }
+  function pairOf(points) { for (const a of points) for (const c of points) if (near(c[0] / a[0], 2, 0.02)) return [a[1], c[1]]; return null; }
   // moves the probe of lesson 2.1 to where the air has half of the speed of the wind, for the test
   function halfway(b) { let y = 0.515; while (y < 0.9 && !(b.look(0.5, y), b.spot.v >= 0.5)) y += 0.002; }
   // a smooth cover around the box of lesson 3.6, for the test
@@ -186,7 +189,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   };
   for (const l of LESSONS) l.sources = READ[l.id].map((k) => SOURCES[k]);
 
-  const api = { LESSONS, CHAPTERS, OLD, TESTS, moved, bracket, doubled, carCost, CAR, PLATE, AIR, NU, nuOf, lesson: (id) => LESSONS.find((l) => l.id === id) };
+  const api = { LESSONS, CHAPTERS, OLD, TESTS, moved, bracket, doubled, pairOf, carCost, CAR, PLATE, AIR, NU, nuOf, lesson: (id) => LESSONS.find((l) => l.id === id) };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.WindTunnelCourse = api;
 })(typeof window !== "undefined" ? window : this);

@@ -86,7 +86,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       el("note").textContent = t(space === "3d" ? "disclaimer3" : "disclaimer");
       syncShapeUI();
       if (mode === "quiz" && quiz.scenario) { buildOptions(); renderQuiz(); }      // elsewhere the tunnel holds other shapes
-      if (academy.active) renderTask();
+      if (mode === "academy") { if (course) course.render(); else courseNote(); }
       lastRo = 0;
     }
   }
@@ -189,7 +189,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     document.querySelector('meta[name="theme-color"]').content = name === "light" ? "#f3f6fb" : "#0a0e16";
     renderThemeButton();
     renderLegend();
-    trail.clearRect(0, 0, trailCv.width, trailCv.height);   // old smoke has the other theme's colour
+    for (const c of [trail, ...layers.map((l) => l.trail)]) c.clearRect(0, 0, c.canvas.width, c.canvas.height);       // old smoke has the other theme's colour
     if (three) three.refresh();
   }
 
@@ -207,9 +207,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
 
   /* ---------------- canvas ---------------- */
   const view = el("view");
-  const ctx = view.getContext("2d", { alpha: false });
-  const fieldCv = document.createElement("canvas"), fieldCtx = fieldCv.getContext("2d");
-  const trailCv = document.createElement("canvas"), trail = trailCv.getContext("2d");
+  // These change hands when a lesson paints two tunnels (see within()).
+  let ctx = view.getContext("2d", { alpha: false });
+  let fieldCv = document.createElement("canvas"), fieldCtx = fieldCv.getContext("2d");
+  let trailCv = document.createElement("canvas"), trail = trailCv.getContext("2d");
   let fieldImg = null, pix = null, dispW = 1, dispH = 1, dpr = 1;
 
   function renderField() {
@@ -270,11 +271,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   }
   function refreshBody() {
     refreshSrc();
-    sim.path = !sim.bbox ? null : sim.parts ? presetPath(sim.parts) : tracedPath(sim.barrier, sim.bbox);
+    sim.path = !sim.bbox ? null : sim.round ? roundPath(sim.round) : sim.parts ? presetPath(sim.parts) : tracedPath(sim.barrier, sim.bbox);
     sim.dirty = false;
     mv.pieces = null;
     if (sim === sandboxSim) paintSize2();
   }
+
+  function roundPath({ x, y, r }) { const p = new Path2D(); p.arc(x - 0.5, y - 0.5, r, 0, 2 * Math.PI); p.closePath(); return p; }
 
   // Ready-made shapes: the exact outline (same geometry as fillMask in sim.js, walls half a cell out).
   function presetPoints(p, cx, cy) {
@@ -388,7 +391,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   // Particles leave short fading trails. Three groups: dense filaments released at the inlet (like the
   // smoke rake of a real tunnel), a few brighter puffs riding on them, so the motion is easy to see,
   // and short-lived tracers everywhere, so the slow air in the wake shows too.
-  const smoke = { lanes: 0, ends: [0, 0, 0], x: null, y: null, age: null, tick: 0 };
+  let smoke = { lanes: 0, ends: [0, 0, 0], x: null, y: null, age: null, tick: 0 };
   function toInlet(k) {
     smoke.x[k] = Math.random() * 2;
     smoke.y[k] = ((k % smoke.lanes) + 0.5) / smoke.lanes * (sim.ny - 3) + 1 + (Math.random() - 0.5) * 0.3;
@@ -850,7 +853,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     el("lg-name").textContent = t(key || "lg_none");
     if (!key) return;
     // the speed of the air in m/s, but not in a question, where the wind may be the answer
-    const wind = field !== "speed" || mode === "quiz" || !sim ? 0 : space === "3d" ? (three ? three.state().wind : NaN) : WIND.ms(sim.ctl.speed);
+    const wind = field !== "speed" || mode === "quiz" || !sim ? 0 : course && course.full && mode === "academy" ? course.wind() : space === "3d" ? (three ? three.state().wind : NaN) : WIND.ms(sim.ctl.speed);
     const real = (r) => (wind > 0 ? " (" + speedText(r) + ")" : "");
     el("lg-lo").textContent = t(key + "_lo"); el("lg-mid").textContent = t(key + "_mid") + real(wind); el("lg-hi").textContent = t(key + "_hi") + real(2 * wind);
     el("lg-bar").style.background = cssRamp(theme, field);
@@ -953,7 +956,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   let drawing = false, lastPt = null;
   function toGrid(ev) {
     const r = view.getBoundingClientRect();
-    return { gx: (ev.clientX - r.left) / r.width * sim.nx, gy: (1 - (ev.clientY - r.top) / r.height) * sim.ny };
+    const p = onTunnel((ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height);
+    return { gx: p.x * sim.nx, gy: p.y * sim.ny };
   }
   function dab(gx, gy) {
     const { nx, ny } = sim, cx = gx - 0.5, cy = gy - 0.5, r = brush;
@@ -969,6 +973,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     if (mode === "quiz" || ev.button > 0) return;
     ev.preventDefault();
     if (tool === "move") { grab(ev); return; }
+    if (lesson() && course.down(ev) !== "draw") return;
     drawing = true;
     sim.ctl.preset = sim.ctl.at = null; sim.parts = null; syncShapeUI();
     try { view.setPointerCapture(ev.pointerId); } catch { /**/ }
@@ -979,6 +984,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   function onMove(ev) {
     const p = toGrid(ev);
     if (tool === "move" && mode !== "quiz") { drag(ev, p); return; }
+    if (lesson()) course.drag(ev);
     hover = drawing || ev.pointerType === "mouse" ? p : null;
     if (!drawing) return;
     const dx = p.gx - lastPt.gx, dy = p.gy - lastPt.gy, n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / (brush * 0.5)));
@@ -988,12 +994,14 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   function onUp(ev) {
     if (ev.pointerType !== "mouse") hover = null;
     if (mv.hand && mv.hand.id === ev.pointerId) { letGo(); return; }
+    if (lesson()) course.up(ev);
     if (!drawing) return;
     drawing = false; lastPt = null;
+    if (lesson()) { course.drawn(); return; }
     // the same tiny puff the ready-made shapes get: a perfectly symmetric drawing would never start to shed vortices
     if (sim.dirty) { sim.rebuildBarrierMeta(); refreshBody(); }
     sim.kick();
-    wakeBuf = [];                     // in a wake level measure only the current drawing, not an older one
+    if (course) course.fresh();       // where a task measures the wake, only that of the current drawing counts
     syncMoveUI();
   }
 
@@ -1542,194 +1550,106 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     else if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => { el("q-result-sub").textContent = t("q_shared"); announce(t("q_shared")); }).catch(() => { /**/ });
   }
 
-  /* ---------------- academy: 18 levels in six chapters ---------------- */
-  // Wake strength (chapter 5): peak-to-peak sideways velocity at a point downstream,
-  // over a rolling window of frames. Counts only once the window is full.
-  const WAKE_W = 220;                 // frames, about 1.5 shedding periods on both grids
-  let wakeBuf = [];
-  function wakeSample() {
-    if (!sim.bbox) return;
-    const row = Math.round((sim.bbox.miny + sim.bbox.maxy) / 2);
-    const col = Math.min(sim.nx - 2, sim.bbox.maxx + Math.round(2 * sim.charLength()));
-    const i = col + row * sim.nx;
-    if (sim.barrier[i]) return;       // the point fell on a solid cell (shape drawn near the outflow)
-    wakeBuf.push(sim.uy[i]);
-    if (wakeBuf.length > WAKE_W) wakeBuf.shift();
+  /* ---------------- academy: the course (lab.js, course.js, lessons.js, academy.js, loaded when first opened) ---------------- */
+  let course = null, loadingCourse = null;
+  const lesson = () => mode === "academy" && !!course && course.full;
+  const FILESA = [["WindTunnelLab", "lab.js?v=1"], ["WindTunnelCourse", "course.js?v=1"], ["WindTunnelLessons", "lessons.js?v=1"], ["WindTunnelAcademy", "academy.js?v=1"]];
+  // what stands on the card while the files are on their way, or when they did not come
+  function courseNote(failed) {
+    const p = document.createElement("p"), b = document.createElement("button");
+    p.className = "mission__brief"; p.textContent = t(failed ? "ac_fail" : "ac_wait"); p.setAttribute("role", "status");
+    b.type = "button"; b.className = "btn"; b.id = "ah-retry"; b.textContent = t("ac_retry"); b.addEventListener("click", openCourse);
+    el("academy-hud").replaceChildren(...(failed ? [p, b] : [p]));
   }
-  const wobble = () => (wakeBuf.length < WAKE_W ? null : Math.max(...wakeBuf) - Math.min(...wakeBuf));
-
-  const nowLift = (cl) => (cl > 0.3 ? "▲ " : cl < -0.3 ? "▼ " : "≈ ") + num(Math.abs(cl), 1);
-  const nowDrag = (cd) => t("ro_drag").toLowerCase() + ": " + dragWord(cd);
-  const nowWake = (w) => (w == null ? t("wake_wait") : t("ac_strength") + " " + Math.round(w * 1000));
-  // levels where the player draws: ready-made or tiny shapes do not count
-  function drawingIssue(min, small) {
-    if (sim.ctl.preset) return t("l9_now_preset");
-    if (!sim.hasShape) return t("l9_now_draw");
-    return sim.charLength() < min ? t(small) : null;
-  }
-  const ACADEMY = [
-    // ---- Chapter 1: the basics ----
-    { ch: 1, setup: { shape: "circle", speed: 45, visc: 70, aoa: 0 },
-      check() { const Re = reNow(); return { met: Re >= 70, now: "Re " + Math.round(Re) }; } },
-    { ch: 1, setup: { shape: "square", speed: 70, visc: 25, aoa: 0 },
-      check() { const cd = relCd(); return { met: cd > 0 && cd <= 4.5, now: nowDrag(cd) }; } },
-    { ch: 1, setup: { shape: "airfoil", speed: 70, visc: 30, aoa: 0 },
-      check() { const cl = relCl(); return { met: cl >= 4, now: nowLift(cl) }; } },
-    // ---- Chapter 2: pressure, area, downforce ----
-    { ch: 2, setup: { shape: "circle", speed: 62, visc: 45, aoa: 0, field: "speed" },
-      check() { return { met: field === "pressure", now: "" }; } },
-    { ch: 2, setup: { shape: "airfoil", speed: 70, visc: 25, aoa: 0 },
-      check() { const cd = relCd(); return { met: cd >= 6, now: nowDrag(cd) }; } },
-    { ch: 2, setup: { shape: "airfoil", speed: 70, visc: 30, aoa: 0 },
-      check() { const cl = relCl(); return { met: cl <= -4, now: nowLift(cl) }; } },
-    // ---- Chapter 3: efficiency & design ----
-    { ch: 3, setup: { shape: "airfoil", speed: 70, visc: 30, aoa: 0 },
-      check() { const ld = relLD(); return { met: ld >= 2.7, now: "L/D " + num(ld, 1) }; } },
-    { ch: 3, setup: { shape: "airfoil", speed: 70, visc: 30, aoa: 10 },
-      check() { const cd = relCd(); return { met: cd >= 4.7, now: nowDrag(cd) }; } },
-    { ch: 3, setup: { draw: true, speed: 70, visc: 25 },
-      check() {
-        // the same drawing has a little more relative drag on the phone grid
-        const issue = drawingIssue(10, "l9_now_small"), cd = relCd(), max = sim.nx < 200 ? 5.2 : 4.2;
-        return issue ? { met: false, now: issue } : { met: cd > 0 && cd <= max, now: nowDrag(cd) };
-      } },
-    // ---- Chapter 4: aerodynamics in practice (validated on both grids) ----
-    { ch: 4, setup: { shape: "airfoil", speed: 70, visc: 30, aoa: 6 },
-      // two goals at once: real upward lift AND good efficiency (angle 10..18, both grids)
-      check() { const cl = relCl(), ld = relLD(); return { met: cl >= 9 && ld >= 2.4, now: nowLift(cl) + " · L/D " + num(ld, 1) }; } },
-    { ch: 4, setup: { shape: "airfoil", speed: 70, visc: 30, aoa: 0 },
-      // strong downforce AND drag kept under a cap (angle -13..-16, both grids)
-      check() { const cl = relCl(), cd = relCd(); return { met: cl <= -9.6 && cd <= 4.9, now: nowLift(cl) + " · " + nowDrag(cd) }; } },
-    { ch: 4, setup: { draw: true, speed: 70, visc: 25 },
-      // an asymmetric shape (arched top) lifts itself; a symmetric blob makes about 0
-      check() {
-        const issue = drawingIssue(10, "l9_now_small"), cl = relCl();
-        return issue ? { met: false, now: issue } : { met: cl >= 0.8, now: nowLift(cl) };
-      } },
-    // ---- Chapter 5: the vortex street (vortices view; validated on both grids) ----
-    { ch: 5, wake: true, setup: { shape: "circle", speed: 100, visc: 10, aoa: 0, field: "curl" },
-      check() { const w = wobble(); return { met: w != null && w >= 0.015, now: nowWake(w) }; } },
-    { ch: 5, wake: true, setup: { shape: "circle", speed: 100, visc: 10, aoa: 0, field: "curl" },
-      // the same strong wind: quiet the wake by choosing a streamlined shape
-      check() { const w = wobble(); return { met: w != null && w <= 0.007, now: nowWake(w) }; } },
-    { ch: 5, wake: true, setup: { draw: true, speed: 100, visc: 10, aoa: 0, field: "curl" },
-      // a blunt body of your own that sheds a violent street
-      check() {
-        const issue = drawingIssue(20, "l15_now_small"), w = wobble();
-        return issue ? { met: false, now: issue } : { met: w != null && w >= 0.035, now: nowWake(w) };
-      } },
-  ];
-  // ---- Chapter 6: the third dimension, in the 3D tunnel (measured on the graphics card by tools/verify-3d.html#quiz) ----
-  const COW_NOSE = 0.065;             // how hard the wind pushes the cow from the front, on every grid within a tenth
-  const need3 = (steps) => { const [first] = steps.filter(([ok]) => !ok); return { met: !first, now: first ? t(first[1]) : "" }; };
-  const slice3 = (s, shape, from, to, near) => [[s.shape === shape, "l3_now_" + shape], [s.field === "curl", "l3_now_curl"], [s.cut === "front", "l3_now_cut"], [s.at >= from && s.at <= to, near]];
-  ACADEMY.push(
-    { ch: 6, d3: { shape: "cow", speed: 88, visc: 22, lock: ["speed", "visc"], push: true }, setup: { field: "speed" },
-      check() {
-        const s = three.state(), k = s.push / COW_NOSE;
-        if (s.shape !== "cow") return { met: false, now: t("l3_now_cow") };
-        return k > 0 ? { met: k >= 2, now: num(k, 1) + "×" } : { met: false, now: t("l3_now_wait") };
-      } },
-    { ch: 6, d3: { shape: "wing", pitch: 0, speed: 88, visc: 60 }, setup: { field: "speed" },
-      check() { const s = three.state(); return need3([...slice3(s, "wing", 43, 75, "l17_now_at"), [!Number.isNaN(s.lift), "l3_now_wait"], [s.lift >= 0.3, "l17_now_lift"]]); } },
-    { ch: 6, d3: { shape: "geese", speed: 88, visc: 40 }, setup: { field: "speed" }, view: { yaw: -40, pitch: 24, zoom: 1.5, to: [0.68, 0.47, 0.5] },
-      check() { return need3(slice3(three.state(), "geese", 22, 32, "l18_now_at")); } },
-  );
-  if (!navigator.gpu) while (ACADEMY[ACADEMY.length - 1].d3) ACADEMY.pop();     // no 3D in this browser: the course ends with chapter 5
-  const inChapter = (ch) => ACADEMY.filter((l) => l.ch === ch).length;
-  const placeInChapter = (i) => ACADEMY.slice(0, i + 1).filter((l) => l.ch === ACADEMY[i].ch).length;
-  const HOLD_MS = 1100;               // a goal counts once it has held this long
-  const AKEY = "gt.tunnel.academy";
-  const academy = { active: false, level: 0, passed: false, holdMs: 0, cert: null };
-  let academyProgress = 0;
-  try { const s = JSON.parse(store.get(AKEY) || "{}"); if (s && typeof s.progress === "number") academyProgress = clamp(s.progress | 0, 0, ACADEMY.length); } catch { /**/ }
-
-  function startLevel(i) {
-    const lv = ACADEMY[i], s = lv.setup;
-    Object.assign(academy, { level: i, passed: false, holdMs: 0, cert: null });
-    setPaused(false);
-    setSpace(lv.d3 ? "3d" : "2d");
-    if (lv.d3) {
-      setField(s.field, true);
-      el("ah-hold").style.transform = "scaleX(0)";
-      renderTask();
-      open3d(() => three.show(lv.d3, lv.view));
-      return;
+  async function openCourse() {
+    if (!course) {
+      courseNote();
+      try {
+        loadingCourse = loadingCourse || (async () => {
+          for (const [name] of FILESA) delete window[name];   // what is left of an attempt that failed half-way
+          await Promise.all(FILESA.map(([, src]) => load(src)));
+          return window.WindTunnelAcademy.create(hostA);
+        })();
+        course = await loadingCourse;
+      } catch (e) {
+        loadingCourse = null;
+        console.error(e);
+        if (mode === "academy") { courseNote(true); announce(t("ac_fail")); }
+        return;
+      }
     }
+    if (mode === "academy") course.enter();
+  }
+
+  /* ---------------- the stage of a lesson: one tunnel, or two, one above the other ---------------- */
+  // The drawing code works on whatever stands in these variables, so the second tunnel only takes their place for a moment.
+  const layers = [], GAP = 3;
+  let strips = null;                                          // { top, tall, cut, whole }: where the lower of two tunnels stands on the canvas
+  function within(l, fn) {
+    const was = [sim, ctx, trailCv, trail, fieldCv, fieldCtx, fieldImg, pix, dispW, dispH, smoke];
+    [sim, ctx, trailCv, trail, fieldCv, fieldCtx, fieldImg, pix, dispW, dispH, smoke] = l.set;
+    try { fn(); } finally { [sim, ctx, trailCv, trail, fieldCv, fieldCtx, fieldImg, pix, dispW, dispH, smoke] = was; }
+  }
+  function layerFor(S, w, h) {
+    const cv = (x, y) => Object.assign(document.createElement("canvas"), { width: x, height: y }), a = cv(w, h), b = cv(w, h), c = cv(S.nx, S.ny), cx = c.getContext("2d"), img = cx.createImageData(S.nx, S.ny);
+    const l = { S, w, cv: a, trail: b.getContext("2d") };
+    l.set = [S, a.getContext("2d", { alpha: false }), b, l.trail, c, cx, img, new Uint32Array(img.data.buffer), w, h, { lanes: 0, ends: [0, 0, 0], x: null, y: null, age: null, tick: 0 }];
+    within(l, initSmoke);
+    return l;
+  }
+  function newStage(sims) {
+    const two = !!sims && sims.length > 1;
+    layers.length = 0; strips = null;
+    el("stage").toggleAttribute("data-split", two);
+    sizeCanvas();
+    sim = sims ? sims[sims.length - 1] : academySim;
+    drawing = false; hover = null;
+    initSmoke(); renderLegend();
+  }
+  // dt: steps of the tunnel since the last picture; over: what the lesson draws on top
+  function paintLab(sims, dt, over) {
+    const one = (k) => {
+      if (sim.dirty || !sim.path && sim.bbox) refreshBody();
+      renderField();
+      if (smokeOn) { if (dt) moveSmoke(dt); ctx.drawImage(trailCv, 0, 0); }
+      drawBody();
+      over(k, { ctx, w: dispW, h: dispH, dpr, pal: PAL[theme] });
+    };
+    if (sims.length === 1) { strips = null; one(0); return; }
+    const whole = Math.round(dispW / 2), tall = Math.min(whole, Math.floor((dispH - GAP * dpr) / 2)), cut = Math.round((whole - tall) / 2);
+    strips = { top: dispH - tall, tall, cut, whole };
+    sims.forEach((S, k) => {
+      if (!layers[k] || layers[k].S !== S || layers[k].w !== dispW) layers[k] = layerFor(S, dispW, whole);
+      within(layers[k], () => one(k));
+      ctx.drawImage(layers[k].cv, 0, cut, dispW, tall, 0, k ? strips.top : 0, dispW, tall);
+    });
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--line-2");
+    ctx.fillRect(0, tall, dispW, dispH - 2 * tall);
+  }
+  // A place on the canvas (0..1 from its left upper corner) as a place in the visitor's tunnel (0..1 from its left lower corner), and back in pixels of the page.
+  const onTunnel = (x, y) => ({ x, y: 1 - (strips ? (y * dispH - strips.top + strips.cut) / strips.whole : y) });
+  const onScreen = (x, y) => { const k = el("canvas-wrap").clientHeight / dispH; return [x * el("canvas-wrap").clientWidth, strips ? ((1 - y) * strips.whole - strips.cut + strips.top) * k : (1 - y) * dispH * k]; };
+  // the tunnel for one of the short tasks, with the ordinary controls
+  function setupTask(s, d3, look) {
+    setSpace(d3 ? "3d" : "2d");
+    if (d3) { setField(s.field, true); open3d(() => three.show(d3, look)); return; }
     sim.ctl.preset = null;
     setFlow({ speed: s.speed, visc: s.visc, aoa: s.aoa || 0 });
     sim.resetFlow();
-    wakeBuf = [];
     if (s.draw) wipe(); else stamp(s.shape, s.aoa);
     showHint(!!s.draw);
     if (s.draw) setTool("draw");
     if (s.field) setField(s.field, true);
-    el("ah-hold").style.transform = "scaleX(0)";
-    renderTask();
   }
-  function renderTask() {
-    const i = academy.level, lv = ACADEMY[i], n = i + 1, cert = academy.cert;
-    el("ah-level").textContent = fill("ac_level", { c: lv.ch, n: placeInChapter(i), t: inChapter(lv.ch) });
-    el("ah-title").textContent = t("l" + n + "_title");
-    el("ah-brief").textContent = t("l" + n + "_brief");
-    el("ah-goal-text").textContent = t("l" + n + "_goal");
-    el("ah-goal").classList.toggle("is-met", academy.passed);
-    setIcon("ah-goal-use", academy.passed ? "check" : "quiz");
-    el("ah-now-row").hidden = academy.passed;
-    el("ah-brief").hidden = academy.passed;
-    el("ah-task").hidden = !!cert;
-    el("ah-done").hidden = !academy.passed || !!cert;
-    el("ah-lesson").innerHTML = t("l" + n + "_lesson");
-    el("ah-next-t").textContent = t(n >= ACADEMY.length ? "ac_finish" : "ac_next");
-    el("ah-cert").hidden = !cert;
-    if (cert) {
-      el("ah-cert-title").textContent = cert.last ? t("ac_final_title") : fill("ac_done_title", { n: lv.ch });
-      el("ah-cert-sub").textContent = t(cert.last ? (lv.d3 ? "ac_final_sub" : "ac_final_sub_2d") : "ac_ch" + lv.ch + "_sub");
-      el("ah-again").textContent = cert.last ? t("ac_again") : fill("ac_next_chapter", { n: lv.ch + 1 });
-    }
-    const map = el("ah-map"); map.textContent = "";
-    let group = null, ch = 0;
-    ACADEMY.forEach((l, k) => {
-      if (l.ch !== ch) {
-        ch = l.ch; group = document.createElement("span"); group.className = "lvmap__ch"; map.appendChild(group);
-      }
-      const b = document.createElement("button"), done = k < academyProgress, locked = k > academyProgress;
-      b.type = "button";
-      b.className = "lv" + (done ? " is-done" : "") + (k === i ? " is-now" : "");
-      b.disabled = locked;
-      b.title = t("ac_chapter") + " " + l.ch + ": " + t("l" + (k + 1) + "_title") + (locked ? " (" + t("ac_locked") + ")" : "");
-      b.setAttribute("aria-label", b.title);
-      if (k === i) b.setAttribute("aria-current", "step");
-      b.addEventListener("click", () => startLevel(k));
-      group.appendChild(b);
-    });
-  }
-  let lastNow = 0;
-  function academyUpdate(dt) {
-    if (academy.passed || drawing || (space === "3d" && !el("msg3").hidden)) return;
-    const lv = ACADEMY[academy.level];
-    if (lv.wake) wakeSample();
-    const r = lv.check(), time = performance.now();
-    if (time - lastNow > 120) {
-      lastNow = time;
-      el("ah-now-row").hidden = !r.now;
-      el("ah-now").textContent = r.now;
-    }
-    academy.holdMs = r.met ? academy.holdMs + dt : 0;
-    el("ah-goal").classList.toggle("is-near", r.met);
-    el("ah-hold").style.transform = "scaleX(" + Math.min(1, academy.holdMs / HOLD_MS).toFixed(3) + ")";
-    if (academy.holdMs < HOLD_MS) return;
-    academy.passed = true;
-    academyProgress = Math.max(academyProgress, academy.level + 1);
-    store.set(AKEY, JSON.stringify({ progress: academyProgress }));
-    renderTask();
-    el("academy-hud").scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-  }
-  function onAcademyNext() {
-    const next = academy.level + 1, last = next >= ACADEMY.length;
-    if (last || ACADEMY[next].ch !== ACADEMY[academy.level].ch) { academy.cert = { last }; renderTask(); } else startLevel(next);
-  }
-  const afterCert = () => startLevel(academy.cert && !academy.cert.last ? academy.level + 1 : 0);
+  const hostA = {
+    el, t, num, clamp, store, icon, announce, glue: nb, speedText, readNumber, fillTrack, arrow, drawBrush, setField, setPaused, setSpace, setTool, newStage, onScreen, relCd, relCl, relLD, dragWord, cellMm: CELL_MM,
+    paint: paintLab, setup: setupTask, still: (on) => { hold = on; }, release() { drawing = false; lastPt = hover = null; showHint(false); }, busy: () => drawing || (space === "3d" && !el("msg3").hidden),
+    place(ev) { const r = view.getBoundingClientRect(); return onTunnel((ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height); },
+    openDialog(id) { const d = el(id); if (typeof d.showModal === "function" && !d.open) d.showModal(); },
+    chapter(title, html) { el("chapter-title").textContent = title; el("chapter-body").innerHTML = html; hostA.openDialog("modal-chapter"); },
+    make: (ny) => makeSim(ny), get rows() { return sandboxSim.ny; }, get steps() { return stepsPerFrame; }, get sim() { return sim; }, get three() { return three; }, get lang() { return lang; }, get font() { return getComputedStyle(document.body).fontFamily; },
+    get paused() { return paused; }, get held() { return hold; }, get drawing() { return drawing; }, get tool() { return tool; }, get brush() { return brush; }, set brush(v) { paintSlider(sliders.brush, v); brush = v; },
+  };
 
   /* ---------------- modes ---------------- */
   // Which tunnel stands on the stage: the flat one or the one in space. The quiz and the academy use both.
@@ -1749,7 +1669,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     if (tool === "move") setTool("draw");
     settle(); mv.pieces = null; mv.sel = -1;
     if (three) three.leave();
-    mode = m; academy.active = m === "academy"; hold = false; hover = null; drawing = false;
+    if (mode === "academy" && course) course.leave();
+    mode = m; hold = false; hover = null; drawing = false;
     if (paused) setPaused(false);
     el("stage").dataset.mode = m;
     for (const k of ["sandbox", "quiz", "academy", "3d"]) press(el("mode-" + k), k === m);
@@ -1764,7 +1685,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     if (m === "quiz") { setDeck(quiz.deck); return; }
     setField(userField, true);
     if (m === "3d") { open3d(); return; }
-    if (m === "academy") startLevel(academyProgress >= ACADEMY.length ? 0 : academyProgress);
+    if (m === "academy") { setFlow({}); syncShapeUI(); openCourse(); }
     else { setFlow({}); tame(); syncShapeUI(); paintSize2(); showHint(!sim.hasShape); }   // exactly where the user left it
   }
 
@@ -1848,7 +1769,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     on("mode-3d", () => enter("3d"));
     on("msg3-back", () => {                    // back to what works here: the flat questions, the flat chapters or the sandbox
       if (mode === "quiz") { el("quiz").inert = false; setDeck("2d"); return; }
-      if (mode === "academy") { startLevel(ACADEMY.findIndex((l) => l.d3) - 1); return; }
+      if (mode === "academy") { course.go("10.1"); return; }                   // the last task of the flat tunnel
       enter("sandbox"); el("mode-sandbox").focus();
     });
     all("[data-deck]").forEach((b) => b.addEventListener("click", () => { if (b.dataset.deck !== quiz.deck) setDeck(b.dataset.deck); }));
@@ -1860,13 +1781,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     on("move-home", () => { goHome(); el("btn-move").focus({ preventScroll: true }); });
     all(".preset[data-shape]").forEach((b) => b.addEventListener("click", () => {
       // in the academy a new shape starts from clean air, so no old vortices linger in the measurement
-      if (mode === "academy") { sim.resetFlow(); wakeBuf = []; }
+      if (mode === "academy") { sim.resetFlow(); if (course) course.fresh(); }
       settle();
       if (sim.ctl.preset === b.dataset.shape) sim.ctl.at = null;     // the same shape again: back to the usual place
       stamp(b.dataset.shape, sim.ctl.aoa);
       showHint(false);
     }));
-    on("btn-clear", () => { wipe(); wakeBuf = []; showHint(true); });
+    on("btn-clear", () => { wipe(); if (course) course.fresh(); showHint(true); });
 
     for (const k in sliders) sliders[k].in.addEventListener("input", () => sliders[k].use(sliders[k].read()));
     all("[data-expert]").forEach((b) => b.addEventListener("click", () => { setExpert(!expert); announce(t(expert ? "a_expert_on" : "a_expert_off")); }));
@@ -1877,7 +1798,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     toggle("btn-forces", () => forcesOn, (v) => { forcesOn = v; if (three) three.refresh(); });
     const restart = () => {
       if (space === "3d") { if (three) three.restart(); setPaused(false); announce(t("a_reset")); return; }
-      sim.resetFlow(); sim.kick(); wakeBuf = []; setPaused(false); announce(t("a_reset"));
+      if (lesson()) course.restart(); else { sim.resetFlow(); sim.kick(); if (course) course.fresh(); }
+      setPaused(false); announce(t("a_reset"));
     };
     on("btn-pause", () => setPaused(!paused));
     on("btn-reset", restart);
@@ -1898,6 +1820,10 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       if (space === "3d") {
         if (tag === "INPUT" ? shop && /^(delete|escape|n|e)$/.test(k) && shop.key(k) : three && three.key(k, e.shiftKey)) { e.preventDefault(); host3d.touched(); return; }
         if ("dem".includes(k)) return;         // the drawing tools belong to the 2D tunnel
+      }
+      if (lesson()) {
+        if (tag !== "INPUT" && course.key(k, e.shiftKey)) { e.preventDefault(); return; }
+        if ("dem".includes(k)) return;         // here the lesson says what can be drawn
       }
       const way = tool === "move" && tag !== "INPUT" && { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, 1], arrowdown: [0, -1] }[k];
       if (way) { e.preventDefault(); nudge(way[0] * (e.shiftKey ? 5 : 1), way[1] * (e.shiftKey ? 5 : 1)); return; }
@@ -1924,15 +1850,6 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     on("pb-ok", () => { el("privacy-banner").hidden = true; store.set("gt.tunnel.privacyAck", "1"); });
     on("privacy-clear", () => { if (three) three.shop.forget(); else try { indexedDB.deleteDatabase("gt.tunnel"); } catch { /**/ } try { localStorage.clear(); } catch { /**/ } el("privacy-cleared").hidden = false; });
 
-    // a deeper walk-through of the current chapter
-    on("ah-guide", () => {
-      const ch = ACADEMY[academy.level].ch;
-      el("chapter-title").textContent = t("ac_chapter") + " " + ch + ": " + t("ac_ch" + ch + "_name");
-      el("chapter-body").innerHTML = t("ch" + ch + "_guide");
-      openDialog("modal-chapter");
-    });
-    on("ah-next", onAcademyNext);
-    on("ah-again", afterCert);
     on("q-next", onQuizNext);
     on("q-again", startQuiz);
     on("q-share", shareQuiz);
@@ -1950,15 +1867,15 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     view.width = trailCv.width = dispW = w;
     view.height = trailCv.height = dispH = h;
   }
+  const makeSim = (ny) => Object.assign(window.WindTunnelSim.createSim(2 * ny, ny), {
+    ctl: { speed: 88, visc: 3, aoa: 20, preset: null, at: null, moved: false }, parts: null, path: null, dirty: false,
+    src: Int32Array.from({ length: 2 * ny * ny }, (_, i) => i),
+  });
   function buildSims() {
     const small = Math.min(window.innerWidth, window.innerHeight) < 680;
     const ny = small ? 82 : 116, nx = 2 * ny;      // the tunnel is always 2:1
     stepsPerFrame = small ? 7 : 10;
-    const make = () => Object.assign(window.WindTunnelSim.createSim(nx, ny), {
-      ctl: { speed: 88, visc: 3, aoa: 20, preset: null, at: null, moved: false }, parts: null, path: null, dirty: false,
-      src: Int32Array.from({ length: nx * ny }, (_, i) => i),
-    });
-    sandboxSim = make(); quizSim = make(); academySim = make();
+    sandboxSim = makeSim(ny); quizSim = makeSim(ny); academySim = makeSim(ny);
     sim = sandboxSim;
     fieldCv.width = nx; fieldCv.height = ny;
     fieldImg = fieldCtx.createImageData(nx, ny);
@@ -1996,14 +1913,15 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       if (!three) return;
       three.frame(now);
       if (mode === "quiz" && quiz.phase === "revealing") watch3(now);
-      if (academy.active && !paused) academyUpdate(Math.min(dt, 50));
+      if (mode === "academy" && course && !paused) course.tick(Math.min(dt, 50));
       return;
     }
     if (dt < 1000) fps += (1000 / dt - fps) * 0.08;
+    if (lesson()) { course.frame(Math.min(dt, 50), now); return; }
     step();
     if (mode === "quiz" && quiz.phase === "revealing" && now - quiz.revealAt > quiz.revealMs) showVerdict();
     // the goal counts only while the air moves; a long (background) frame must not finish it
-    if (academy.active && !paused) academyUpdate(Math.min(dt, 50));
+    if (mode === "academy" && course && !paused) course.tick(Math.min(dt, 50));
     updateReadouts(now);
   }
 
@@ -2031,8 +1949,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       get sim() { return sim; }, get three() { return three; }, get mode() { return mode; }, get space() { return space; }, bank3: QUIZ3_BANK, setDeck, get theme() { return theme; },
       tick(n) { for (let i = 0; i < (n || 1); i++) step(); lastRo = 0; updateReadouts(performance.now()); },
       readouts: () => ({ re: el("ro-re").textContent, regime: el("ro-regime").textContent, drag: el("ro-drag-word").textContent, lift: el("ro-lift-word").textContent, ld: el("ro-ld").textContent }),
-      quiz, academy, enter, setTheme, setTool, move: mv, pieces, handles, academyTick: academyUpdate, forces, wobble,
-      qAnswer: answerQuiz, qReveal: showVerdict, qNext: onQuizNext, startLevel,
+      quiz, get course() { return course; }, enter, setTheme, setTool, move: mv, pieces, handles, forces,
+      qAnswer: answerQuiz, qReveal: showVerdict, qNext: onQuizNext,
     };
 
     // A link with a shape of clay: #3d=... Browsers do not send this part of an address anywhere.

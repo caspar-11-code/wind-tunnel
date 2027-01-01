@@ -104,21 +104,25 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   // A lesson describes its scene with a function of the values its controls have:
   //   scene(v) -> { tunnels: [{ body, wind, nu, half }], pace }
   // body: null, ["preset", { shape, aoa }] or ["disc", { d }] and the like; own: true = the visitor draws here, around the body.
-  // wind, nu: in units of the grid; re instead of nu: the viscosity that gives this Reynolds number; nu may ask the other tunnels; half: a tunnel half as large, with everything in it; pace: how fast the film runs.
+  // wind, nu: in units of the grid; re instead of nu: the viscosity that gives this Reynolds number; nu may ask the other tunnels; half: a tunnel half as large, with everything in it; pace: how fast the film runs; light: a lighter grid, so that a measurement does not take long.
   // make(ny) gives a solver. The last tunnel is the visitor's own, `main`.
-  const EVERY = 10, READY = 350;                              // steps between two samples; samples until the numbers can be trusted
+  // EVERY: steps between two samples. READY: samples until the numbers can be trusted, for one tunnel and for two: a
+  // comparison of whole wakes needs the air to pass the body many times. So two tunnels stand on a lighter grid of PAIR
+  // rows, where that takes a third of the work (on 116 rows the cylinder of 3.1 read 83% after the time it takes here to read 48%; it ends at 42 to 46%).
+  const EVERY = 10, READY = [350, 500], PAIR = 82;
   function createBench(make, ny) {
     const shelf = new Map();
     const B = {
       sims: [], v: {}, pace: 1, scene: null, rush: 0, get main() { return B.sims[B.sims.length - 1]; },
       spot: null,                                             // the probe: { x, y, v, p, sum, solid }
-      points: [], job: null,                                  // what has been measured with the button, and the measurement going on
+      points: [], job: null, rows: ny, need: READY[0],          // what has been measured with the button, and the measurement going on
     };
-    const tunnel = (k, half) => { const key = k + (half ? "h" : ""); if (!shelf.has(key)) shelf.set(key, make(half ? ny / 2 : ny)); return shelf.get(key); };
+    const tunnel = (k, rows) => { const key = k + "/" + rows; if (!shelf.has(key)) shelf.set(key, make(rows)); return shelf.get(key); };
     const again = (S) => { S.lab.n = 0; S.lab.k = 0; S.lab.swing.clear(); };
 
     function stamp(S, body, own) {
       S.parts = null; S.lab.keep = null;
+      S.round = body && body[0] === "disc" ? { x: (body[1].cx || 0.6) * S.ny, y: (body[1].cy || 0.5) * S.ny, r: body[1].d / 2 * S.ny } : null;       // its exact outline, for the picture
       if (!body) putMask(S, new Uint8Array(S.N));
       else if (body[0] === "preset") {
         const { shape, aoa = 0 } = body[1], cx = Math.round(S.nx * 0.34), cy = Math.round(S.ny * 0.5);
@@ -130,7 +134,8 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     function apply(fresh) {
       const s = B.scene(B.v);
       B.pace = s.pace || 1;
-      B.sims = s.tunnels.map((t, k) => tunnel(k, t.half));
+      B.rows = s.light || s.tunnels.length > 1 ? Math.min(ny, PAIR) : ny; B.need = READY[s.tunnels.length - 1];
+      B.sims = s.tunnels.map((t, k) => tunnel(k, t.half ? B.rows / 2 : B.rows));
       s.tunnels.forEach((t, k) => {
         const S = B.sims[k], was = S.lab || (S.lab = { swing: createSwing(S), n: 0, k: 0 }), body = JSON.stringify(t.body), other = fresh || was.body !== body;
         if (other) stamp(S, t.body, t.own);
@@ -143,14 +148,14 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
         if (fresh || !t.body) S.resetFlow();                  // without a body the new wind is there at once
         S.kick();
         again(S);
-        if (!fresh) B.rush = READY * EVERY;
+        if (!fresh) B.rush = B.need * EVERY;
       });
       if (B.spot) B.spot.n = 0;
     }
     B.load = (scene, v) => { B.scene = scene; B.v = { ...v }; B.points = []; B.job = null; B.rush = 0; B.spot = null; apply(true); };
     B.set = (key, x) => { B.v[key] = x; apply(false); };
     B.restart = () => { for (const S of B.sims) { S.resetFlow(); S.kick(); again(S); } };
-    B.touched = (S) => { S.dirty = true; S.rebuildBarrierMeta(); again(S); B.rush = READY * EVERY; };      // after drawing
+    B.touched = (S) => { S.dirty = true; S.rebuildBarrierMeta(); again(S); B.rush = B.need * EVERY; };      // after drawing
     // cells of the body that has to stay, whatever the visitor draws or erases around it
     B.guard = (S) => { const m = S.lab.keep; if (m) for (let i = 0; i < m.length; i++) if (m[i] && !S.barrier[i]) S.setCell(i, true); };
     B.drawn = (S) => { const m = S.lab.keep; let n = 0; if (m) for (let i = 0; i < m.length; i++) if (S.barrier[i] && !m[i]) n++; return n; };
@@ -165,8 +170,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     function sample(S) {
       const g = S.lab;
       S.computeForces(); g.swing.sample();
+      g.k++;
       if (!S.hasShape) return;
-      if (++g.k === 120 || g.k === 260) g.n = 0;              // the start of the flow should not weigh on the mean
+      if (g.k === Math.round(B.need * 0.35) || g.k === Math.round(B.need * 0.7)) g.n = 0;              // the start of the flow should not weigh on the mean
       g.n = Math.min(g.n + 1, 300);
       const d = drag(S);
       for (const k in d) g[k] = g.n === 1 ? d[k] : g[k] + (d[k] - g[k]) / g.n;
@@ -195,7 +201,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
       if (B.rush > 0) B.rush -= n;
       if (B.job && (B.job.done += n) >= B.job.steps) finish();
     };
-    B.ready = () => B.sims.every((S) => S.lab.k >= READY);
+    B.ready = () => B.sims.every((S) => S.lab.k >= B.need);
     B.re = (k = B.sims.length - 1) => { const S = B.sims[k]; return S.hasShape ? S.u0 * S.charLength() / S.nu : 0; };
     B.gauge = (k = B.sims.length - 1) => B.sims[k].lab;
     B.pull = (k) => { const S = B.sims[k]; return S.lab.whole * S.charLength() / S.ny * (S.u0 / 0.06) ** 2; };      // the force, in one unit for all tunnels

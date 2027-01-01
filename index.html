@@ -54,11 +54,11 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
   </script>
 
   <script src="theme.js?v=2"></script>
-  <link rel="stylesheet" href="styles.css?v=29" />
-  <script src="i18n.js?v=24" defer></script>
+  <link rel="stylesheet" href="styles.css?v=30" />
+  <script src="i18n.js?v=25" defer></script>
   <script src="scale.js?v=2" defer></script>
-  <script src="sim.js?v=19" defer></script>
-  <script src="app.js?v=46" defer></script>
+  <script src="sim.js?v=20" defer></script>
+  <script src="app.js?v=47" defer></script>
 </head>
 <body>
   <!-- One icon set for the whole page: 24 px grid, 1.75 px round strokes (see .ic in styles.css) -->
@@ -183,37 +183,7 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     <h1 class="visually-hidden" data-i18n="app_h1">Wind Tunnel, a 2D aerodynamics sandbox</h1>
 
     <!-- Academy: the current task -->
-    <section class="mission card" id="academy-hud" hidden aria-label="Academy" data-i18n-aria="mode_academy">
-      <div class="lvmap" id="ah-map" role="group" aria-label="Academy levels" data-i18n-aria="ac_map"></div>
-      <div class="mission__top">
-        <span class="mission__lvl" id="ah-level">–</span>
-        <button class="linkish" id="ah-guide" type="button"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-info"></use></svg><span data-i18n="ac_guide">About this chapter</span></button>
-      </div>
-      <div id="ah-task">
-        <h2 class="mission__title" id="ah-title">–</h2>
-        <p class="mission__brief" id="ah-brief">–</p>
-        <div class="goal" id="ah-goal">
-          <svg class="ic goal__ic" aria-hidden="true" focusable="false"><use id="ah-goal-use" href="#i-quiz"></use></svg>
-          <div class="goal__body">
-            <span class="goal__txt" id="ah-goal-text">–</span>
-            <span class="goal__now" id="ah-now-row"><span data-i18n="ac_now">Now</span> <b id="ah-now">–</b></span>
-          </div>
-          <i class="goal__hold" id="ah-hold"></i>
-        </div>
-      </div>
-      <div aria-live="polite">
-        <div class="mission__done" id="ah-done" hidden>
-          <p class="mission__lesson" id="ah-lesson">–</p>
-          <button class="btn btn--primary" id="ah-next" type="button"><span id="ah-next-t">Next level</span><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-next"></use></svg></button>
-        </div>
-        <div class="mission__cert" id="ah-cert" hidden>
-          <svg class="ic cert__ic" aria-hidden="true" focusable="false"><use href="#i-medal"></use></svg>
-          <p class="cert__title" id="ah-cert-title">–</p>
-          <p class="cert__sub" id="ah-cert-sub">–</p>
-          <button class="btn btn--primary" id="ah-again" type="button">–</button>
-        </div>
-      </div>
-    </section>
+    <section class="mission card" id="academy-hud" hidden aria-label="Academy" data-i18n-aria="mode_academy"></section>
 
     <!-- The tunnel -->
     <section class="tunnel" aria-label="Wind tunnel" data-i18n-aria="aria_windtunnel">
@@ -252,6 +222,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
           <svg id="pad" class="pad" hidden role="img" aria-label="Drawing pad, seen from the side" data-i18n-aria="aria_pad"></svg>
           <div id="pad-tip" class="hint-draw hint-draw--edge" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-draw"></use></svg><span></span></div>
           <div id="clay-tip" class="hint-draw hint-draw--edge is-hidden"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-clay"></use></svg><span></span></div>
+          <div id="strip-a" class="strip-tag" hidden></div>
+          <div id="strip-b" class="strip-tag strip-tag--low" hidden></div>
+          <div id="probe-tag" class="probe-tag" hidden></div>
           <div id="state-chip" class="state-chip" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-pause"></use></svg><span data-i18n="chip_paused">Paused</span></div>
           <div id="hint-draw" class="hint-draw is-hidden"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-draw"></use></svg><span data-i18n="hint_draw">Draw a shape here or pick a ready-made one</span></div>
           <div id="move-chip" class="move-chip" hidden>
@@ -361,6 +334,9 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
           <span class="g__sub" data-i18n="ro_ld_sub">lift ÷ drag</span>
         </div>
       </div>
+
+      <!-- The bench of a lesson: its controls, numbers and chart (made by academy.js) -->
+      <section class="desk card" id="bench" hidden aria-label="Controls" data-i18n-aria="aria_controls"></section>
 
       <p class="note" id="note" data-i18n="disclaimer">Real fluid dynamics, simplified for your browser (2D, air that does not compress). Great for intuition, not a certified engineering tool.</p>
     </section>
@@ -674,6 +650,13 @@ License: PolyForm Noncommercial 1.0.0, https://github.com/caspar-11-code/wind-tu
     <div class="modal__body" id="help-body"></div>
   </dialog>
 
+  <dialog id="modal-course" class="modal" aria-labelledby="course-title">
+    <form method="dialog" class="modal__head">
+      <h2 id="course-title">–</h2>
+      <button class="icon-btn" value="close" aria-label="Close" data-i18n-aria="aria_close"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-x"></use></svg></button>
+    </form>
+    <div class="modal__body" id="course-body"></div>
+  </dialog>
   <dialog id="modal-chapter" class="modal" aria-labelledby="chapter-title">
     <form method="dialog" class="modal__head">
       <h2 id="chapter-title">–</h2>
